@@ -5,7 +5,7 @@ as-of: d0ac3d6
 
 # Every move of an item between lists, against the transition table
 
-The check of [list-moves-fit-transitions](../plans/items-events-views/closed/list-moves-fit-transitions.md): the event behind every move of an item between kanban lists in the golden cases and the fixtures, against the transition table in [item-model-in-spec](../plans/items-events-views/open/item-model-in-spec.md).
+The check of [list-moves-fit-transitions](../plans/items-events-views/closed/list-moves-fit-transitions.md): the event behind every move of an item between kanban lists in the golden cases and the fixtures, against the transition table in [item-model-in-spec](../plans/items-events-views/closed/item-model-in-spec.md).
 It writes no code.
 
 Sources read, at d0ac3d6:
@@ -21,7 +21,7 @@ In a `reassess` turn every earlier item leaves every list, so an item the turn p
 ## 1. The finding
 
 No move contradicts the model's design.
-With the changes this commit makes in [item-model-in-spec](../plans/items-events-views/open/item-model-in-spec.md), each move has one verb, fired by an actor the table allows; none needs two verbs at once or an actor the model can't hold.
+With the changes this commit makes in [item-model-in-spec](../plans/items-events-views/closed/item-model-in-spec.md), each move has one verb, fired by an actor the table allows; none needs two verbs at once or an actor the model can't hold.
 
 - **32 moves in the golden cases and 4 in the fixtures,** each named below with its verb, who fired it and the evidence.
 - **6 misfits,** each a missing argument, guard, outcome or actor, and each answered in this commit by the table, the `events` sketch and the lines of the node they need:
@@ -197,7 +197,7 @@ The live sessions hold 4 such lines, all on Decide items.
 
 ## 6. `withdraw`, `start` and `pause` by the person
 
-[item-model-in-spec](../plans/items-events-views/open/item-model-in-spec.md) settles their controls; what the transcripts show:
+[item-model-in-spec](../plans/items-events-views/closed/item-model-in-spec.md) settles their controls; what the transcripts show:
 
 - **`withdraw` by the person: 0,** in the golden cases, the fixtures and the live sessions.
   Every task the person closes without doing it is closed by `skip`, `resolve` `dropped`.

@@ -35,7 +35,7 @@ touches: [plugin/src/pane/, plugin/hooks/register.tsx, plugin/defaults/config.ya
 
 - **One function builds the tree.**
   `tree(items, order)` groups the items by the first facet in the order, each group by the next, and so on: a level is one facet, a node is one of its values, and a node holds its count and either its child nodes or, at the last level, its items.
-  It reads each facet from the spec, the field or derived field it's over, the order of its values and their labels, and has no code for any one facet.
+  It reads each facet from the spec, the field or derived field it's over and the order of its values, and their labels from the settings, `plugin/defaults/config.yaml`, which the node that first draws them adds; it has no code for any one facet.
   A facet added to the spec groups the tree with no code changed.
 - **The order is the person's.**
   The facets group the tree from first to last as [the view state](pane-view-state.md) holds them, by default owner, then state, then turn.

@@ -1,0 +1,535 @@
+import { describe, test } from "node:test";
+import { expect } from "expect";
+import { readFileSync, readdirSync } from "node:fs";
+
+import { SPEC } from "../../../src/protocol/spec.ts";
+import { FRAGMENTS_DIR, SCHEMA_FILE, SPEC_FILE, compiled, mayFire } from "../../../tools/spec/load.ts";
+import { RENAMED_ITEM, specTextWith } from "../../fixtures/item-spec.ts";
+
+const read = (path: string): string =>
+  readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
+
+const schemaText = read(SCHEMA_FILE);
+
+/** The committed fragments' text, by name, as the build step reads them. */
+const fragments: Readonly<Record<string, string>> = Object.fromEntries(
+  readdirSync(new URL(`../../../${FRAGMENTS_DIR}`, import.meta.url))
+    .filter((file) => file.endsWith(".md"))
+    .toSorted()
+    .map((file) => [file.slice(0, -".md".length), read(`${FRAGMENTS_DIR}/${file}`)]),
+);
+
+/** The problems the build step refuses the spec with `item` as its item section; none when it compiles. */
+const problemsWith = (item: unknown): readonly string[] => {
+  const result = compiled(specTextWith(item), schemaText, fragments);
+
+  return "problems" in result ? result.problems : [];
+};
+
+/** A problem the build step names the spec in. */
+const inSpec = (problem: string): string => `${SPEC_FILE}: ${problem}`;
+
+const item = SPEC.item;
+const { task, question } = item.kinds;
+const { resolve, withdraw, raise } = item.events;
+
+describe("the build step's item section", () => {
+  test("compiles the spec's own", () => {
+    expect(problemsWith(item)).toEqual([]);
+  });
+
+  test("compiles the fixture with other names, a kind and a state added", () => {
+    expect(problemsWith(RENAMED_ITEM)).toEqual([]);
+  });
+
+  test("refuses a kind naming a state or an outcome the section doesn't define", () => {
+    expect(
+      problemsWith({ ...item, kinds: { ...item.kinds, task: { ...task, states: [...task.states, "parked"] } } }),
+    ).toEqual([inSpec("the kind task names the state parked, which the item section doesn't define")]);
+    expect(
+      problemsWith({
+        ...item,
+        kinds: { ...item.kinds, task: { ...task, outcomes: [...task.outcomes, "lost"] } },
+      }),
+    ).toEqual([inSpec("the kind task names the outcome lost, which the item section doesn't define")]);
+  });
+
+  test("refuses an outcome that belongs to no kind", () => {
+    expect(
+      problemsWith({ ...item, outcomes: { ...item.outcomes, lost: { payload: "none" } } }),
+    ).toEqual([inSpec("the outcome lost belongs to no kind")]);
+  });
+
+  test("refuses a state of a kind that no event reaches", () => {
+    expect(
+      problemsWith({
+        ...item,
+        kinds: { ...item.kinds, task: { ...task, states: [...task.states, "parked"] } },
+        states: { ...item.states, parked: { mark: "◌", category: "open" } },
+      }),
+    ).toEqual([inSpec("the state parked of the kind task is reachable by no event")]);
+  });
+
+  test("refuses a closed state no event moves an item into", () => {
+    expect(
+      problemsWith({ ...item, states: { ...item.states, archived: { mark: "◍", category: "closed" } } }),
+    ).toEqual([inSpec("the closed state archived has no event into it")]);
+  });
+
+  test("refuses a preset that names no kind, or sets a field the item doesn't have", () => {
+    const { decision } = item.presets;
+
+    expect(
+      problemsWith({ ...item, presets: { ...item.presets, decision: { ...decision, kind: "poll" } } }),
+    ).toEqual([inSpec("the preset decision names the kind poll, which the item section doesn't define")]);
+    expect(
+      problemsWith({
+        ...item,
+        presets: { ...item.presets, decision: { ...decision, defaults: { owner: "user", colour: "blue" } } },
+      }),
+    ).toEqual([inSpec("the preset decision sets colour, which isn't an item field")]);
+  });
+
+  test("refuses a preset that requires, or any of whose any-of is, no relation, no inverse and no field", () => {
+    const { approval, review } = item.presets;
+
+    expect(
+      problemsWith({ ...item, presets: { ...item.presets, review: { ...review, requires: ["mentions"] } } }),
+    ).toEqual([
+      inSpec("the preset review requires mentions, which names no relation, no relation's inverse and no item field"),
+    ]);
+    expect(
+      problemsWith({
+        ...item,
+        presets: { ...item.presets, approval: { ...approval, requires: { "any-of": ["about", "blocks"] } } },
+      }),
+    ).toEqual([
+      inSpec("the preset approval requires blocks, which names no relation, no relation's inverse and no item field"),
+    ]);
+  });
+
+  test("refuses a link-from or link-to naming an argument the event doesn't take, or a relation with no item target", () => {
+    expect(
+      problemsWith({
+        ...item,
+        events: {
+          ...item.events,
+          raise: { ...raise, args: { supersedes: "items" } },
+        },
+      }),
+    ).toEqual([inSpec("the event raise's link-from names frees, which isn't an argument of items it takes")]);
+    expect(
+      problemsWith({
+        ...item,
+        events: {
+          ...item.events,
+          raise: { ...raise, effects: ["create", { "link-to": "supersedes", rel: "about" }, raise.effects[2]] },
+        },
+      }),
+    ).toEqual([
+      inSpec("the event raise's link-to links by about, which names no relation whose targets include an item"),
+    ]);
+  });
+
+  test("refuses an event naming a role, a condition or an effect outside the primitives", () => {
+    const { start } = item.events;
+
+    expect(
+      problemsWith({ ...item, events: { ...item.events, start: { ...start, by: ["boss"] } } }),
+    ).toContain(inSpec("/item/events/start/by/0 must be equal to one of the allowed values"));
+    expect(
+      problemsWith({
+        ...item,
+        events: { ...item.events, start: { ...start, by: [{ role: "owner", when: { weekday: ["monday"] } }] } },
+      }),
+    ).toContain(inSpec("/item/events/start/by/0/when must NOT have additional properties: weekday"));
+    expect(
+      problemsWith({ ...item, events: { ...item.events, start: { ...start, effects: ["teleport"] } } }),
+    ).toContain(inSpec("/item/events/start/effects/0 must be equal to one of the allowed values"));
+  });
+
+  test("refuses a condition naming a kind, an outcome or an actor the section doesn't define", () => {
+    expect(
+      problemsWith({
+        ...item,
+        events: {
+          ...item.events,
+          resolve: { ...resolve, by: [...resolve.by, { role: "raiser", when: { kind: ["chore"], actor: ["robot"] } }] },
+        },
+      }),
+    ).toEqual([
+      inSpec("the event resolve's condition names the kind chore, which the item section doesn't define"),
+      inSpec("the event resolve's condition names the actor robot, which the item section doesn't define"),
+    ]);
+  });
+
+  test("refuses an event that closes an item with an outcome the item's kind doesn't hold", () => {
+    expect(
+      problemsWith({
+        ...item,
+        kinds: { ...item.kinds, task: { ...task, outcomes: task.outcomes.filter((outcome) => outcome !== "withdrawn") } },
+      }),
+    ).toEqual([inSpec("the event withdraw closes a task as withdrawn, an outcome a task doesn't hold")]);
+  });
+
+  test("refuses an event that closes an item into no closed state, or moves it into one without closing it", () => {
+    expect(
+      problemsWith({ ...item, events: { ...item.events, withdraw: { ...withdraw, effects: ["note"] } } }),
+    ).toEqual([inSpec("the event withdraw moves the item to the closed state closed without closing it")]);
+  });
+
+  test("refuses a control that names no event, gives an argument the event doesn't take, or a value outside its type", () => {
+    const { done } = item.controls;
+
+    expect(
+      problemsWith({ ...item, controls: { ...item.controls, done: { ...done, event: "finish" } } }),
+    ).toContain(inSpec("the control done names the event finish, which the item section doesn't define"));
+    expect(
+      problemsWith({
+        ...item,
+        controls: { ...item.controls, done: { ...done, args: { outcome: "done", owner: "agent" } } },
+      }),
+    ).toEqual([inSpec("the control done gives owner, an argument resolve doesn't take")]);
+    expect(
+      problemsWith({ ...item, controls: { ...item.controls, "hand-over": { ...item.controls["hand-over"], args: { owner: "robot" } } } }),
+    ).toEqual([inSpec("the control hand-over gives owner the value robot, which isn't an actor")]);
+  });
+
+  test("refuses a control's word another control or a command shares, and a command the spec doesn't define", () => {
+    expect(
+      problemsWith({ ...item, controls: { ...item.controls, skip: { ...item.controls.skip, word: "done" } } }),
+    ).toEqual([inSpec('the word "done" types more than one control: done and skip')]);
+    expect(
+      problemsWith({ ...item, controls: { ...item.controls, reopen: { ...item.controls.reopen, word: "open" } } }),
+    ).toEqual([inSpec('the word "open" of the control reopen is a command\'s name')]);
+    expect(
+      problemsWith({ ...item, controls: { ...item.controls, reassess: { event: "reassess", command: "rethink" } } }),
+    ).toEqual([inSpec("the control reassess is typed as the command rethink, which the spec doesn't define")]);
+  });
+
+  test("refuses a transition the person may fire with no control, or with two", () => {
+    const withoutSkip = Object.fromEntries(
+      Object.entries(item.controls).filter(([name]) => name !== "skip"),
+    );
+
+    expect(problemsWith({ ...item, controls: withoutSkip })).toEqual([
+      inSpec("the person may fire resolve as dropped, which has no control"),
+    ]);
+    expect(
+      problemsWith({
+        ...item,
+        controls: { ...item.controls, finish: { event: "resolve", args: { outcome: "done" }, word: "finish" } },
+      }),
+    ).toEqual([inSpec("the person may fire resolve as done, which has 2 controls, done and finish")]);
+  });
+
+  test("refuses a control on a question's answer that gives no answer of its own, and one on a transition the person may not fire", () => {
+    expect(
+      problemsWith({
+        ...item,
+        controls: { ...item.controls, answer: { event: "resolve", args: { outcome: "answered" }, word: "answer" } },
+      }),
+    ).toEqual([
+      inSpec("the control answer fires resolve as answered with no answer of its own, beside the options special.options draws"),
+    ]);
+    expect(
+      problemsWith({ ...item, controls: { ...item.controls, pause: { event: "pause", word: "pause" } } }),
+    ).toEqual([inSpec("the control pause fires pause, which the person may not fire")]);
+  });
+
+  test("compiles a control that answers a question with words of its own, beside the options", () => {
+    expect(
+      problemsWith({
+        ...item,
+        controls: {
+          ...item.controls,
+          "ran-it": { event: "resolve", args: { outcome: "answered", words: "ran it myself" }, word: "ran it" },
+        },
+      }),
+    ).toEqual([]);
+  });
+
+  test("refuses two controls typed the same way: two typed as words alone, or two as one command", () => {
+    expect(
+      problemsWith({ ...item, controls: { ...item.controls, memo: { event: "note", form: "words" } } }),
+    ).toContain(inSpec("the form words types more than one control: note and memo"));
+    expect(
+      problemsWith({ ...item, controls: { ...item.controls, rethink: { event: "reassess", command: "reassess" } } }),
+    ).toContain(inSpec("the command reassess types more than one control: reassess and rethink"));
+  });
+
+  test("refuses a control typed as words alone on an event the person may fire on a kind whose words answer it", () => {
+    expect(
+      problemsWith({ ...item, events: { ...item.events, note: { ...item.events.note, by: ["any"] } } }),
+    ).toEqual([inSpec("the control note is typed as words alone, which answer a question instead of firing note")]);
+  });
+
+  test("refuses an event naming a state the section doesn't define", () => {
+    expect(
+      problemsWith({ ...item, events: { ...item.events, start: { ...item.events.start, to: "busy" } } }),
+    ).toContain(inSpec("the event start names the state busy, which the item section doesn't define"));
+  });
+
+  test("refuses a set of a field the item doesn't have, and a set from an argument the event doesn't take", () => {
+    const { assign } = item.events;
+
+    expect(
+      problemsWith({ ...item, events: { ...item.events, assign: { ...assign, effects: [{ set: "boss" }] } } }),
+    ).toEqual([
+      inSpec("the event assign sets boss, which isn't an item field"),
+      inSpec("the event assign sets boss from an argument it doesn't take"),
+    ]);
+    expect(
+      problemsWith({ ...item, events: { ...item.events, assign: { ...assign, effects: [{ set: "summary" }] } } }),
+    ).toEqual([inSpec("the event assign sets summary from an argument it doesn't take")]);
+  });
+
+  test("refuses an unset of a field the item doesn't have", () => {
+    expect(
+      problemsWith({ ...item, events: { ...item.events, reopen: { ...item.events.reopen, effects: [{ unset: "verdict" }] } } }),
+    ).toEqual([inSpec("the event reopen unsets verdict, which isn't an item field")]);
+  });
+
+  test("refuses a close with an outcome the section doesn't define", () => {
+    expect(
+      problemsWith({ ...item, events: { ...item.events, assume: { ...item.events.assume, effects: [{ close: "guessed" }] } } }),
+    ).toContain(inSpec("the event assume closes with the outcome guessed, which the item section doesn't define"));
+  });
+
+  test("refuses a close-with on an argument that isn't an outcome", () => {
+    expect(
+      problemsWith({
+        ...item,
+        events: { ...item.events, resolve: { ...resolve, effects: [{ "close-with": "words" }, "note"] } },
+      }),
+    ).toContain(inSpec("the event resolve closes with words, which isn't an outcome argument it takes"));
+  });
+
+  test("refuses an event that closes the item into no closed state", () => {
+    expect(
+      problemsWith({ ...item, events: { ...item.events, withdraw: { ...withdraw, to: "open" } } }),
+    ).toContain(inSpec("the event withdraw closes the item, yet moves it to no closed state"));
+  });
+
+  test("refuses an evidence test on an event that takes no argument of evidence", () => {
+    const { cites: _, ...args } = resolve.args;
+
+    expect(
+      problemsWith({ ...item, events: { ...item.events, resolve: { ...resolve, args } } }),
+    ).toEqual([inSpec("the event resolve's condition asks for evidence, yet it takes no argument of evidence")]);
+  });
+
+  test("refuses an item's fields that lack one the primitives read by name, or give it another type", () => {
+    const lacking = Object.keys(item.fields).filter((field) =>
+      problemsWith({
+        ...item,
+        fields: Object.fromEntries(Object.entries(item.fields).filter(([name]) => name !== field)),
+      }).includes(inSpec(`the fields lack ${field}, which the primitives read by name`)),
+    );
+
+    expect(lacking).toEqual(["kind", "raised-by", "raised-in", "owner", "state", "resolution", "response", "links"]);
+    expect(problemsWith({ ...item, fields: { ...item.fields, owner: "text" } })).toContain(
+      inSpec('the field owner is of the type "text", where the primitives read the type actor'),
+    );
+  });
+
+  test("refuses a preset default that isn't a value of its field's type", () => {
+    const { decision, approval } = item.presets;
+
+    expect(
+      problemsWith({ ...item, presets: { ...item.presets, decision: { ...decision, defaults: { owner: "robot" } } } }),
+    ).toEqual([inSpec('the preset decision sets owner to "robot", which isn\'t a value of its type')]);
+    expect(
+      problemsWith({
+        ...item,
+        presets: {
+          ...item.presets,
+          approval: { ...approval, defaults: { ...approval.defaults, response: { picks: "one", options: ["Yes", "No"] } } },
+        },
+      }),
+    ).toEqual([
+      inSpec('the preset approval sets response to {"picks":"one","options":["Yes","No"]}, which isn\'t a value of its type'),
+    ]);
+  });
+
+  test("refuses a derived field that reads itself through the derived fields it reads", () => {
+    expect(
+      problemsWith({ ...item, derived: { ...item.derived, blocked: { ...item.derived.blocked, ready: true } } }),
+    ).toEqual([
+      inSpec("the derived field blocked reads itself, through the derived fields it reads"),
+      inSpec("the derived field ready reads itself, through the derived fields it reads"),
+    ]);
+  });
+
+  test("refuses a linked-from test naming a relation or an actor the section doesn't define", () => {
+    expect(
+      problemsWith({
+        ...item,
+        derived: { ...item.derived, "blocks-agent": { "linked-from": { rel: "waits-on", owner: "robot" } } },
+      }),
+    ).toEqual([
+      inSpec("the derived field blocks-agent names the relation waits-on, which the item section doesn't define"),
+      inSpec("the derived field blocks-agent names the actor robot, which the item section doesn't define"),
+    ]);
+  });
+
+  test("refuses a special case that reads no derived field of its name and names no item field, or names what's no field", () => {
+    const { "blocks-agent": _, ...derived } = item.derived;
+
+    expect(problemsWith({ ...item, derived })).toEqual([
+      inSpec("the special case blocks-agent reads no derived field of its name, and names no item field"),
+    ]);
+    expect(
+      problemsWith({ ...item, special: { ...item.special, options: { ...item.special.options, field: "answers" } } }),
+    ).toEqual([inSpec("the special case options reads answers, which isn't an item field")]);
+  });
+
+  test("refuses a facet that names no item field and no derived field, or orders a value its field doesn't hold", () => {
+    expect(
+      problemsWith({ ...item, facets: { ...item.facets, colour: { of: "colour" } } }),
+    ).toEqual([inSpec("the facet colour is of colour, which names no item field and no derived field")]);
+    expect(
+      problemsWith({
+        ...item,
+        facets: { ...item.facets, owner: { ...item.facets.owner, values: ["user", "robot"] } },
+      }),
+    ).toEqual([inSpec("the facet owner orders robot, which isn't a value of owner")]);
+  });
+
+  test("refuses a derived field or a covers that names what the section doesn't define", () => {
+    expect(
+      problemsWith({ ...item, derived: { ...item.derived, ready: { state: "idle", stuck: false } } }),
+    ).toEqual([
+      inSpec("the derived field ready names the state idle, which the item section doesn't define"),
+      inSpec("the derived field ready names the derived field stuck, which the item section doesn't define"),
+    ]);
+    expect(
+      problemsWith({
+        ...item,
+        events: { ...item.events, reassess: { ...item.events.reassess, covers: { category: "open", "raised-by": "robot" } } },
+      }),
+    ).toEqual([inSpec("the event reassess's covers names the actor robot, which the item section doesn't define")]);
+  });
+
+  test("refuses a person who isn't an actor, and a relation that closes its target into what a kind doesn't hold", () => {
+    expect(problemsWith({ ...item, person: "human" })).toEqual([
+      inSpec("the person, human, isn't one of the actors"),
+    ]);
+    expect(
+      problemsWith({
+        ...item,
+        relations: {
+          ...item.relations,
+          supersedes: { ...item.relations.supersedes, closes: { state: "open", outcome: "dropped" } },
+        },
+      }),
+    ).toEqual([
+      inSpec("the relation supersedes closes its target into open, which isn't a closed state every kind holds"),
+      inSpec("the relation supersedes closes a question as dropped, an outcome a question doesn't hold"),
+    ]);
+  });
+
+  test("refuses a special entry with no reason, and a fourth entry", () => {
+    expect(
+      problemsWith({ ...item, special: { ...item.special, options: {} } }),
+    ).toEqual([inSpec("/item/special/options must have required property 'reason'")]);
+    expect(
+      problemsWith({ ...item, special: { ...item.special, urgent: { reason: "it can't wait" } } }),
+    ).toEqual([inSpec("/item/special must NOT have additional properties: urgent")]);
+  });
+
+  test("refuses an event about the session that fires from a state", () => {
+    expect(
+      problemsWith({ ...item, events: { ...item.events, reassess: { ...item.events.reassess, from: ["open"] } } }),
+    ).toContain(inSpec("/item/events/reassess must NOT have additional properties: from"));
+  });
+});
+
+describe("the spec's item section", () => {
+  test("lets the raiser close a task as done on evidence, so a task whose command has run closes without the person", () => {
+    expect(resolve.by).toContainEqual({
+      role: "raiser",
+      when: { kind: ["task"], outcome: ["done"], evidence: true },
+    });
+  });
+
+  test("has a control for start, and none for pause, which only an agent fires", () => {
+    expect(item.controls.start).toEqual({ event: "start", word: "start" });
+    expect(Object.values(item.controls).map((control) => control.event)).not.toContain("pause");
+  });
+
+  test("lets the person withdraw a question, with a control, and drop a task with skip", () => {
+    expect(withdraw.by).toContainEqual({ role: "user", when: { kind: ["question"] } });
+    expect(item.controls.withdraw).toEqual({ event: "withdraw", word: "withdraw" });
+  });
+
+  test("covers with a reassess only what an agent raised and no watch will close", () => {
+    expect(item.events.reassess.covers).toEqual({ category: "open", "raised-by": "agent", watched: false });
+  });
+
+  test("names three special cases, each with its reason, reading the response or the derived field of its name", () => {
+    expect(Object.keys(item.special)).toEqual(["options", "blocks-agent", "reassessing"]);
+    expect(item.special.options.field).toBe("response");
+    expect(item.derived["blocks-agent"]).toEqual({
+      category: "open",
+      "linked-from": { rel: "blocked-by", owner: "agent", category: "open" },
+    });
+    expect(item.derived.reassessing).toBeDefined();
+    expect(question.words).toBe("answer");
+    expect(task.words).toBe("note");
+  });
+
+  test("lets an observer resolve a task alone, since only the person's text answers a question", () => {
+    expect(resolve.by).toContainEqual({ role: "observer", when: { kind: ["task"] } });
+    expect(resolve.by).not.toContain("observer");
+  });
+
+  test("gives the approval's options as letters and names", () => {
+    expect(item.presets.approval.defaults.response.options).toEqual([
+      { letter: "A", name: "Yes" },
+      { letter: "B", name: "No" },
+    ]);
+  });
+});
+
+describe("mayFire", () => {
+  const raiserDone = {
+    state: "open",
+    kind: "task",
+    roles: ["raiser"],
+    actor: "agent",
+    outcome: "done",
+  } as const;
+
+  test("lets the raiser resolve a task as done when it cites evidence", () => {
+    expect(mayFire(item, "resolve", { ...raiserDone, args: ["outcome", "cites"] })).toBe(true);
+  });
+
+  test("refuses the raiser's done on a task when it cites nothing", () => {
+    expect(mayFire(item, "resolve", { ...raiserDone, args: ["outcome"] })).toBe(false);
+  });
+
+  test("refuses the raiser's resolve of a task as anything but done, and of a question", () => {
+    expect(mayFire(item, "resolve", { ...raiserDone, outcome: "dropped", args: ["outcome", "cites"] })).toBe(false);
+    expect(
+      mayFire(item, "resolve", { ...raiserDone, kind: "question", outcome: "answered", args: ["outcome", "cites"] }),
+    ).toBe(false);
+  });
+
+  test("lets the person fire only reopen on a closed item of either kind", () => {
+    const person = { state: "closed", roles: ["user", "any", "owner", "raiser"], actor: "user", args: [] };
+
+    expect(
+      Object.keys(item.kinds).map((kind) =>
+        Object.keys(item.events).filter((verb) => mayFire(item, verb, { ...person, kind })),
+      ),
+    ).toEqual([["reopen"], ["reopen"]]);
+  });
+
+  test("lets an observer resolve a task, and never a question", () => {
+    const observer = { state: "open", roles: ["observer"], actor: "external", args: ["outcome"] };
+
+    expect(mayFire(item, "resolve", { ...observer, kind: "task", outcome: "done" })).toBe(true);
+    expect(mayFire(item, "resolve", { ...observer, kind: "question", outcome: "answered" })).toBe(false);
+  });
+});

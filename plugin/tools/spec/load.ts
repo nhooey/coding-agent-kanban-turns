@@ -21,6 +21,7 @@ import {
 } from "../../src/protocol/prose.ts";
 import type { OwnValues, ProseSpec } from "../../src/protocol/prose.ts";
 import { isObject } from "../../src/json/fields.ts";
+import { inWords } from "../../src/text/words.ts";
 import type { Json } from "../../types/index.d.ts";
 
 /** The spec, its schema, the prose fragments and what they compile to, from the plugin's folder. */
@@ -33,6 +34,110 @@ export const FRAGMENTS_MODULE_FILE = "src/protocol/fragments.ts";
 
 /** How many lists the protocol has. */
 const LIST_COUNT = 9;
+
+/** A condition's tests: each list the fact it tests must be in, and what must be there. */
+export type Condition = Readonly<{
+  kind?: readonly string[];
+  outcome?: readonly string[];
+  actor?: readonly string[];
+  evidence?: boolean;
+  "has-default"?: boolean;
+}>;
+
+/** Who may fire an event: a role, or a role and a condition. */
+export type RoleEntry = string | Readonly<{ role: string; when: Condition }>;
+
+/** What an event does: a primitive alone, or one with what it acts on. */
+export type Effect =
+  | string
+  | Readonly<{
+      set?: string;
+      unset?: string;
+      close?: string;
+      "close-with"?: string;
+      "link-to"?: string;
+      "link-from"?: string;
+      rel?: string;
+    }>;
+
+/** A `linked-from` test: the relation, and the class and category of the item it links from, where given. */
+export type LinkedFrom = Readonly<{ rel: string; owner?: string; category?: string }>;
+
+/** A predicate's tests, by name; a test that's a derived field's name holds whether it does. */
+export type Predicate = Readonly<Record<string, string | boolean | LinkedFrom>>;
+
+/** An event of the item model, as its schema shapes it. */
+export type ItemEvent = Readonly<{
+  scope?: string;
+  from?: readonly string[];
+  to?: string;
+  by: readonly RoleEntry[];
+  when?: Condition;
+  args?: Readonly<Record<string, string>>;
+  effects?: readonly Effect[];
+  covers?: Predicate;
+}>;
+
+/** A kind of item, as its schema shapes it. */
+export type ItemKind = Readonly<{
+  glyph: string;
+  states: readonly string[];
+  outcomes: readonly string[];
+  words: string;
+}>;
+
+/** The item model, as its schema shapes it. */
+export type ItemShape = Readonly<{
+  kinds: Readonly<Record<string, ItemKind>>;
+  presets: Readonly<
+    Record<
+      string,
+      Readonly<{
+        kind: string;
+        glyph: string;
+        defaults?: Readonly<Record<string, unknown>>;
+        requires?: readonly string[] | Readonly<{ "any-of": readonly string[] }>;
+      }>
+    >
+  >;
+  fields: Readonly<Record<string, string | readonly string[]>>;
+  states: Readonly<Record<string, Readonly<{ mark: string; category: string }>>>;
+  outcomes: Readonly<Record<string, Readonly<{ payload: string }>>>;
+  actors: readonly string[];
+  person: string;
+  events: Readonly<Record<string, ItemEvent>>;
+  relations: Readonly<
+    Record<
+      string,
+      Readonly<{
+        to: readonly string[];
+        acyclic?: boolean;
+        inverse?: string;
+        closes?: Readonly<{ state: string; outcome: string }>;
+      }>
+    >
+  >;
+  derived: Readonly<Record<string, Predicate>>;
+  facets: Readonly<
+    Record<
+      string,
+      Readonly<{ of: string; by?: string; values?: readonly string[]; order?: string }>
+    >
+  >;
+  controls: Readonly<
+    Record<
+      string,
+      Readonly<{
+        event: string;
+        args?: Readonly<Record<string, string>>;
+        word?: string;
+        form?: string;
+        command?: string;
+      }>
+    >
+  >;
+  special: Readonly<Record<string, Readonly<{ field?: string; reason: string }>>>;
+}>;
 
 /** The parts of the spec its consistency rests on, as its schema shapes them. */
 export type SpecShape = Readonly<{
@@ -49,6 +154,7 @@ export type SpecShape = Readonly<{
       }>
     >
   >;
+  item: ItemShape;
   options: Readonly<{
     kinds: Readonly<Record<string, Readonly<{ glyph: string }>>>;
   }>;
@@ -205,13 +311,13 @@ const letterProblems = (spec: SpecShape): readonly string[] => {
 };
 
 /**
- * A backlog entry's digit count that runs backwards; one label for an
- * entry's key and a branch's, so an entry's digits and a branch name
- * alike could match; and each stop word with a character outside the
- * subject's alphabet, which no word read from a summary holds, so it stops
- * nothing.
+ * What's inconsistent in the spec's subject: a backlog entry's digit count
+ * that runs backwards; one label for an entry's key and a branch's, so an
+ * entry's digits and a branch name alike could match; and each stop word
+ * with a character outside the subject's alphabet, which no word read from
+ * a summary holds, so it stops nothing.
  */
-const subjectProblems = (spec: SpecShape): readonly string[] => {
+export const subjectProblems = (spec: SpecShape): readonly string[] => {
   const { alphabet, entry, branch } = spec.subject;
   const { fewest, most } = entry.digits;
 
@@ -233,32 +339,15 @@ const subjectProblems = (spec: SpecShape): readonly string[] => {
   ];
 };
 
-/** Each glyph that marks more than one option kind. */
-const kindGlyphProblems = (spec: SpecShape): readonly string[] =>
-  repeated(Object.values(spec.options.kinds).map((kind) => kind.glyph)).map(
-    (glyph) => `the glyph ${glyph} marks more than one option kind`,
-  );
-
 /**
- * What's inconsistent in the spec, which its schema can't say:
- *
- * - a count of lists other than 9;
- * - a glyph or a name two lists share;
- * - a list that doesn't roll up yet is settled by a way other than `none`,
- *   or a list other than Decide settled by `answer`;
- * - a list answered by `options` that isn't settled by `answer`, or the
- *   other way round, and one answered by `settling-words` that has none,
- *   or the other way round;
- * - a word that settles two lists differently;
- * - a command name that starts another's;
- * - a turn id's shortest prefix longer than the id;
- * - a letter range that runs backwards;
- * - a glyph two option kinds share;
- * - a backlog entry's digit count that runs backwards, one label for an
- *   entry's key and a branch's, or a stop word with a character outside
- *   the subject's alphabet.
+ * What's inconsistent in the spec's lists: a count of lists other than 9;
+ * a glyph or a name two lists share; a list that doesn't roll up yet is
+ * settled by a way other than `none`, or one other than Decide settled by
+ * `answer`; a list answered by `options` that isn't settled by `answer`, or
+ * the other way round, and one answered by `settling-words` that has none,
+ * or the other way round; and a word that settles two lists differently.
  */
-export const specProblems = (spec: SpecShape): readonly string[] => {
+export const listsProblems = (spec: SpecShape): readonly string[] => {
   const lists = Object.values(spec.lists);
 
   return [
@@ -274,13 +363,882 @@ export const specProblems = (spec: SpecShape): readonly string[] => {
     ...settledByProblems(spec),
     ...feedbackProblems(spec),
     ...clashingWords(spec),
-    ...clashingCommands(spec),
-    ...turnIdProblems(spec),
-    ...letterProblems(spec),
-    ...kindGlyphProblems(spec),
-    ...subjectProblems(spec),
   ];
 };
+
+/** What's inconsistent in the spec's option kinds: a glyph two of them share. */
+export const optionsProblems = (spec: SpecShape): readonly string[] =>
+  repeated(Object.values(spec.options.kinds).map((kind) => kind.glyph)).map(
+    (glyph) => `the glyph ${glyph} marks more than one option kind`,
+  );
+
+/** What's inconsistent in the spec's commands: a command name that starts another's. */
+export const commandsProblems = (spec: SpecShape): readonly string[] =>
+  clashingCommands(spec);
+
+/** What's inconsistent in the spec's reference: a turn id's shortest prefix longer than the id, and a letter range that runs backwards. */
+export const referenceProblems = (spec: SpecShape): readonly string[] => [
+  ...turnIdProblems(spec),
+  ...letterProblems(spec),
+];
+
+// The item section's primitives: all the code knows of what the section
+// names. Each name the section gives is compared only with another the
+// section gives, never with one written here.
+
+/**
+ * The roles: `any` actor, the item's `owner` or `raiser`, the `user`, who
+ * is the person, and an `observer`, an actor whose watch on a link target
+ * reports.
+ */
+const ROLE = {
+  any: "any",
+  owner: "owner",
+  raiser: "raiser",
+  user: "user",
+  observer: "observer",
+} as const;
+
+/** The category of a closed state, which carries a resolution. */
+const CLOSED = "closed";
+
+/** The scope of an event about the session, rather than one item. */
+const SESSION = "session";
+
+/** The effect that creates the item: an event with it fires on no item, so it's no transition a control fires. */
+const CREATE = "create";
+
+/** The payload of a question's answer, whose options `special.options` draws, one control each. */
+const ANSWER_PAYLOAD = "answer";
+
+/** What a kind's bare words are when they answer its items, rather than note on them. */
+const ANSWER_WORDS = "answer";
+
+/** The argument types a control on a question's answer gives the answer itself by, fixed. */
+const ANSWER_ARGS = ["payload", "words"] as const;
+
+/** The argument type a `close-with` closes with, the one a `link-to` or a `link-from` links each of, and the one an `evidence` test asks to be given. */
+const OUTCOME_ARG = "outcome";
+const ITEMS_ARG = "items";
+const EVIDENCE_ARG = "evidence";
+
+/**
+ * The fields the primitives read by name, with the type each must have:
+ * the item's kind and state, which the guards and the categories read; its
+ * resolution and links, which the fold keeps; its owner and raiser, which
+ * the roles read; when it was raised; and its response, whose default
+ * `has-default` reads and whose options `special.options` draws.
+ */
+const PRIMITIVE_FIELDS: Readonly<Record<string, string>> = {
+  kind: "kind",
+  state: "state",
+  resolution: "resolution",
+  links: "links",
+  owner: "actor",
+  "raised-by": "actor",
+  "raised-in": "turn",
+  response: "response",
+};
+
+/** The field type of an item's response. */
+const RESPONSE_TYPE = "response";
+
+/** The field type that holds text, whose default is any string. */
+const TEXT_TYPE = "text";
+
+/** The target type an item is, which a `link-to` or a `link-from` links to. */
+const ITEM_TARGET = "item";
+
+/** The tests a condition names a kind, an outcome or an actor by. */
+const CONDITION_TESTS = ["kind", "outcome", "actor"] as const;
+
+/** Why a name is a problem when the item section doesn't give it. */
+const UNDEFINED = "which the item section doesn't define";
+
+/** The argument types whose values the section names, with what a value is and the names. */
+const ARG_VALUES: Readonly<
+  Record<string, Readonly<{ label: string; names: (item: ItemShape) => readonly string[] }>>
+> = {
+  outcome: { label: "an outcome", names: (item) => Object.keys(item.outcomes) },
+  actor: { label: "an actor", names: (item) => item.actors },
+};
+
+/** The field types whose values the section names, which a facet's values are among. */
+const FIELD_VALUES: Readonly<Record<string, (item: ItemShape) => readonly string[]>> = {
+  actor: (item) => item.actors,
+  state: (item) => Object.keys(item.states),
+  kind: (item) => Object.keys(item.kinds),
+  preset: (item) => Object.keys(item.presets),
+};
+
+/** The predicate tests whose values the section names, with what a value is and the names. */
+const PREDICATE_NAMES: Readonly<
+  Record<string, Readonly<{ what: string; names: (item: ItemShape) => readonly string[] }>>
+> = {
+  state: { what: "state", names: (item) => Object.keys(item.states) },
+  "raised-by": { what: "actor", names: (item) => item.actors },
+  owner: { what: "actor", names: (item) => item.actors },
+  "any-link": { what: "relation", names: (item) => Object.keys(item.relations) },
+  "covered-by": { what: "event", names: (item) => Object.keys(item.events) },
+  unless: { what: "event", names: (item) => Object.keys(item.events) },
+};
+
+/**
+ * What a condition is tested against, each where known: the item's kind,
+ * the event's outcome, the actor's class, and whether the event gives its
+ * argument of evidence.
+ */
+type Facts = Readonly<{ kind?: string; outcome?: string; actor?: string; evidence?: boolean }>;
+
+/** A role entry's role. */
+const roleOf = (entry: RoleEntry): string =>
+  typeof entry === "string" ? entry : entry.role;
+
+/** A role entry's condition, if it has one. */
+const whenOf = (entry: RoleEntry): Condition | undefined =>
+  typeof entry === "string" ? undefined : entry.when;
+
+/**
+ * Whether a condition may hold for the facts: each fact it tests is among
+ * its values, and evidence it asks for is given. A fact not given, and a
+ * default, may be there.
+ */
+const mayHold = (condition: Condition | undefined, facts: Facts): boolean =>
+  CONDITION_TESTS.every((test) => {
+    const values = condition?.[test];
+    const fact = facts[test];
+
+    return values === undefined || fact === undefined || values.includes(fact);
+  }) &&
+  (condition?.evidence !== true || facts.evidence !== false);
+
+/** An event's effects that act on something, in order. */
+const effectObjects = (event: ItemEvent): readonly Exclude<Effect, string>[] =>
+  (event.effects ?? []).flatMap((effect) => (typeof effect === "string" ? [] : [effect]));
+
+/** What an event's effects give `key`, in order. */
+const effectValues = (
+  event: ItemEvent,
+  key: keyof Exclude<Effect, string>,
+): readonly string[] =>
+  effectObjects(event).flatMap((effect) => {
+    const value = effect[key];
+
+    return value === undefined ? [] : [value];
+  });
+
+/** Whether an event creates the item. */
+const creates = (event: ItemEvent): boolean => (event.effects ?? []).includes(CREATE);
+
+/** The argument whose outcome an event closes the item with, if it closes with one. */
+const closingArg = (event: ItemEvent): string | undefined =>
+  effectValues(event, "close-with")[0];
+
+/** Whether an event closes the item, with an outcome or an argument's. */
+const closesItem = (event: ItemEvent): boolean =>
+  effectValues(event, "close").length > 0 || closingArg(event) !== undefined;
+
+/** Whether an event is about the session, rather than one item. */
+const isSession = (event: ItemEvent): boolean => event.scope === SESSION;
+
+/**
+ * Whether an event may fire on an item of a kind: it's about one item; it
+ * fires from a state the kind holds, or creates the item; the state it
+ * moves to, if any, is the kind's; and its condition and some role's allow
+ * the kind.
+ */
+const appliesTo = (event: ItemEvent, name: string, kind: ItemKind): boolean => {
+  const from = event.from ?? [];
+
+  return (
+    !isSession(event) &&
+    (from.length === 0 || from.some((state) => kind.states.includes(state))) &&
+    (event.to === undefined || kind.states.includes(event.to)) &&
+    mayHold(event.when, { kind: name }) &&
+    event.by.some((entry) => mayHold(whenOf(entry), { kind: name }))
+  );
+};
+
+/** The kinds, by name, an event may fire on an item of. */
+const kindsOf = (item: ItemShape, event: ItemEvent): readonly (readonly [string, ItemKind])[] =>
+  Object.entries(item.kinds).filter(([name, kind]) => appliesTo(event, name, kind));
+
+/** Whether the person may raise an item: an event that creates one lets the `user` or `any` role fire it as the person. */
+const personRaises = (item: ItemShape): boolean =>
+  Object.values(item.events).some(
+    (event) =>
+      creates(event) &&
+      event.by.some(
+        (entry) =>
+          (roleOf(entry) === ROLE.user || roleOf(entry) === ROLE.any) &&
+          mayHold(whenOf(entry), { actor: item.person }),
+      ),
+  );
+
+/**
+ * The roles the person may hold: always the user, any actor and an item's
+ * owner; its raiser where the person may raise an item; and never an
+ * observer, whose watch only the harness, a poll or a peer reports through.
+ */
+const personRoles = (item: ItemShape): readonly string[] => [
+  ROLE.user,
+  ROLE.any,
+  ROLE.owner,
+  ...(personRaises(item) ? [ROLE.raiser] : []),
+];
+
+/** Whether an event's condition holds for the facts, and so does that of a role among `roles`. */
+const allowedBy = (event: ItemEvent, roles: readonly string[], facts: Facts): boolean =>
+  mayHold(event.when, facts) &&
+  event.by.some((entry) => roles.includes(roleOf(entry)) && mayHold(whenOf(entry), facts));
+
+/** Whether the person may fire an event on the facts: its condition allows the person, and a role the person holds allows it too. */
+const personMay = (item: ItemShape, event: ItemEvent, facts: Facts): boolean =>
+  allowedBy(event, personRoles(item), { ...facts, actor: item.person });
+
+/**
+ * One firing of an event, as its guards test it: the item's state and
+ * kind, the roles the actor holds on it, the actor's class, the outcome it
+ * closes the item with where it closes with an argument's, and the names
+ * of the arguments it gives.
+ */
+export type Firing = Readonly<{
+  state: string;
+  kind: string;
+  roles: readonly string[];
+  actor: string;
+  outcome?: string;
+  args: readonly string[];
+}>;
+
+/**
+ * Whether an event's guards let a firing through: the event fires from
+ * the item's state on its kind, and its condition, and that of a role the
+ * actor holds, hold, `evidence` holding where the firing gives the
+ * event's argument of evidence.
+ */
+export const mayFire = (item: ItemShape, verb: string, firing: Firing): boolean => {
+  const event = item.events[verb];
+  const kind = item.kinds[firing.kind];
+
+  return (
+    event !== undefined &&
+    kind !== undefined &&
+    appliesTo(event, firing.kind, kind) &&
+    (event.from ?? []).includes(firing.state) &&
+    allowedBy(event, firing.roles, {
+      kind: firing.kind,
+      outcome: firing.outcome,
+      actor: firing.actor,
+      evidence: firing.args.some((arg) => event.args?.[arg] === EVIDENCE_ARG),
+    })
+  );
+};
+
+/** A transition: an event, with the outcome it closes the item with where it closes with an argument's. */
+type Transition = Readonly<{ event: string; outcome: string | undefined }>;
+
+/** A transition as a problem names it: `resolve as done`, or `start`. */
+const transitionText = (transition: Transition): string =>
+  transition.outcome === undefined
+    ? transition.event
+    : `${transition.event} as ${transition.outcome}`;
+
+/** The outcomes an event closing with an argument's may close an item of a kind with; for any other event, one transition, with none. */
+const outcomesFor = (event: ItemEvent, kind: ItemKind): readonly (string | undefined)[] =>
+  closingArg(event) === undefined
+    ? [undefined]
+    : kind.outcomes.filter((outcome) => mayHold(event.when, { outcome }));
+
+/**
+ * Every transition the person may fire on some item, once: each event
+ * about the session the person may fire, and each event on an item, but
+ * one that creates it, by each outcome it may close the item with, on any
+ * kind.
+ */
+const personTransitions = (item: ItemShape): readonly Transition[] => {
+  const all = Object.entries(item.events).flatMap(([name, event]): readonly Transition[] =>
+    isSession(event)
+      ? personMay(item, event, {})
+        ? [{ event: name, outcome: undefined }]
+        : []
+      : creates(event)
+        ? []
+        : kindsOf(item, event).flatMap(([kind, shape]) =>
+            outcomesFor(event, shape)
+              .filter((outcome) => personMay(item, event, { kind, outcome }))
+              .map((outcome) => ({ event: name, outcome })),
+          ),
+  );
+  const texts = all.map(transitionText);
+
+  return all.filter((transition, n) => texts.indexOf(transitionText(transition)) === n);
+};
+
+/** The transition a control fires: its event, with the outcome its arguments give the argument the event closes with. */
+const controlTransition = (
+  item: ItemShape,
+  control: ItemShape["controls"][string],
+): Transition => {
+  const event = item.events[control.event];
+  const arg = event === undefined ? undefined : closingArg(event);
+
+  return { event: control.event, outcome: arg === undefined ? undefined : control.args?.[arg] };
+};
+
+/** Whether a transition answers a question, whose options `special.options` draws. */
+const answers = (item: ItemShape, transition: Transition): boolean =>
+  transition.outcome !== undefined &&
+  item.outcomes[transition.outcome]?.payload === ANSWER_PAYLOAD;
+
+/** Each state or outcome a kind names that the section doesn't define, and each outcome no kind holds. */
+const kindProblems = (item: ItemShape): readonly string[] => [
+  ...Object.entries(item.kinds).flatMap(([name, kind]) => [
+    ...kind.states
+      .filter((state) => item.states[state] === undefined)
+      .map((state) => `the kind ${name} names the state ${state}, ${UNDEFINED}`),
+    ...kind.outcomes
+      .filter((outcome) => item.outcomes[outcome] === undefined)
+      .map((outcome) => `the kind ${name} names the outcome ${outcome}, ${UNDEFINED}`),
+  ]),
+  ...Object.keys(item.outcomes)
+    .filter((outcome) => !Object.values(item.kinds).some((kind) => kind.outcomes.includes(outcome)))
+    .map((outcome) => `the outcome ${outcome} belongs to no kind`),
+];
+
+/** What a preset requires an item to carry, every one of a list or any one of an `any-of`. */
+const requiredNames = (
+  requires: ItemShape["presets"][string]["requires"],
+): readonly string[] =>
+  requires === undefined ? [] : "any-of" in requires ? requires["any-of"] : requires;
+
+/** Each preset that names no kind, sets a field the item doesn't have, or requires what's no relation, no relation's inverse and no field. */
+const presetProblems = (item: ItemShape): readonly string[] => {
+  const carried = [
+    ...Object.keys(item.relations),
+    ...Object.values(item.relations).flatMap((relation) =>
+      relation.inverse === undefined ? [] : [relation.inverse],
+    ),
+    ...Object.keys(item.fields),
+  ];
+
+  return Object.entries(item.presets).flatMap(([name, preset]) => [
+    ...(item.kinds[preset.kind] === undefined
+      ? [`the preset ${name} names the kind ${preset.kind}, ${UNDEFINED}`]
+      : []),
+    ...Object.keys(preset.defaults ?? {})
+      .filter((field) => item.fields[field] === undefined)
+      .map((field) => `the preset ${name} sets ${field}, which isn't an item field`),
+    ...requiredNames(preset.requires)
+      .filter((required) => !carried.includes(required))
+      .map(
+        (required) =>
+          `the preset ${name} requires ${required}, which names no relation, no relation's inverse and no item field`,
+      ),
+  ]);
+};
+
+/** A person who isn't one of the actors. */
+const actorProblems = (item: ItemShape): readonly string[] =>
+  item.actors.includes(item.person)
+    ? []
+    : [`the person, ${item.person}, isn't one of the actors`];
+
+/** Whether an event may move an item of a kind into a state, or a relation closes an item into it. */
+const reaches = (item: ItemShape, state: string, name: string, kind: ItemKind): boolean =>
+  Object.values(item.events).some((event) => event.to === state && appliesTo(event, name, kind)) ||
+  Object.values(item.relations).some((relation) => relation.closes?.state === state);
+
+/** Each state of a kind no event moves an item of it into, and each closed state no event or relation closes an item into. */
+const stateProblems = (item: ItemShape): readonly string[] => [
+  ...Object.entries(item.kinds).flatMap(([name, kind]) =>
+    kind.states
+      .filter((state) => item.states[state] !== undefined && !reaches(item, state, name, kind))
+      .map((state) => `the state ${state} of the kind ${name} is reachable by no event`),
+  ),
+  ...Object.entries(item.states)
+    .filter(([, state]) => state.category === CLOSED)
+    .map(([name]) => name)
+    .filter(
+      (state) =>
+        !Object.values(item.events).some((event) => event.to === state && !isSession(event)) &&
+        !Object.values(item.relations).some((relation) => relation.closes?.state === state),
+    )
+    .map((state) => `the closed state ${state} has no event into it`),
+];
+
+/** Each name a predicate's test gives that the section doesn't define, `where` naming the predicate. */
+const predicateProblems = (
+  item: ItemShape,
+  where: string,
+  predicate: Predicate,
+): readonly string[] =>
+  Object.entries(predicate).flatMap(([test, value]) => {
+    const named = PREDICATE_NAMES[test];
+
+    return typeof value === "boolean"
+      ? item.derived[test] === undefined
+        ? [`${where} names the derived field ${test}, ${UNDEFINED}`]
+        : []
+      : typeof value === "object"
+        ? linkedFromProblems(item, where, value)
+        : named === undefined || named.names(item).includes(value)
+          ? []
+          : [`${where} names the ${named.what} ${value}, ${UNDEFINED}`];
+  });
+
+/** Each relation or actor a `linked-from` test names that the section doesn't define. */
+const linkedFromProblems = (item: ItemShape, where: string, test: LinkedFrom): readonly string[] => [
+  ...(item.relations[test.rel] === undefined
+    ? [`${where} names the relation ${test.rel}, ${UNDEFINED}`]
+    : []),
+  ...(test.owner === undefined || item.actors.includes(test.owner)
+    ? []
+    : [`${where} names the actor ${test.owner}, ${UNDEFINED}`]),
+];
+
+/** The derived fields a derived field's predicate reads by name. */
+const derivedReads = (item: ItemShape, name: string): readonly string[] =>
+  Object.entries(item.derived[name] ?? {})
+    .filter(([test, value]) => typeof value === "boolean" && item.derived[test] !== undefined)
+    .map(([test]) => test);
+
+/** Every derived field the fields in `from` read, through each other, beyond those in `seen`. */
+const readThrough = (
+  item: ItemShape,
+  from: readonly string[],
+  seen: readonly string[],
+): readonly string[] => {
+  const next = [...new Set(from.flatMap((name) => derivedReads(item, name)))].filter(
+    (name) => !seen.includes(name),
+  );
+
+  return next.length === 0 ? seen : readThrough(item, next, [...seen, ...next]);
+};
+
+/** Each derived field that reads itself, through the derived fields it reads. */
+const derivedCycleProblems = (item: ItemShape): readonly string[] =>
+  Object.keys(item.derived)
+    .filter((name) => readThrough(item, [name], []).includes(name))
+    .map((name) => `the derived field ${name} reads itself, through the derived fields it reads`);
+
+/** Each state an event fires from or moves to that the section doesn't define. */
+const eventStateProblems = (item: ItemShape, name: string, event: ItemEvent): readonly string[] =>
+  [...new Set([...(event.from ?? []), ...(event.to === undefined ? [] : [event.to])])]
+    .filter((state) => item.states[state] === undefined)
+    .map((state) => `the event ${name} names the state ${state}, ${UNDEFINED}`);
+
+/**
+ * Each kind, outcome or actor an event's conditions name that the section
+ * doesn't define, once, and an `evidence` test on an event that takes no
+ * argument of evidence, which the test asks to be given.
+ */
+const conditionProblems = (item: ItemShape, name: string, event: ItemEvent): readonly string[] => {
+  const named = {
+    kind: Object.keys(item.kinds),
+    outcome: Object.keys(item.outcomes),
+    actor: item.actors,
+  };
+  const conditions = [event.when, ...event.by.map(whenOf)].flatMap((condition) =>
+    condition === undefined ? [] : [condition],
+  );
+
+  return [
+    ...new Set(
+      conditions.flatMap((condition) =>
+        CONDITION_TESTS.flatMap((test) =>
+          (condition[test] ?? [])
+            .filter((value) => !named[test].includes(value))
+            .map((value) => `the event ${name}'s condition names the ${test} ${value}, ${UNDEFINED}`),
+        ),
+      ),
+    ),
+    ...(conditions.some((condition) => condition.evidence === true) &&
+    !Object.values(event.args ?? {}).includes(EVIDENCE_ARG)
+      ? [`the event ${name}'s condition asks for evidence, yet it takes no argument of evidence`]
+      : []),
+  ];
+};
+
+/** What's wrong with a `link-to` or `link-from`: an argument of items the event doesn't take, or a relation with no item among its targets. */
+const linkProblems = (
+  item: ItemShape,
+  name: string,
+  key: string,
+  arg: string,
+  rel: string | undefined,
+  args: Readonly<Record<string, string>>,
+): readonly string[] => [
+  ...(args[arg] === ITEMS_ARG
+    ? []
+    : [`the event ${name}'s ${key} names ${arg}, which isn't an argument of items it takes`]),
+  ...(rel !== undefined && (item.relations[rel]?.to.includes(ITEM_TARGET) ?? false)
+    ? []
+    : [`the event ${name}'s ${key} links by ${String(rel)}, which names no relation whose targets include an item`]),
+];
+
+/**
+ * What's wrong with an event's effects: a field it sets or unsets that the
+ * item doesn't have, or sets from an argument it doesn't take; an outcome
+ * it closes with that the section doesn't define, or an argument it closes
+ * with that isn't an outcome it takes; and each `link-to` and `link-from`'s
+ * problems.
+ */
+const effectProblems = (item: ItemShape, name: string, event: ItemEvent): readonly string[] => {
+  const args = event.args ?? {};
+
+  return effectObjects(event).flatMap((effect) => [
+    ...(effect.set === undefined
+      ? []
+      : [
+          ...(item.fields[effect.set] === undefined
+            ? [`the event ${name} sets ${effect.set}, which isn't an item field`]
+            : []),
+          ...(args[effect.set] === undefined
+            ? [`the event ${name} sets ${effect.set} from an argument it doesn't take`]
+            : []),
+        ]),
+    ...(effect.unset === undefined || item.fields[effect.unset] !== undefined
+      ? []
+      : [`the event ${name} unsets ${effect.unset}, which isn't an item field`]),
+    ...(effect.close === undefined || item.outcomes[effect.close] !== undefined
+      ? []
+      : [`the event ${name} closes with the outcome ${effect.close}, ${UNDEFINED}`]),
+    ...(effect["close-with"] === undefined || args[effect["close-with"]] === OUTCOME_ARG
+      ? []
+      : [`the event ${name} closes with ${effect["close-with"]}, which isn't an outcome argument it takes`]),
+    ...(["link-to", "link-from"] as const).flatMap((key) => {
+      const arg = effect[key];
+
+      return arg === undefined ? [] : linkProblems(item, name, key, arg, effect.rel, args);
+    }),
+  ]);
+};
+
+/** An event that closes the item into no closed state, or moves it into one without closing it. */
+const closingProblems = (item: ItemShape, name: string, event: ItemEvent): readonly string[] => {
+  const toClosed = event.to !== undefined && item.states[event.to]?.category === CLOSED;
+
+  return closesItem(event) && !toClosed
+    ? [`the event ${name} closes the item, yet moves it to no closed state`]
+    : !closesItem(event) && toClosed
+      ? [`the event ${name} moves the item to the closed state ${event.to ?? ""} without closing it`]
+      : [];
+};
+
+/** Each kind an event may fire on whose outcomes don't hold the outcome the event closes it with. */
+const heldProblems = (item: ItemShape, name: string, event: ItemEvent): readonly string[] =>
+  effectValues(event, "close")
+    .filter((outcome) => item.outcomes[outcome] !== undefined)
+    .flatMap((outcome) =>
+      kindsOf(item, event)
+        .filter(([, kind]) => !kind.outcomes.includes(outcome))
+        .map(([kind]) => `the event ${name} closes a ${kind} as ${outcome}, an outcome a ${kind} doesn't hold`),
+    );
+
+/** What's wrong with each event: its states, conditions, effects, closing, the outcomes its kinds hold, and what its `covers` names. */
+const eventProblems = (item: ItemShape): readonly string[] =>
+  Object.entries(item.events).flatMap(([name, event]) => [
+    ...eventStateProblems(item, name, event),
+    ...conditionProblems(item, name, event),
+    ...effectProblems(item, name, event),
+    ...closingProblems(item, name, event),
+    ...heldProblems(item, name, event),
+    ...(event.covers === undefined
+      ? []
+      : predicateProblems(item, `the event ${name}'s covers`, event.covers)),
+  ]);
+
+/** Each relation that closes its target into what's no closed state every kind holds, or with an outcome a kind doesn't hold. */
+const relationProblems = (item: ItemShape): readonly string[] =>
+  Object.entries(item.relations).flatMap(([name, relation]) => {
+    const closes = relation.closes;
+
+    return closes === undefined
+      ? []
+      : [
+          ...(item.states[closes.state]?.category === CLOSED &&
+          Object.values(item.kinds).every((kind) => kind.states.includes(closes.state))
+            ? []
+            : [`the relation ${name} closes its target into ${closes.state}, which isn't a closed state every kind holds`]),
+          ...Object.entries(item.kinds)
+            .filter(([, kind]) => !kind.outcomes.includes(closes.outcome))
+            .map(([kind]) => `the relation ${name} closes a ${kind} as ${closes.outcome}, an outcome a ${kind} doesn't hold`),
+        ];
+  });
+
+/** Each name a derived field's predicate gives that the section doesn't define, and each derived field that reads itself. */
+const derivedProblems = (item: ItemShape): readonly string[] => [
+  ...Object.entries(item.derived).flatMap(([name, predicate]) =>
+    predicateProblems(item, `the derived field ${name}`, predicate),
+  ),
+  ...derivedCycleProblems(item),
+];
+
+/** Each field the primitives read by name that the item's fields lack, or give another type. */
+const fieldProblems = (item: ItemShape): readonly string[] =>
+  Object.entries(PRIMITIVE_FIELDS).flatMap(([field, type]) => {
+    const given = item.fields[field];
+
+    return given === undefined
+      ? [`the fields lack ${field}, which the primitives read by name`]
+      : given === type
+        ? []
+        : [`the field ${field} is of the type ${JSON.stringify(given)}, where the primitives read the type ${type}`];
+  });
+
+/** Whether a value is an object with a string at each of `keys`. */
+const hasStrings = (value: unknown, keys: readonly string[]): boolean =>
+  isObject(value as Json) &&
+  keys.every((key) => typeof (value as Readonly<Record<string, unknown>>)[key] === "string");
+
+/** Whether a value is a response: how many of its options it picks, and its options, each a letter and a name. */
+const isResponse = (value: unknown): boolean =>
+  hasStrings(value, ["picks"]) &&
+  Array.isArray((value as Readonly<Record<string, unknown>>)["options"]) &&
+  ((value as Readonly<Record<string, readonly unknown[]>>)["options"] ?? []).every((option) =>
+    hasStrings(option, ["letter", "name"]),
+  );
+
+/**
+ * Whether a default is a value of its field's type: an actor, kind, state
+ * or preset the section names, any text, a response, or one of a list's
+ * values. A field of any other type, such as an id or a turn, no preset
+ * sets.
+ */
+const isValueOf = (item: ItemShape, type: string | readonly string[], value: unknown): boolean =>
+  typeof type !== "string"
+    ? type.includes(value as string)
+    : type === TEXT_TYPE
+      ? typeof value === "string"
+      : type === RESPONSE_TYPE
+        ? isResponse(value)
+        : (FIELD_VALUES[type]?.(item).includes(value as string) ?? false);
+
+/** Each preset default that isn't a value of its field's type. */
+const defaultProblems = (item: ItemShape): readonly string[] =>
+  Object.entries(item.presets).flatMap(([name, preset]) =>
+    Object.entries(preset.defaults ?? {}).flatMap(([field, value]) => {
+      const type = item.fields[field];
+
+      return type === undefined || isValueOf(item, type, value)
+        ? []
+        : [`the preset ${name} sets ${field} to ${JSON.stringify(value)}, which isn't a value of its type`];
+    }),
+  );
+
+/** Each special case with no derived field of its name and no `field`, or whose `field` isn't an item field. */
+const specialProblems = (item: ItemShape): readonly string[] =>
+  Object.entries(item.special).flatMap(([name, special]) =>
+    special.field === undefined
+      ? item.derived[name] === undefined
+        ? [`the special case ${name} reads no derived field of its name, and names no item field`]
+        : []
+      : item.fields[special.field] === undefined
+        ? [`the special case ${name} reads ${special.field}, which isn't an item field`]
+        : [],
+  );
+
+/** Each facet of what's no item field and no derived field, and each value it orders that its field doesn't hold. */
+const facetProblems = (item: ItemShape): readonly string[] =>
+  Object.entries(item.facets).flatMap(([name, facet]) => {
+    const type = item.fields[facet.of];
+    const values =
+      type === undefined ? undefined : typeof type === "string" ? FIELD_VALUES[type]?.(item) : type;
+
+    return [
+      ...(type === undefined && item.derived[facet.of] === undefined
+        ? [`the facet ${name} is of ${facet.of}, which names no item field and no derived field`]
+        : []),
+      ...(values === undefined
+        ? []
+        : (facet.values ?? [])
+            .filter((value) => !values.includes(value))
+            .map((value) => `the facet ${name} orders ${value}, which isn't a value of ${facet.of}`)),
+    ];
+  });
+
+/** Each argument a control gives that its event doesn't take, or whose value isn't of the argument's type. */
+const controlArgProblems = (
+  item: ItemShape,
+  name: string,
+  control: ItemShape["controls"][string],
+  event: ItemEvent,
+): readonly string[] =>
+  Object.entries(control.args ?? {}).flatMap(([arg, value]) => {
+    const type = event.args?.[arg];
+    const domain = type === undefined ? undefined : ARG_VALUES[type];
+
+    return type === undefined
+      ? [`the control ${name} gives ${arg}, an argument ${control.event} doesn't take`]
+      : domain === undefined || domain.names(item).includes(value)
+        ? []
+        : [`the control ${name} gives ${arg} the value ${value}, which isn't ${domain.label}`];
+  });
+
+/**
+ * What's wrong with each control: an event the section doesn't define, or
+ * an argument its event doesn't take; a command the spec doesn't define;
+ * and a word a command's name is, or another control's.
+ */
+const controlProblems = (spec: SpecShape): readonly string[] => {
+  const item = spec.item;
+  const commands = Object.entries(spec.commands.names).flatMap(([name, command]) => [
+    name,
+    ...command.synonyms,
+  ]);
+  const typed = Object.entries(item.controls).flatMap(([name, control]) => [
+    ...(control.word === undefined ? [] : [{ name, as: `the word ${JSON.stringify(control.word)}` }]),
+    ...(control.form === undefined ? [] : [{ name, as: `the form ${control.form}` }]),
+    ...(control.command === undefined ? [] : [{ name, as: `the command ${control.command}` }]),
+  ]);
+
+  return [
+    ...Object.entries(item.controls).flatMap(([name, control]) => {
+      const event = item.events[control.event];
+
+      return [
+        ...(event === undefined
+          ? [`the control ${name} names the event ${control.event}, ${UNDEFINED}`]
+          : controlArgProblems(item, name, control, event)),
+        ...(control.command === undefined || commands.includes(control.command)
+          ? []
+          : [`the control ${name} is typed as the command ${control.command}, which the spec doesn't define`]),
+        ...(control.word !== undefined && commands.includes(control.word)
+          ? [`the word ${JSON.stringify(control.word)} of the control ${name} is a command's name`]
+          : []),
+      ];
+    }),
+    ...repeated(typed.map(({ as }) => as)).map(
+      (as) =>
+        `${as} types more than one control: ${inWords(
+          typed.filter((each) => each.as === as).map((each) => each.name),
+        )}`,
+    ),
+    ...wordsFormProblems(item),
+  ];
+};
+
+/**
+ * Each control typed as words alone whose event the person may fire on a
+ * kind whose words are an answer, where the same words answer the item
+ * instead.
+ */
+const wordsFormProblems = (item: ItemShape): readonly string[] =>
+  Object.entries(item.controls).flatMap(([name, control]) => {
+    const event = item.events[control.event];
+    const answered =
+      control.form === undefined || event === undefined
+        ? []
+        : kindsOf(item, event)
+            .filter(([kind, shape]) => shape.words === ANSWER_WORDS && personMay(item, event, { kind }))
+            .map(([kind]) => kind);
+
+    return answered.length === 0
+      ? []
+      : [`the control ${name} is typed as words alone, which answer a ${inWords(answered)} instead of firing ${control.event}`];
+  });
+
+/** Whether a control gives an answer of its own, fixed: an argument of a payload or of words. */
+const givesAnswer = (item: ItemShape, control: ItemShape["controls"][string]): boolean =>
+  Object.keys(control.args ?? {}).some((arg) =>
+    (ANSWER_ARGS as readonly string[]).includes(item.events[control.event]?.args?.[arg] ?? ""),
+  );
+
+/**
+ * Each transition the person may fire with no control, or with more than
+ * one, a question's answer aside, which `special.options` draws one control
+ * per option for; each control on a question's answer that gives no answer
+ * of its own, beside the options; and each control on a transition the
+ * person may not fire.
+ */
+const transitionProblems = (item: ItemShape): readonly string[] => {
+  const fireable = personTransitions(item);
+  const texts = fireable.map(transitionText);
+  const controls = Object.entries(item.controls)
+    .filter(([, control]) => item.events[control.event] !== undefined)
+    .map(([name, control]) => ({
+      name,
+      transition: controlTransition(item, control),
+      answer: givesAnswer(item, control),
+    }));
+
+  return [
+    ...fireable
+      .filter((transition) => !answers(item, transition))
+      .flatMap((transition) => {
+        const text = transitionText(transition);
+        const of = controls
+          .filter((control) => transitionText(control.transition) === text)
+          .map((control) => control.name);
+
+        return of.length === 1
+          ? []
+          : of.length === 0
+            ? [`the person may fire ${text}, which has no control`]
+            : [`the person may fire ${text}, which has ${of.length} controls, ${inWords(of)}`];
+      }),
+    ...controls.flatMap(({ name, transition, answer }) => {
+      const text = transitionText(transition);
+
+      return answers(item, transition) && !answer
+        ? [`the control ${name} fires ${text} with no answer of its own, beside the options special.options draws`]
+        : texts.includes(text)
+          ? []
+          : [`the control ${name} fires ${text}, which the person may not fire`];
+    }),
+  ];
+};
+
+/**
+ * What's inconsistent in the spec's item section, which its schema can't
+ * say: a kind naming a state or an outcome the section doesn't define, or
+ * an outcome no kind holds; fields lacking one the primitives read by
+ * name, or giving it another type; a preset naming no kind, setting a
+ * field the item doesn't have or to what isn't a value of its type, or
+ * requiring what's no relation, no inverse and no field; a person who
+ * isn't an actor; a state of a kind no event reaches, or a closed state no
+ * event moves an item into; an event naming a state, a kind, an outcome,
+ * an actor, a field or an argument it doesn't have, asking for evidence it
+ * takes no argument of, linking by a relation with no item target,
+ * closing an item into no closed state or moving it into one without
+ * closing it, or closing it with an outcome its kind doesn't hold; a
+ * relation closing its target into what a kind doesn't hold; a derived
+ * field or a `covers` naming what the section doesn't define, or a derived
+ * field reading itself; a facet of no field and no derived field, or
+ * ordering a value its field doesn't hold; a control naming no event, an
+ * argument its event doesn't take or a command the spec doesn't define,
+ * typed as another control or a command is, or as words alone where words
+ * answer the item; a transition the person may fire with no control or
+ * two, a control on a question's answer that gives none of its own, or a
+ * control on a transition the person may not fire; and a special case that
+ * reads no derived field and no item field.
+ */
+export const itemProblems = (spec: SpecShape): readonly string[] => [
+  ...kindProblems(spec.item),
+  ...fieldProblems(spec.item),
+  ...presetProblems(spec.item),
+  ...defaultProblems(spec.item),
+  ...actorProblems(spec.item),
+  ...stateProblems(spec.item),
+  ...eventProblems(spec.item),
+  ...relationProblems(spec.item),
+  ...derivedProblems(spec.item),
+  ...facetProblems(spec.item),
+  ...controlProblems(spec),
+  ...transitionProblems(spec.item),
+  ...specialProblems(spec.item),
+];
+
+/** What's inconsistent in the spec, which its schema can't say: each section's problems, in the spec's order. */
+export const specProblems = (spec: SpecShape): readonly string[] => [
+  ...listsProblems(spec),
+  ...itemProblems(spec),
+  ...optionsProblems(spec),
+  ...commandsProblems(spec),
+  ...referenceProblems(spec),
+  ...subjectProblems(spec),
+];
 
 /**
  * specProblems's problems, each naming the spec, or, when a schema too loose

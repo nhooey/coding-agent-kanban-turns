@@ -11,12 +11,19 @@ import {
   MODULE_FILE,
   SCHEMA_FILE,
   SPEC_FILE,
+  commandsProblems,
   compiled,
+  itemProblems,
+  listsProblems,
+  optionsProblems,
+  referenceProblems,
   specProblems,
   staleOf,
+  subjectProblems,
 } from "../../../tools/spec/load.ts";
 import type { SpecShape } from "../../../tools/spec/load.ts";
 import type { DecideKind } from "../../../types/index.d.ts";
+import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
 
 const read = (path: string): string =>
   readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
@@ -52,6 +59,8 @@ type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 // The kinds the spec names are the kinds an item's type allows.
 const kindsMatch: Same<keyof typeof SPEC.options.kinds, DecideKind> = true;
 
+const spec: SpecShape = SPEC;
+
 describe("the spec", () => {
   test("is consistent", () => {
     expect(specProblems(SPEC)).toEqual([]);
@@ -86,16 +95,44 @@ describe("the spec", () => {
 });
 
 describe("specProblems", () => {
-  const spec: SpecShape = SPEC;
+  test("is each section's problems, in the spec's order", () => {
+    const broken: SpecShape = {
+      ...spec,
+      lists: { ...spec.lists, decide: { ...SPEC.lists.decide, glyph: "✅" } },
+      item: { ...spec.item, person: "human" },
+      reference: { ...spec.reference, letters: { first: "Z", last: "A" } },
+    };
+
+    expect(specProblems(broken)).toEqual([
+      ...listsProblems(broken),
+      ...itemProblems(broken),
+      ...optionsProblems(broken),
+      ...commandsProblems(broken),
+      ...referenceProblems(broken),
+      ...subjectProblems(broken),
+    ]);
+    expect(specProblems(broken)).toEqual([
+      "the glyph ✅ heads more than one list",
+      "the person, human, isn't one of the actors",
+      "the letters run backwards, Z to A",
+    ]);
+  });
+});
+
+describe("listsProblems", () => {
   const withList = (key: string, list: SpecShape["lists"][string]): SpecShape => ({
     ...spec,
     lists: { ...spec.lists, [key]: list },
   });
   const decide = SPEC.lists.decide;
 
+  test("finds nothing in the spec's lists", () => {
+    expect(listsProblems(spec)).toEqual([]);
+  });
+
   test("finds a list too many", () => {
     expect(
-      specProblems(
+      listsProblems(
         withList("extra", {
           ...decide,
           header: "Extra",
@@ -110,36 +147,36 @@ describe("specProblems", () => {
   });
 
   test("finds a glyph two lists share", () => {
-    expect(specProblems(withList("decide", { ...decide, glyph: "✅" }))).toEqual([
+    expect(listsProblems(withList("decide", { ...decide, glyph: "✅" }))).toEqual([
       "the glyph ✅ heads more than one list",
     ]);
   });
 
   test("finds a header two lists share", () => {
-    expect(specProblems(withList("decide", { ...decide, header: "Todo" }))).toEqual([
+    expect(listsProblems(withList("decide", { ...decide, header: "Todo" }))).toEqual([
       'the name "Todo" names more than one list',
     ]);
   });
 
   test("finds a list that doesn't roll up yet something settles", () => {
-    expect(specProblems(withList("done", { ...SPEC.lists.done, "settled-by": "report" }))).toEqual([
+    expect(listsProblems(withList("done", { ...SPEC.lists.done, "settled-by": "report" }))).toEqual([
       "done doesn't roll up, so none of its items stays open to settle, yet it's settled by report",
     ]);
-    expect(specProblems(withList("done", { ...SPEC.lists.done, "rolls-up": true }))).toEqual([]);
+    expect(listsProblems(withList("done", { ...SPEC.lists.done, "rolls-up": true }))).toEqual([]);
   });
 
   test("finds a list other than Decide settled by an answer, which reads only Decide's items", () => {
     expect(
-      specProblems(
+      listsProblems(
         withList("todo", { ...SPEC.lists.todo, "settled-by": "answer", "settling-words": {}, feedback: "options" }),
       ),
     ).toEqual(["todo is settled by answer, which reads only the decide list's items"]);
-    expect(specProblems(withList("decide", { ...SPEC.lists.decide, "settled-by": "answer" }))).toEqual([]);
+    expect(listsProblems(withList("decide", { ...SPEC.lists.decide, "settled-by": "answer" }))).toEqual([]);
   });
 
   test("finds a list other than Todo, or one with no settling words, settled by a settling word", () => {
     expect(
-      specProblems(
+      listsProblems(
         withList("review", {
           ...SPEC.lists.review,
           "settled-by": "settling-word",
@@ -149,7 +186,7 @@ describe("specProblems", () => {
       ),
     ).toEqual(["review is settled by settling-word, which reads only the todo list's items"]);
     expect(
-      specProblems(withList("todo", { ...SPEC.lists.todo, "settling-words": {}, feedback: "none" })),
+      listsProblems(withList("todo", { ...SPEC.lists.todo, "settling-words": {}, feedback: "none" })),
     ).toEqual([
       "todo is settled by settling-word, yet it has no settling-words",
     ]);
@@ -157,20 +194,20 @@ describe("specProblems", () => {
   });
 
   test("finds a list whose feedback its other keys belie", () => {
-    expect(specProblems(withList("review", { ...SPEC.lists.review, feedback: "options" }))).toEqual([
+    expect(listsProblems(withList("review", { ...SPEC.lists.review, feedback: "options" }))).toEqual([
       "review's feedback is options and it's settled by merged-pull-request: a list is answered by options exactly when it's settled by answer",
     ]);
-    expect(specProblems(withList("decide", { ...decide, feedback: "none" }))).toEqual([
+    expect(listsProblems(withList("decide", { ...decide, feedback: "none" }))).toEqual([
       "decide's feedback is none and it's settled by answer: a list is answered by options exactly when it's settled by answer",
     ]);
-    expect(specProblems(withList("todo", { ...SPEC.lists.todo, feedback: "none" }))).toEqual([
+    expect(listsProblems(withList("todo", { ...SPEC.lists.todo, feedback: "none" }))).toEqual([
       "todo's feedback is none and it has 2 settling-words: a list is answered by settling-words exactly when it has some",
     ]);
-    expect(specProblems(withList("review", { ...SPEC.lists.review, feedback: "settling-words" }))).toEqual([
+    expect(listsProblems(withList("review", { ...SPEC.lists.review, feedback: "settling-words" }))).toEqual([
       "review's feedback is settling-words and it has 0 settling-words: a list is answered by settling-words exactly when it has some",
     ]);
     expect(
-      specProblems(
+      listsProblems(
         withList("review", {
           ...SPEC.lists.review,
           "settling-words": { reviewed: "settles it" },
@@ -187,7 +224,7 @@ describe("specProblems", () => {
     });
 
     expect(
-      specProblems({
+      listsProblems({
         ...settling,
         lists: {
           ...settling.lists,
@@ -200,7 +237,7 @@ describe("specProblems", () => {
       }),
     ).toEqual(['the word "skip" settles review and todo differently']);
     expect(
-      specProblems({
+      listsProblems({
         ...settling,
         lists: {
           ...settling.lists,
@@ -213,10 +250,32 @@ describe("specProblems", () => {
       }),
     ).toEqual([]);
   });
+});
+
+describe("itemProblems", () => {
+  test("finds nothing in the spec's item section", () => {
+    expect(itemProblems(spec)).toEqual([]);
+  });
+
+  test("finds nothing in the fixture with other names, a kind and a state added", () => {
+    expect(itemProblems({ ...spec, item: RENAMED_ITEM })).toEqual([]);
+  });
+
+  test("finds a person who isn't one of the actors", () => {
+    expect(itemProblems({ ...spec, item: { ...spec.item, person: "human" } })).toEqual([
+      "the person, human, isn't one of the actors",
+    ]);
+  });
+});
+
+describe("commandsProblems", () => {
+  test("finds nothing in the spec's commands", () => {
+    expect(commandsProblems(spec)).toEqual([]);
+  });
 
   test("finds a command name that is a prefix of another command's", () => {
     expect(
-      specProblems({
+      commandsProblems({
         ...spec,
         commands: {
           names: {
@@ -229,15 +288,21 @@ describe("specProblems", () => {
       'the name "re" of open starts the name "reassess" of reassess, so it doesn\'t name open alone',
     ]);
   });
+});
+
+describe("referenceProblems", () => {
+  test("finds nothing in the spec's reference", () => {
+    expect(referenceProblems(spec)).toEqual([]);
+  });
 
   test("finds a turn id's shortest prefix longer than the turn id", () => {
     const turnId = { ...spec.reference["turn-id"], shortest: 9 };
 
-    expect(specProblems({ ...spec, reference: { ...spec.reference, "turn-id": turnId } })).toEqual([
+    expect(referenceProblems({ ...spec, reference: { ...spec.reference, "turn-id": turnId } })).toEqual([
       "the turn id's shortest prefix, 9, is longer than the turn id, 8",
     ]);
     expect(
-      specProblems({
+      referenceProblems({
         ...spec,
         reference: { ...spec.reference, "turn-id": { ...turnId, length: 9 } },
       }),
@@ -246,8 +311,14 @@ describe("specProblems", () => {
 
   test("finds letters that run backwards", () => {
     expect(
-      specProblems({ ...spec, reference: { ...spec.reference, letters: { first: "Z", last: "A" } } }),
+      referenceProblems({ ...spec, reference: { ...spec.reference, letters: { first: "Z", last: "A" } } }),
     ).toEqual(["the letters run backwards, Z to A"]);
+  });
+});
+
+describe("optionsProblems", () => {
+  test("finds nothing in the spec's options", () => {
+    expect(optionsProblems(spec)).toEqual([]);
   });
 
   test("finds a glyph two option kinds share", () => {
@@ -257,12 +328,18 @@ describe("specProblems", () => {
       options: { kinds: { ...kinds, ...changed } },
     });
 
-    expect(specProblems(withKinds({ checkbox: { ...kinds["checkbox"]!, glyph: "🔘" } }))).toEqual([
+    expect(optionsProblems(withKinds({ checkbox: { ...kinds["checkbox"]!, glyph: "🔘" } }))).toEqual([
       "the glyph 🔘 marks more than one option kind",
     ]);
-    expect(specProblems(withKinds({ dial: { glyph: "🔲" } }))).toEqual([
+    expect(optionsProblems(withKinds({ dial: { glyph: "🔲" } }))).toEqual([
       "the glyph 🔲 marks more than one option kind",
     ]);
+  });
+});
+
+describe("subjectProblems", () => {
+  test("finds nothing in the spec's subject", () => {
+    expect(subjectProblems(spec)).toEqual([]);
   });
 
   test("finds a backlog entry's digits that run backwards", () => {
@@ -271,10 +348,10 @@ describe("specProblems", () => {
       subject: { ...spec.subject, entry: { ...spec.subject.entry, digits: { fewest, most } } },
     });
 
-    expect(specProblems(withDigits(5, 4))).toEqual([
+    expect(subjectProblems(withDigits(5, 4))).toEqual([
       "a backlog entry's digits run backwards, 5 to 4",
     ]);
-    expect(specProblems(withDigits(4, 4))).toEqual([]);
+    expect(subjectProblems(withDigits(4, 4))).toEqual([]);
   });
 
   test("finds one label for a backlog entry's key and a branch's, which keeps the kinds of key apart no more", () => {
@@ -283,15 +360,15 @@ describe("specProblems", () => {
       subject: { ...spec.subject, branch: { label } },
     });
 
-    expect(specProblems(withBranchLabel("entry"))).toEqual([
+    expect(subjectProblems(withBranchLabel("entry"))).toEqual([
       `a backlog entry's key and a branch's both open with "entry", so the kinds of key aren't kept apart`,
     ]);
-    expect(specProblems(withBranchLabel("span"))).toEqual([]);
+    expect(subjectProblems(withBranchLabel("span"))).toEqual([]);
   });
 
   test("finds a stop word with a character outside the subject's alphabet, which stops nothing", () => {
     expect(
-      specProblems({ ...spec, subject: { ...spec.subject, alphabet: "0123456789abcdefghijklmnopqrsuvwxyz" } }),
+      subjectProblems({ ...spec, subject: { ...spec.subject, alphabet: "0123456789abcdefghijklmnopqrsuvwxyz" } }),
     ).toEqual([
       'the stop word "at" holds a character outside the subject\'s alphabet, so it stops nothing',
       'the stop word "its" holds a character outside the subject\'s alphabet, so it stops nothing',

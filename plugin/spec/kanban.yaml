@@ -120,6 +120,286 @@ lists:
     settling-words: {}
     feedback: options
 
+# The item model: everything one actor owes another in a session is an
+# item, which only events change. This section names every kind, preset,
+# state, outcome, event, relation, derived field, facet and control; the
+# code knows only the primitives each is built from, which the schema's
+# enums close. It sits beside the lists, which the core still reads.
+#   kinds: what an item is, by name:
+#     glyph: what it's drawn with;
+#     states, outcomes: the states it may be in and the outcomes it may
+#       close with, each defined below;
+#     words: what the person's bare words after its id are: a `note`, or
+#       an `answer`.
+#   presets: named bundles of defaults over a kind, never kinds:
+#     kind: the kind its items are; glyph: what it's drawn with;
+#     defaults: the item fields it sets, with their values;
+#     requires: what its item must carry: a list, every one of it, or
+#       `any-of`, any one of it; each a relation, a relation's inverse or
+#       an item field.
+#   fields: the item's fields, each with its type: `id`, `kind`, `preset`,
+#     `text`, `actor`, `turn`, `state`, `resolution`, `response`, `links`,
+#     or the list of its values. The primitives read `kind`, `state`,
+#     `resolution`, `owner`, `raised-by`, `raised-in`, `response` and
+#     `links` by those names, so each is here, with its type.
+#   states: mark: what it's drawn with; category: `open` or `closed`, and
+#     an item is in a closed state exactly when it has a resolution.
+#   outcomes: payload: what a resolution with it carries: `none`, `answer`
+#     (letters, words or both), `text`, `link` or `item`.
+#   actors: the classes an actor is of; person: the class the `user` role
+#     names, the person's.
+#   events: what changes an item, by verb:
+#     scope: `item`, the default, or `session`, an event about no one item;
+#     from: the states it fires from, none for one that creates the item;
+#     to: the state it moves the item to, if any;
+#     by: who may fire it, each a role, or a role and a condition: `any`
+#       actor; the item's `owner` or `raiser`; the `user`, the person; or
+#       an `observer`, whose watch on a link target reports;
+#     when: a condition on every firing. A condition holds where each of
+#       its tests does: `kind`, the item's kind is one of; `outcome`, the
+#       event's outcome is one of; `actor`, the actor's class is one of;
+#       `evidence`, the event gives its argument of type `evidence`, what
+#       it cites, apart from the record the event is read from;
+#       `has-default`, the item's response has a default;
+#     args: the arguments it takes, each with its type: `outcome`,
+#       `payload`, `actor`, `items`, `link`, `words` or `evidence`, such as
+#       a command's output record or the actor's own check of the state;
+#     effects: what it does: `create` the item; `set` a field from the
+#       argument of its name, or `unset` one; `link`, add or remove the
+#       link its argument names; `link-to`, give the item a `rel` link to
+#       each item an argument names; `link-from`, give each of them a
+#       `rel` link to the item; `close` with an outcome, or `close-with`
+#       the outcome an argument holds; `note`, keep its words on the item;
+#       `keep` the item through a reassess; `watch` a link target;
+#     covers: the items a session event is about, by a predicate.
+#   relations: what a link means, by name:
+#     to: the target types it may name: `item`, `entity` or `artefact`;
+#     acyclic: whether its links may hold no cycle; inverse: the label it
+#       reads by from its target; closes: the state and outcome a link of
+#       it closes its target with.
+#   derived: fields worked out from the items, never stored, each a
+#     predicate that holds where each of its tests does: `state`, the
+#     item's state is; `category`, its state's category is; `raised-by` or
+#     `owner`, that actor's class is; `raised-in: latest-turn`; `any-link`,
+#     a link of that relation whose target's category is `target`;
+#     `linked-from`, some item with a link of the relation `rel` to it,
+#     its owner of the class `owner` and its state of the `category`, each
+#     where given; `watch`, a watch on a link target, `any`, or `silent`
+#     for longer than the setting allows; `pending-event: accepted`, the
+#     draft's parse holds an accepted event for it; `covered-by`, a
+#     session event of that verb covers it, while its turn is `turn`,
+#     `unless` it had that event since; and a derived field's name, with
+#     whether it holds. No derived field reads itself through others.
+#   facets: what the pane's tree groups by: `of`, an item field or a
+#     derived field; `by: class`, an actor's class rather than its id;
+#     `values`, the order of its values; `order: newest-first`. The labels
+#     a facet's values are drawn with are settings.
+#   controls: what the person presses or types to fire a transition, one
+#     for each transition the person may fire, but a question's answer,
+#     whose options `special.options` draws: the `event` it fires, with
+#     its `args`, fixed, and what the person types for it: a `word`,
+#     `12: done`; `form: words`, the person's words after the id as the
+#     kind's `words` reads a note, alone on a kind whose words are a note,
+#     `12: words`, and as a question on one whose words are an answer; or
+#     a `command`, by its names. A control on a question's answer gives
+#     the answer itself, fixed, as its payload or its words, beside the
+#     options. Each is drawn as one line that opens on its emoji.
+#   special: what's drawn or ordered differently from the rest, by the
+#     name the renderer or the tree looks it up by, with its reason; each
+#     reads the derived field of its name, or the item `field` it names.
+item:
+  kinds:
+    task:
+      glyph: ☐
+      states: [open, active, closed]
+      outcomes: [done, dropped, failed, transferred, superseded, withdrawn]
+      words: note
+    question:
+      glyph: "?"
+      states: [open, closed]
+      outcomes: [answered, assumed, withdrawn, superseded]
+      words: answer
+  presets:
+    decision:
+      kind: question
+      glyph: 🧠
+      defaults: { owner: user }
+    approval:
+      kind: question
+      glyph: 🔑
+      defaults:
+        owner: user
+        response:
+          picks: one
+          options: [{ letter: A, name: "Yes" }, { letter: B, name: "No" }]
+      requires: { any-of: [about, frees, refused] }
+    review:
+      kind: task
+      glyph: 🔍
+      defaults: { owner: user }
+      requires: [about]
+  fields:
+    id: id
+    kind: kind
+    preset: preset
+    summary: text
+    body: text
+    raised-by: actor
+    raised-in: turn
+    owner: actor
+    state: state
+    resolution: resolution
+    response: response
+    urgency: [now, turn-end]
+    refused: text
+    links: links
+  states:
+    open: { mark: ○, category: open }
+    active: { mark: ◐, category: open }
+    closed: { mark: ●, category: closed }
+  outcomes:
+    done: { payload: none }
+    dropped: { payload: none }
+    failed: { payload: text }
+    transferred: { payload: link }
+    superseded: { payload: item }
+    answered: { payload: answer }
+    assumed: { payload: answer }
+    withdrawn: { payload: none }
+  actors: [user, agent, external]
+  person: user
+  events:
+    raise:
+      from: []
+      to: open
+      by: [any]
+      args: { supersedes: items, frees: items }
+      effects:
+        - create
+        - { link-to: supersedes, rel: supersedes }
+        - { link-from: frees, rel: blocked-by }
+    start: { from: [open], to: active, by: [owner] }
+    pause:
+      from: [active]
+      to: open
+      by: [{ role: owner, when: { actor: [agent] } }]
+    assign:
+      from: [open, active]
+      to: open
+      by: [owner, raiser, user]
+      args: { owner: actor }
+      effects: [{ set: owner }]
+    resolve:
+      from: [open, active]
+      to: closed
+      by:
+        - { role: owner, when: { actor: [agent] } }
+        - { role: user, when: { outcome: [done, dropped, answered] } }
+        - { role: observer, when: { kind: [task] } }
+        - role: raiser
+          when: { kind: [task], outcome: [done], evidence: true }
+      when: { outcome: [done, dropped, failed, transferred, answered] }
+      args:
+        outcome: outcome
+        payload: payload
+        words: words
+        cites: evidence
+      effects: [{ close-with: outcome }, note]
+    assume:
+      from: [open]
+      to: closed
+      by: [{ role: raiser, when: { actor: [agent] } }]
+      when: { kind: [question], has-default: true }
+      effects: [{ close: assumed }]
+    withdraw:
+      from: [open, active]
+      to: closed
+      by:
+        - { role: raiser, when: { actor: [agent] } }
+        - { role: user, when: { kind: [question] } }
+      args: { words: words }
+      effects: [{ close: withdrawn }, note]
+    reopen:
+      from: [closed]
+      to: open
+      by: [user, { role: owner, when: { actor: [agent], kind: [task] } }]
+      effects: [{ unset: resolution }]
+    link:
+      from: [open, active]
+      by:
+        - { role: raiser, when: { actor: [agent] } }
+        - { role: owner, when: { actor: [agent] } }
+      args: { link: link }
+      effects: [link]
+    note:
+      from: [open, active]
+      by:
+        - { role: any, when: { actor: [agent, external] } }
+        - { role: user, when: { kind: [task] } }
+      args: { words: words }
+      effects: [note]
+    keep:
+      from: [open, active]
+      by: [{ role: raiser, when: { actor: [agent] } }]
+      args: { words: words }
+      effects: [keep, note]
+    reassess:
+      scope: session
+      by: [user]
+      covers: { category: open, raised-by: agent, watched: false }
+    observe:
+      from: [open, active]
+      by: [observer]
+      effects: [watch]
+  relations:
+    blocked-by:
+      to: [item, entity, artefact]
+      acyclic: true
+      inverse: frees
+    supersedes:
+      to: [item]
+      acyclic: true
+      closes: { state: closed, outcome: superseded }
+    about:
+      to: [entity, artefact]
+  derived:
+    blocked: { category: open, any-link: blocked-by, target: open }
+    ready: { state: open, blocked: false }
+    new: { raised-in: latest-turn }
+    stale: { owner: external, watch: silent }
+    watched: { watch: any }
+    queued: { pending-event: accepted }
+    reassessing: { covered-by: reassess, turn: running, unless: keep }
+    blocks-agent:
+      category: open
+      linked-from: { rel: blocked-by, owner: agent, category: open }
+  facets:
+    owner: { of: owner, by: class, values: [user, agent, external] }
+    state: { of: state }
+    kind: { of: kind }
+    preset: { of: preset }
+    turn: { of: raised-in, order: newest-first }
+    urgency: { of: urgency }
+    blocked: { of: blocked }
+    queued: { of: queued }
+  controls:
+    done: { event: resolve, args: { outcome: done }, word: done }
+    skip: { event: resolve, args: { outcome: dropped }, word: skip }
+    start: { event: start, word: start }
+    withdraw: { event: withdraw, word: withdraw }
+    hand-over: { event: assign, args: { owner: agent }, word: to agent }
+    reopen: { event: reopen, word: reopen }
+    note: { event: note, form: words }
+    reassess: { event: reassess, command: reassess }
+  special:
+    options:
+      field: response
+      reason: each option of a question is a target of its own, so its resolve draws one control per option
+    blocks-agent:
+      reason: an item that blocks the agent costs the most to leave, so it sorts first in its node
+    reassessing:
+      reason: an item a pending reassess covers needs no action until it completes, so it has no controls and sits under one node ahead of the person's order
+
 # A Decide item's options.
 #   pro, con: what opens the lines under an option for what it gains and
 #     what it costs;

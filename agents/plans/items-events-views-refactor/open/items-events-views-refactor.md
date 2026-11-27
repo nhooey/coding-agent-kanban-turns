@@ -81,7 +81,7 @@ Otherwise nothing, bar what the compatibility code did:
 
 What is better refactored by the node that rewrites it stays in [items-events-views](../../items-events-views/open/items-events-views.md), named in that node under **Refactored as it goes**:
 
-- the spec's build step, `tools/spec/load.ts`, split by section, in [item-model-in-spec](../../items-events-views/open/item-model-in-spec.md);
+- the spec's build step, `tools/spec/load.ts`, split by section, in [item-model-in-spec](../../items-events-views/closed/item-model-in-spec.md);
 - the pane's state module, split by part, in [pane-view-state](../../items-events-views/open/pane-view-state.md);
 - the artefacts layer's `gh` reader made the link target `github`'s status reader, in [harness-observations-as-events](../../items-events-views/open/harness-observations-as-events.md);
 - the 1,100 lines of settlers in `items/outstanding.ts`, which aren't tidied at all: [reply-prose-readers-retired](../../items-events-views/open/reply-prose-readers-retired.md) deletes them, with the lists and their readers.
@@ -90,7 +90,7 @@ What is better refactored by the node that rewrites it stays in [items-events-vi
 
 | Node of items-events-views                                                                       | Needs                                                     | Why                                                    |
 | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------- | ------------------------------------------------------ |
-| [item-model-in-spec](../../items-events-views/open/item-model-in-spec.md)                         | [compatibility-code-deleted](../closed/compatibility-code-deleted.md) | the spec it extends has no alias and no untaught kind  |
+| [item-model-in-spec](../../items-events-views/closed/item-model-in-spec.md)                         | [compatibility-code-deleted](../closed/compatibility-code-deleted.md) | the spec it extends has no alias and no untaught kind  |
 | [item-event-reducer](../../items-events-views/open/item-event-reducer.md)                         | [core-folders-are-layers](../closed/core-folders-are-layers.md) | the fold lands in the items layer, under the check     |
 | [item-tool-declares-events](../../items-events-views/open/item-tool-declares-events.md)           | [hooks-split-by-concern](hooks-split-by-concern.md)       | the tool's handler lands in the tools' module          |
 | [item-renderer-densities](../../items-events-views/open/item-renderer-densities.md)               | [hooks-split-by-concern](hooks-split-by-concern.md)       | the renderer's elements land in a module of their own  |

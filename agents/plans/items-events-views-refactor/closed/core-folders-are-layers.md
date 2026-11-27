@@ -49,7 +49,7 @@ The folders become the layers before the model's modules are written, so each la
 
 - **`items/outstanding.ts`,** 1,100 lines of settlers, facts and the roll-up's inputs, isn't split: [reply-prose-readers-retired](../../items-events-views/open/reply-prose-readers-retired.md) deletes it, bar what this node moves to `artefacts/`.
 - **`views/pane-state.ts`** is split by [pane-view-state](../../items-events-views/open/pane-view-state.md) as its last atoms move in.
-- **`tools/spec/load.ts`** is split by section by [item-model-in-spec](../../items-events-views/open/item-model-in-spec.md).
+- **`tools/spec/load.ts`** is split by section by [item-model-in-spec](../../items-events-views/closed/item-model-in-spec.md).
 
 Checks:
 

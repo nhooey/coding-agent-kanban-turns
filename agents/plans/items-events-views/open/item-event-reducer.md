@@ -55,7 +55,7 @@ touches: [plugin/src/items/, plugin/types/index.d.ts, plugin/spec/cases/, plugin
 
 1. Every item has exactly one kind, one owner and one state.
 2. An item is closed exactly when it has a resolution.
-3. An agent's `resolve` on an item the person owns is refused, bar `assume` on a question with a `default`, and a resolve that cites the person's own prompt as evidence where open question 7 allows it.
+3. An agent's `resolve` on an item it doesn't own is refused, except `assume`, a resolve citing the item owner's prompt, and the raiser's resolve of a task as `done` citing evidence.
 4. `blocked-by` and `supersedes` hold no cycle.
 5. A question's options after any sequence are its options at `raise`.
 6. The fold of a log equals the fold of the same log again, and the fold of a prefix then its rest.

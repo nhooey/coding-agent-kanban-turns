@@ -20,7 +20,7 @@ touches: [plugin/hooks/register.tsx, plugin/src/protocol/tools.ts, plugin/src/tr
   An event the table refuses changes nothing, and the result says which rule refused it, so the agent corrects the call and nothing is linted after the fact.
   The events before and after a refused one stand.
 - **What the tool refuses on top of the table.**
-  A `raise` owned by `external` with no link that has a watch rule, since nothing could ever close it; a preset's `requires` unmet, such as an approval with none of an `about` link, a `frees` and the refused call's text; and a `resolve` on the person's item that cites no prompt of theirs.
+  A `raise` owned by `external` with no link that has a watch rule, since nothing could ever close it; a preset's `requires` unmet, such as an approval with none of an `about` link, a `frees` and the refused call's text; and an agent's `resolve` on an item it doesn't own, except `assume`, a resolve citing the item owner's prompt, and the raiser's resolve of a task as `done` citing evidence.
 - **The result.**
   Plain text: each accepted event's item at line density, with its id, as [the renderer](item-renderer-densities.md) writes a line as text, then each refusal.
   A transcript read without the plugin shows the items there.
