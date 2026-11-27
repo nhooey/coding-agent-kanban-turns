@@ -12,6 +12,7 @@ import {
   namesWord,
   reportNamesItem,
 } from "../../../src/harness/reports.ts";
+import { LINEAR_GROWTH, growth } from "../../fixtures/growth.ts";
 
 describe("elements", () => {
   test("each element with its attributes and its own text, no child's", () => {
@@ -41,10 +42,13 @@ describe("elements", () => {
   });
 
   test("a text of many tags parses in time linear in them", () => {
-    const count = 50_000;
-    const started = performance.now();
-    const found = elements(`<task-notification>${"<summary>x</summary>".repeat(count)}</task-notification>`);
-    expect(performance.now() - started).toBeLessThan(1000);
+    const count = 10_000;
+    const tagged = (tags: number) =>
+      `<task-notification>${"<summary>x</summary>".repeat(tags)}</task-notification>`;
+    const grew = growth(elements, tagged, count, { repeats: 4 });
+    expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
+    expect(grew).toBeLessThan(LINEAR_GROWTH.most);
+    const found = elements(tagged(count));
     expect(found).toHaveLength(count + 1);
     expect(found.at(-1)).toEqual({ tag: "summary", attrs: {}, text: "x" });
   });

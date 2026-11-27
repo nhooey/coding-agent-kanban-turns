@@ -21,6 +21,7 @@ import {
 import { PLUGIN } from "../../../src/protocol/instructions.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import type { Owner } from "../../../types/index.d.ts";
+import { LINEAR_GROWTH, growth } from "../../fixtures/growth.ts";
 import { sectionsOf } from "../../fixtures/sections.ts";
 import { turnOf } from "../../fixtures/turns.ts";
 
@@ -101,14 +102,32 @@ describe("a file read in ranges", () => {
     expect(wholeEnd(new Uint8Array())).toBe(0);
   });
 
-  test("a large file decodes in time linear in it", () => {
-    const text = `${"é🧠x".repeat(1_000_000)}\n`;
-    const bytes = new TextEncoder().encode(text);
-    const size = 1024 * 1024 + 1;
-    const ranges = chunkOffsets(bytes.length, size).map((n) => Buffer.from(bytes.subarray(n, n + size)).toString("base64"));
-    const started = performance.now();
-    expect(textOfChunks(ranges)).toBe(text);
-    expect(performance.now() - started).toBeLessThan(1000);
+  /** A text of `repeats` runs of characters 2, 4 and 1 bytes long. */
+  const textOf = (repeats: number) => `${"é🧠x".repeat(repeats)}\n`;
+  /** The ranges, as base64, that a text of `repeats` is read in, each as many bytes as `rangeSize` gives for the whole. */
+  const rangesOf = (rangeSize: (bytes: number) => number) => (repeats: number) => {
+    const bytes = new TextEncoder().encode(textOf(repeats));
+    const size = rangeSize(bytes.length);
+    return chunkOffsets(bytes.length, size).map((n) => Buffer.from(bytes.subarray(n, n + size)).toString("base64"));
+  };
+
+  test("a large file read in many ranges decodes in time linear in them", () => {
+    // Ranges of one size, so a decode that grows with each range's place shows.
+    const many = rangesOf(() => 64 * 1024 + 1);
+    const grew = growth(textOfChunks, many, 500_000, { repeats: 12 });
+    expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
+    expect(grew).toBeLessThan(LINEAR_GROWTH.most);
+    expect(textOfChunks(many(500_000))).toBe(textOf(500_000));
+  });
+
+  test("a large file read in a few large ranges decodes in time linear in their size", () => {
+    // Four ranges that grow with the file, so a decode superlinear in one range's length shows.
+    const few = rangesOf((bytes) => Math.ceil(bytes / 4));
+    const grew = growth(textOfChunks, few, 125_000, { repeats: 40 });
+    expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
+    expect(grew).toBeLessThan(LINEAR_GROWTH.most);
+    expect(few(500_000)).toHaveLength(4);
+    expect(textOfChunks(few(500_000))).toBe(textOf(500_000));
   });
 });
 
