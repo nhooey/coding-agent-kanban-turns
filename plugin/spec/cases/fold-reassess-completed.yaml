@@ -1,0 +1,100 @@
+title: >-
+  A reassess whose turn ends with a final response withdraws each item it
+  covers that the turn neither kept, raised again nor resolved, the reassess
+  prompt its evidence; an item the person raised it doesn't cover
+example: false
+turns:
+  - id: c0000001
+    prompt: Start on the release.
+    events:
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: agent:main, summary: Bump the version }
+        evidence: call-1
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: agent:main, summary: Write the notes }
+        evidence: call-2
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: agent:main, summary: Tag the commit }
+        evidence: call-3
+      - verb: raise
+        by: user
+        args: { kind: task, owner: agent:main, summary: Tidy the README }
+        evidence: prompt-c0000001
+    replies:
+      - text: "\
+          Four things are under way.\n"
+        lint: []
+        turn-end-lints: false
+  - id: c0000002
+    prompt: reassess
+    runs: reassess
+    events:
+      - verb: reassess
+        by: user
+        evidence: prompt-c0000002
+      - verb: keep
+        by: agent:main
+        item: 1
+        args: { words: half done }
+        evidence: call-4
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: agent:main, summary: Write the notes from the changelog, supersedes: [2] }
+        evidence: call-5
+    replies:
+      - text: "\
+          The version bump stands; the notes are raised again.\n"
+        lint: []
+        turn-end-lints: false
+expect:
+  open: []
+  outstanding: []
+  counts: ""
+  items:
+    - id: 1
+      kind: task
+      summary: Bump the version
+      raised-by: agent:main
+      raised-in: c0000001
+      owner: agent:main
+      state: open
+      links: []
+    - id: 2
+      kind: task
+      summary: Write the notes
+      raised-by: agent:main
+      raised-in: c0000001
+      owner: agent:main
+      state: closed
+      resolution: { outcome: superseded, payload: 5, by: agent:main, in: c0000002, evidence: call-5 }
+      links: []
+    - id: 3
+      kind: task
+      summary: Tag the commit
+      raised-by: agent:main
+      raised-in: c0000001
+      owner: agent:main
+      state: closed
+      resolution: { outcome: withdrawn, by: user, in: c0000002, evidence: prompt-c0000002 }
+      links: []
+    - id: 4
+      kind: task
+      summary: Tidy the README
+      raised-by: user
+      raised-in: c0000001
+      owner: agent:main
+      state: open
+      links: []
+    - id: 5
+      kind: task
+      summary: Write the notes from the changelog
+      raised-by: agent:main
+      raised-in: c0000002
+      owner: agent:main
+      state: open
+      links: [{ rel: supersedes, to: "item:2" }]
+  notes:
+    "1": [{ words: half done, by: agent:main, in: c0000002 }]

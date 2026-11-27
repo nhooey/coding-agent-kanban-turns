@@ -7199,6 +7199,7 @@ var SPEC = {
       },
       "reassess": {
         "scope": "session",
+        "to": "closed",
         "by": [
           "user"
         ],
@@ -7206,7 +7207,12 @@ var SPEC = {
           "category": "open",
           "raised-by": "agent",
           "watched": false
-        }
+        },
+        "effects": [
+          {
+            "close": "withdrawn"
+          }
+        ]
       },
       "observe": {
         "from": [
@@ -7236,6 +7242,10 @@ var SPEC = {
           "item"
         ],
         "acyclic": true,
+        "by": [
+          "raiser",
+          "user"
+        ],
         "closes": {
           "state": "closed",
           "outcome": "superseded"
@@ -7272,6 +7282,7 @@ var SPEC = {
         "pending-event": "accepted"
       },
       "reassessing": {
+        "category": "open",
         "covered-by": "reassess",
         "turn": "running",
         "unless": "keep"
@@ -9293,6 +9304,13 @@ var isKanbanReply = (text) => {
   return blocks.some((block) => block.kind === "header" || block.kind === "roll-up") || proseLines(blocks).some(isCountLine);
 };
 
+// src/items/actors.ts
+var SEPARATOR3 = ":";
+var isActor = (model, value) => {
+  const parts = typeof value === "string" ? value.split(SEPARATOR3) : [];
+  return parts.length >= 1 && parts.length <= 2 && model.actors.includes(parts[0] ?? "") && parts.every((part) => part !== "");
+};
+
 // cli/neutral.ts
 var OWNERS = {
   user: true,
@@ -9308,9 +9326,27 @@ var TURN_FIELDS = {
   replies: true,
   decide: true,
   messages: true,
+  events: true,
   unanswered: true,
   promptedAt: true,
   answeredAt: true
+};
+var EVENT_FIELDS = {
+  verb: true,
+  item: true,
+  by: true,
+  in: true,
+  at: true,
+  args: true,
+  evidence: true
+};
+var WORDS_FIELDS = {
+  item: true,
+  by: true,
+  in: true,
+  at: true,
+  words: true,
+  evidence: true
 };
 var MESSAGE_FIELDS = {
   owner: true,
@@ -9438,6 +9474,53 @@ var itemAt = (value, id, where) => {
   ];
   return problems.length > 0 || item === void 0 ? { problems } : { value: item };
 };
+var EVENT_CHECKS = {
+  item: {
+    is: (value) => Number.isSafeInteger(value) && Number(value) > 0,
+    what: "a whole number, 1 or more"
+  },
+  at: TIME,
+  args: { is: isObject, what: "an object" },
+  evidence: STRING
+};
+var ITEM_MODEL = SPEC.item;
+var isVerb = (value) => typeof value === "string" && Object.hasOwn(ITEM_MODEL.events, value);
+var eventAt = (value, id, where) => {
+  const verb = field(value, "verb");
+  const by = field(value, "by");
+  const inTurn = field(value, "in");
+  const problems = !isObject(value) ? [`${where} isn't an object`] : [
+    ...unknownFields(value, EVENT_FIELDS, where, "an event"),
+    ...isVerb(verb) ? [] : [`${where}.verb names no event of the spec's item model: ${JSON.stringify(verb) ?? "undefined"}`],
+    ...isActor(ITEM_MODEL, by) ? [] : [
+      `${where}.by isn't an actor, one of ${ITEM_MODEL.actors.join(", ")}, then :<id> where it names one: ${JSON.stringify(by) ?? "undefined"}`
+    ],
+    ...inTurn === void 0 || inTurn === id ? [] : [`${where}.in names the turn ${String(inTurn)}, not its own, ${id}`],
+    ...typeProblems(value, EVENT_CHECKS, where)
+  ];
+  return problems.length > 0 || !isObject(value) || !isVerb(verb) || typeof by !== "string" ? { problems } : { value: { ...value, verb, by, in: id } };
+};
+var WORDS_CHECKS = {
+  item: EVENT_CHECKS.item,
+  at: TIME,
+  words: { is: (value) => typeof value === "string" && value !== "", what: "a string, not empty" },
+  evidence: STRING
+};
+var wordsAt = (value, id, where) => {
+  const by = field(value, "by");
+  const inTurn = field(value, "in");
+  const problems = [
+    ...unknownFields(value, WORDS_FIELDS, where, "the person's words about an item"),
+    ...["item", "words"].filter((name) => field(value, name) === void 0).map((name) => `${where}.${name} is missing, which the person's words about an item give`),
+    ...isActor(ITEM_MODEL, by) ? [] : [
+      `${where}.by isn't an actor, one of ${ITEM_MODEL.actors.join(", ")}, then :<id> where it names one: ${JSON.stringify(by) ?? "undefined"}`
+    ],
+    ...inTurn === void 0 || inTurn === id ? [] : [`${where}.in names the turn ${String(inTurn)}, not its own, ${id}`],
+    ...typeProblems(value, WORDS_CHECKS, where)
+  ];
+  return problems.length > 0 || typeof by !== "string" ? { problems } : { value: { ...value, by, in: id } };
+};
+var entryAt = (value, id, where) => isObject(value) && field(value, "verb") === void 0 && field(value, "words") !== void 0 ? wordsAt(value, id, where) : eventAt(value, id, where);
 var eachAt = (list, where, read) => {
   const reads = "value" in list ? list.value.map((value, n) => read(value, `${where}[${n}]`)) : [];
   const problems = "problems" in list ? list.problems : problemsOf(reads);
@@ -9459,25 +9542,31 @@ var turnAt = (value, where) => {
     `${where}.messages`,
     messageAt
   );
+  const events = eachAt(
+    listAt(field(value, "events"), `${where}.events`),
+    `${where}.events`,
+    (event, at2) => entryAt(event, name, at2)
+  );
   const problems = !isObject(value) ? [`${where} isn't an object`] : [
     ...unknownFields(value, TURN_FIELDS, where, "a turn"),
     ...typeof id === "string" && isTurnId(id) ? [] : [
       `${where}.id ${JSON.stringify(id)} isn't a turn's id: ${TURN_ID2.length} characters of ${TURN_ID2.alphabet}`
     ],
-    ...problemsOf([prompt, replies, decide, messages]),
+    ...problemsOf([prompt, replies, decide, messages, events]),
     ..."value" in replies && !isStrings(replies.value) ? [`${where}.replies isn't a list of strings`] : [],
     ...unanswered2 === void 0 || typeof unanswered2 === "boolean" ? [] : [`${where}.unanswered isn't true or false`],
     ...typeProblems(value, TURN_CHECKS, where)
   ];
   const promptedAt = field(value, "promptedAt");
   const answeredAt = field(value, "answeredAt");
-  return problems.length > 0 || !("value" in prompt) || !("value" in replies) || !isStrings(replies.value) || !("value" in decide) || !("value" in messages) ? { problems } : {
+  return problems.length > 0 || !("value" in prompt) || !("value" in replies) || !isStrings(replies.value) || !("value" in decide) || !("value" in messages) || !("value" in events) ? { problems } : {
     value: {
       id: name,
       prompt: prompt.value,
       replies: replies.value,
       decide: decide.value,
       messages: messages.value,
+      ...events.value.length === 0 ? {} : { events: events.value },
       ...unanswered2 === true ? { unanswered: unanswered2 } : {},
       ...typeof promptedAt === "string" ? { promptedAt } : {},
       ...typeof answeredAt === "string" ? { answeredAt } : {}

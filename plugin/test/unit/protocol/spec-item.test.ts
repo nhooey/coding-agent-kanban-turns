@@ -3,7 +3,8 @@ import { expect } from "expect";
 import { readFileSync, readdirSync } from "node:fs";
 
 import { SPEC } from "../../../src/protocol/spec.ts";
-import { FRAGMENTS_DIR, SCHEMA_FILE, SPEC_FILE, compiled, mayFire } from "../../../tools/spec/load.ts";
+import { mayFire } from "../../../src/protocol/item-model.ts";
+import { FRAGMENTS_DIR, SCHEMA_FILE, SPEC_FILE, compiled } from "../../../tools/spec/load.ts";
 import { RENAMED_ITEM, specTextWith } from "../../fixtures/item-spec.ts";
 
 const read = (path: string): string =>
@@ -40,6 +41,59 @@ describe("the build step's item section", () => {
 
   test("compiles the fixture with other names, a kind and a state added", () => {
     expect(problemsWith(RENAMED_ITEM)).toEqual([]);
+  });
+
+  test("says who may supersede an item: the roles an actor must hold on a superseding link's target, its raiser and the user", () => {
+    expect([item.relations.supersedes.by, RENAMED_ITEM.relations.replaces.by]).toEqual([
+      ["raiser", "user"],
+      ["raiser", "user"],
+    ]);
+  });
+
+  test("refuses a link-from by a relation that closes its target or says who may link by it, whose checks only an event's own links get", () => {
+    expect(
+      problemsWith({
+        ...item,
+        events: { ...item.events, raise: { ...raise, effects: [...raise.effects, { "link-from": "frees", rel: "supersedes" }] } },
+      }),
+    ).toEqual([
+      inSpec(
+        "the event raise's link-from links by supersedes, which closes its target or says who may link by it: only an event's own links are checked for those",
+      ),
+    ]);
+  });
+
+  test("refuses a kind whose words decide no one event: an answer with no outcome of an answer, or a note with no control of words", () => {
+    const { note: _note, ...controls } = item.controls;
+
+    expect(problemsWith({ ...item, kinds: { ...item.kinds, task: { ...task, words: "answer" } } })).toContain(
+      inSpec("the kind task's words, answer, decide no one event that the person's words about a task could be"),
+    );
+    expect(problemsWith({ ...item, controls })).toContain(
+      inSpec("the kind task's words, note, decide no one event that the person's words about a task could be"),
+    );
+  });
+
+  test("refuses an event that sets the item's links field, which only a link effect adds, past its checks", () => {
+    const { assign } = item.events;
+
+    expect(
+      problemsWith({
+        ...item,
+        events: { ...item.events, assign: { ...assign, args: { ...assign.args, links: "link" }, effects: [{ set: "links" }] } },
+      }),
+    ).toContain(inSpec("the event assign sets links, the item's links, which only a link effect adds, so that each passes its checks"));
+  });
+
+  test("refuses a relation's roles where it names a role the model lacks, or where the relation takes no item, whose roles they'd be", () => {
+    const { about, supersedes } = item.relations;
+
+    expect(
+      problemsWith({ ...item, relations: { ...item.relations, supersedes: { ...supersedes, by: ["boss"] } } }),
+    ).toContain(inSpec("/item/relations/supersedes/by/0 must be equal to one of the allowed values"));
+    expect(problemsWith({ ...item, relations: { ...item.relations, about: { ...about, by: ["raiser"] } } })).toEqual([
+      inSpec("the relation about says who may link by it, yet takes no item, on which an actor holds a role"),
+    ]);
   });
 
   test("refuses a kind naming a state or an outcome the section doesn't define", () => {
@@ -169,7 +223,25 @@ describe("the build step's item section", () => {
         ...item,
         kinds: { ...item.kinds, task: { ...task, outcomes: task.outcomes.filter((outcome) => outcome !== "withdrawn") } },
       }),
-    ).toEqual([inSpec("the event withdraw closes a task as withdrawn, an outcome a task doesn't hold")]);
+    ).toEqual([
+      inSpec("the event withdraw closes a task as withdrawn, an outcome a task doesn't hold"),
+      inSpec("the event reassess closes a task as withdrawn, an outcome a task doesn't hold"),
+    ]);
+  });
+
+  test("refuses an event about the session that closes the items it covers into a state or with an outcome a kind doesn't hold", () => {
+    const { reassess } = item.events;
+
+    expect(
+      problemsWith({ ...item, events: { ...item.events, reassess: { ...reassess, effects: [{ close: "done" }] } } }),
+    ).toEqual([inSpec("the event reassess closes a question as done, an outcome a question doesn't hold")]);
+    expect(
+      problemsWith({
+        ...item,
+        kinds: { ...item.kinds, question: { ...question, states: ["open", "shut"] } },
+        states: { ...item.states, shut: { mark: "◍", category: "closed" } },
+      }),
+    ).toContain(inSpec("the event reassess moves a question it covers to closed, a state a question doesn't hold"));
   });
 
   test("refuses an event that closes an item into no closed state, or moves it into one without closing it", () => {
@@ -327,10 +399,44 @@ describe("the build step's item section", () => {
       }).includes(inSpec(`the fields lack ${field}, which the primitives read by name`)),
     );
 
-    expect(lacking).toEqual(["kind", "raised-by", "raised-in", "owner", "state", "resolution", "response", "links"]);
+    expect(lacking).toEqual(["id", "kind", "raised-by", "raised-in", "owner", "state", "resolution", "response", "links"]);
     expect(problemsWith({ ...item, fields: { ...item.fields, owner: "text" } })).toContain(
       inSpec('the field owner is of the type "text", where the primitives read the type actor'),
     );
+  });
+
+  test("finds the preset field by its type: refuses presets with no field of that type, or two, and takes it renamed", () => {
+    const { preset: _preset, ...unpreset } = item.fields;
+
+    expect(problemsWith({ ...item, fields: unpreset, facets: { ...item.facets, preset: { of: "kind" } } })).toEqual([
+      inSpec("the fields have none of the type preset, which a raise names its preset by"),
+    ]);
+    expect(problemsWith({ ...item, fields: { ...item.fields, template: "preset" } })).toEqual([
+      inSpec("the fields preset and template are each of the type preset, where a raise names its preset by one"),
+    ]);
+    expect(problemsWith(RENAMED_ITEM)).toEqual([]);
+  });
+
+  test("refuses an event that sets the response, which no event edits", () => {
+    const { assign } = item.events;
+
+    expect(
+      problemsWith({
+        ...item,
+        events: { ...item.events, assign: { ...assign, args: { response: "words" }, effects: [{ set: "response" }] } },
+        controls: { ...item.controls, "hand-over": { event: "assign", word: "to agent" } },
+      }),
+    ).toContain(inSpec("the event assign sets response, a response, which no event edits: a changed question is a new item"));
+  });
+
+  test("refuses an event about the session with an effect but a close, which the fold applies to none", () => {
+    const { reassess } = item.events;
+
+    expect(
+      problemsWith({ ...item, events: { ...item.events, reassess: { ...reassess, effects: [{ close: "withdrawn" }, "keep"] } } }),
+    ).toEqual([
+      inSpec('the event reassess is about the session, yet has the effect "keep", which the fold applies to no session event'),
+    ]);
   });
 
   test("refuses a preset default that isn't a value of its field's type", () => {

@@ -203,7 +203,8 @@ definitions:
       pending-event: { enum: [accepted] }
       covered-by: { $ref: "#/definitions/item-name" }
       turn: { enum: [running] }
-      unless: { $ref: "#/definitions/item-name" }
+      # A primitive effect, which an event since cancels the cover with.
+      unless: { enum: [create, link, note, keep, watch] }
       linked-from:
         type: object
         additionalProperties: false
@@ -243,9 +244,9 @@ definitions:
         type: array
         items: { $ref: "#/definitions/effect" }
       covers: { $ref: "#/definitions/predicate" }
-    # An event about the session fires from no state and moves no item; one
-    # about an item names the states it fires from, none for one that
-    # creates it.
+    # An event about the session fires from no state, and moves only the
+    # items it covers, at its turn's end; one about an item names the
+    # states it fires from, none for one that creates it.
     if:
       type: object
       required: [scope]
@@ -255,6 +256,7 @@ definitions:
       type: object
       properties:
         scope: true
+        to: true
         by: true
         when: true
         args: true
@@ -277,6 +279,13 @@ definitions:
         uniqueItems: true
       acyclic: { type: boolean }
       inverse: { $ref: "#/definitions/item-name" }
+      # Who may add a link of the relation: an actor holding one of these
+      # roles on the link's target item; any actor where absent.
+      by:
+        type: array
+        items: { $ref: "#/definitions/role" }
+        minItems: 1
+        uniqueItems: true
       closes:
         type: object
         additionalProperties: false

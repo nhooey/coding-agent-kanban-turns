@@ -146,11 +146,82 @@ definitions:
         type: array
         items: { $ref: "#/definitions/finding" }
       turn-end-lints: { type: boolean, default: true }
+  # An event of the item model the turn holds, as `Event` in
+  # types/index.d.ts says, its `in` the turn's own where it gives none;
+  # the fold judges its verb, its actor and its arguments by the spec.
+  event:
+    type: object
+    additionalProperties: false
+    required: [verb, by]
+    properties:
+      verb: { type: string, minLength: 1 }
+      item: { type: integer, minimum: 1 }
+      by: { type: string, minLength: 1 }
+      in: { $ref: "#/definitions/turn-id" }
+      at: { type: string, minLength: 1 }
+      args: { type: object }
+      evidence: { type: string, minLength: 1 }
+  # The person's words about an item, with no verb, as `ItemWords` in
+  # types/index.d.ts says, its `in` the turn's own where it gives none; the
+  # fold decides the event they are by the item's kind.
+  words:
+    type: object
+    additionalProperties: false
+    required: [item, by, words]
+    properties:
+      item: { type: integer, minimum: 1 }
+      by: { type: string, minLength: 1 }
+      in: { $ref: "#/definitions/turn-id" }
+      at: { type: string, minLength: 1 }
+      words: { type: string, minLength: 1 }
+      evidence: { type: string, minLength: 1 }
+  # An item the fold gives, as `Item` in src/protocol/item-model.ts says;
+  # the fold's tests in tools/spec/cases.ts compare it whole.
+  item:
+    type: object
+    required: [id, kind, raised-by, raised-in, owner, state, links]
+    properties:
+      id: { type: integer, minimum: 1 }
+      kind: { type: string }
+      raised-by: { type: string }
+      raised-in: { $ref: "#/definitions/turn-id" }
+      owner: { type: string }
+      state: { type: string }
+      resolution: { type: object }
+      response: { type: object }
+      links: { type: array }
+  # Words an accepted event kept on an item, as `Note` in types/index.d.ts
+  # says.
+  note:
+    type: object
+    additionalProperties: false
+    required: [words, by, in]
+    properties:
+      words: { type: string, minLength: 1 }
+      by: { type: string, minLength: 1 }
+      in: { $ref: "#/definitions/turn-id" }
+  # An event the fold refused: its turn, verb and item, why, for a
+  # superseded question its head, and, for a link the actor may not add,
+  # its target item; no verb for the person's words that decide no event.
+  refusal:
+    type: object
+    additionalProperties: false
+    required: [in, reason]
+    properties:
+      in: { $ref: "#/definitions/turn-id" }
+      verb: { type: string, minLength: 1 }
+      item: { type: integer, minimum: 1 }
+      reason:
+        enum: [verb, item, state, role, condition, outcome, payload, cycle, superseded]
+      head: { type: integer, minimum: 1 }
+      target: { type: integer, minimum: 1 }
   # One turn: its id, its prompt and who wrote it, the agent's responses,
-  # the Decide items its `kanban_options` calls raised, and the messages
-  # sent while it ran. The prompt is the user's unless `owner` says
-  # otherwise. `runs` is an expectation: the command the prompt runs, by
-  # its name in the spec; none where it runs none.
+  # the Decide items its `kanban_options` calls raised, the messages sent
+  # while it ran, and the events of the item model it holds. The prompt is
+  # the user's unless `owner` says otherwise; `unanswered` is true where
+  # the turn ended with no final response. `runs` is an expectation: the
+  # command the prompt runs, by its name in the spec; none where it runs
+  # none.
   turn:
     type: object
     additionalProperties: false
@@ -161,6 +232,7 @@ definitions:
       owner: { $ref: "#/definitions/owner" }
       report-names: { $ref: "#/definitions/report-names" }
       runs: { $ref: "#/definitions/word" }
+      unanswered: { const: true }
       replies:
         type: array
         items: { $ref: "#/definitions/reply" }
@@ -171,6 +243,13 @@ definitions:
       messages:
         type: array
         items: { $ref: "#/definitions/message" }
+        default: []
+      events:
+        type: array
+        items:
+          oneOf:
+            - { $ref: "#/definitions/event" }
+            - { $ref: "#/definitions/words" }
         default: []
 properties:
   # What the case shows, in a sentence.
@@ -223,3 +302,25 @@ properties:
       # that names an item, else the call's `frees`. An item that frees none
       # is left out; none when absent.
       decide-frees: { $ref: "#/definitions/frees" }
+      # The items the turns' events fold to, oldest first, each whole; none
+      # when absent.
+      items:
+        type: array
+        items: { $ref: "#/definitions/item" }
+        default: []
+      # Each item's notes, oldest first, by the item's id, as derived.ts's
+      # notesOf reads them from the accepted events; an item with none is
+      # left out; none when absent.
+      notes:
+        type: object
+        propertyNames: { pattern: "^[1-9][0-9]*$" }
+        additionalProperties:
+          type: array
+          items: { $ref: "#/definitions/note" }
+          minItems: 1
+        default: {}
+      # The events the fold refused, in log order; none when absent.
+      refused:
+        type: array
+        items: { $ref: "#/definitions/refusal" }
+        default: []

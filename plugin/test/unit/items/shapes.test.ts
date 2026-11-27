@@ -1,0 +1,174 @@
+import { describe, test } from "node:test";
+import { expect } from "expect";
+
+import {
+  isAnswer,
+  isArg,
+  isFieldValue,
+  isId,
+  isIds,
+  isLink,
+  isPayload,
+  isSameOptions,
+  fieldOfType,
+  lettersOf,
+  linkedItems,
+  namedIds,
+} from "../../../src/items/shapes.ts";
+import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
+import { SPEC } from "../../../src/protocol/spec.ts";
+import type { Response } from "../../../types/index.d.ts";
+
+const MODEL = SPEC.item;
+
+const RESPONSE: Response = {
+  picks: "one",
+  options: [
+    { letter: "A", name: "Keep it" },
+    { letter: "B", name: "Drop it" },
+  ],
+  default: "A",
+};
+
+describe("isId and isIds", () => {
+  test("take a whole number, 1 or more, and lists of them", () => {
+    expect([isId(1), isId(0), isId(1.5), isId("1"), isIds([1, 2]), isIds([1, 0]), isIds([])]).toEqual([
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+    ]);
+  });
+});
+
+describe("lettersOf and isSameOptions", () => {
+  test("give a response's letters, and none for no response", () => {
+    expect([lettersOf(RESPONSE), lettersOf(undefined)]).toEqual([["A", "B"], []]);
+  });
+
+  test("tell options the same only letter for letter and word for word", () => {
+    const renamed = { ...RESPONSE, options: [{ letter: "A", name: "Keep all" }, { letter: "B", name: "Drop it" }] };
+    const pro = { ...RESPONSE, options: [{ letter: "A", name: "Keep it", pros: ["fast"] }, { letter: "B", name: "Drop it" }] };
+
+    expect([
+      isSameOptions(RESPONSE, { ...RESPONSE, default: "B" }),
+      isSameOptions(RESPONSE, renamed),
+      isSameOptions(RESPONSE, pro),
+      isSameOptions(undefined, undefined),
+    ]).toEqual([true, false, false, true]);
+  });
+});
+
+describe("fieldOfType", () => {
+  test("names the model's field of a type, by its own name", () => {
+    expect([fieldOfType(MODEL, "preset"), fieldOfType(RENAMED_ITEM, "preset"), fieldOfType(MODEL, "nothing")]).toEqual([
+      "preset",
+      "template",
+      undefined,
+    ]);
+  });
+});
+
+describe("isAnswer", () => {
+  test("takes letters the response offers, words, or both", () => {
+    expect(
+      [{ letters: ["B"] }, { words: "neither" }, { letters: ["A"], words: "for now" }].every((answer) =>
+        isAnswer(answer, RESPONSE),
+      ),
+    ).toBe(true);
+  });
+
+  test("refuses a letter it doesn't offer, one twice, nothing, or another key", () => {
+    expect(
+      [{ letters: ["C"] }, { letters: ["A", "A"] }, {}, { letters: [] }, { pick: "A" }].some((answer) =>
+        isAnswer(answer, RESPONSE),
+      ),
+    ).toBe(false);
+  });
+
+  test("takes one letter where the response picks one, and any number where it picks any", () => {
+    expect([isAnswer({ letters: ["A", "B"] }, RESPONSE), isAnswer({ letters: ["A", "B"] }, { ...RESPONSE, picks: "any" })]).toEqual([
+      false,
+      true,
+    ]);
+  });
+});
+
+describe("isLink, linkedItems and namedIds", () => {
+  test("take a link of a relation the model names, to a target of a type it takes", () => {
+    expect([
+      isLink(MODEL, { rel: "blocked-by", to: "item:2" }),
+      isLink(MODEL, { rel: "blocked-by", to: "github:o/r#1", remove: true }),
+      isLink(MODEL, { rel: "supersedes", to: "github:o/r#1" }),
+      isLink(MODEL, { rel: "about", to: "item:2" }),
+      isLink(MODEL, { rel: "follows", to: "item:2" }),
+      isLink(MODEL, { rel: "blocked-by", to: "item:01" }),
+      isLink(MODEL, { rel: "blocked-by", to: "item:0" }),
+    ]).toEqual([true, true, false, false, false, false, false]);
+  });
+
+  test("refuse a target that looks like an item's but for its case or a space around it, rather than take it as an entity", () => {
+    expect(
+      ["Item:1", "ITEM:2", " item:1", "item:1 "].flatMap((to) => [
+        isLink(MODEL, { rel: "blocked-by", to }),
+        isLink(MODEL, { rel: "about", to }),
+      ]),
+    ).toEqual(Array.from({ length: 8 }, () => false));
+  });
+
+  test("name the items a link, a list of links or a list of ids names", () => {
+    expect([
+      linkedItems([{ rel: "about", to: "item:2" }, { rel: "about", to: "github:o/r#1" }]),
+      namedIds("link", { rel: "about", to: "item:3" }),
+      namedIds("items", [4, 5]),
+      namedIds("words", "item:6"),
+    ]).toEqual([[2], [3], [4, 5], []]);
+  });
+});
+
+describe("isArg", () => {
+  test("judges an actor, items, a link and a string by their type, and leaves an outcome and a payload to the fold", () => {
+    expect([
+      isArg(MODEL, "actor", "agent:main"),
+      isArg(MODEL, "actor", "robot"),
+      isArg(MODEL, "items", [1]),
+      isArg(MODEL, "link", { rel: "about", to: "github:o/r#1" }),
+      isArg(MODEL, "words", ""),
+      isArg(MODEL, "outcome", 7),
+      isArg(MODEL, "payload", {}),
+    ]).toEqual([true, false, true, true, false, true, true]);
+  });
+});
+
+describe("isPayload", () => {
+  test("takes none, an answer, text and an item among the items, by the outcome's type", () => {
+    expect([
+      isPayload("none", undefined, undefined, 0),
+      isPayload("none", "x", undefined, 0),
+      isPayload("answer", { letters: ["A"] }, RESPONSE, 0),
+      isPayload("text", "broke on CI", undefined, 0),
+      isPayload("item", 2, undefined, 2),
+      isPayload("item", 3, undefined, 2),
+    ]).toEqual([true, false, true, true, true, false]);
+  });
+});
+
+describe("isFieldValue", () => {
+  test("judges a field's value by its type: an actor, a kind, a preset, a response, links, text, or one of a list", () => {
+    expect([
+      isFieldValue(MODEL, "actor", "user"),
+      isFieldValue(MODEL, "kind", "task"),
+      isFieldValue(MODEL, "kind", "chore"),
+      isFieldValue(MODEL, "preset", "decision"),
+      isFieldValue(MODEL, "response", RESPONSE),
+      isFieldValue(MODEL, "links", [{ rel: "blocked-by", to: "item:1" }]),
+      isFieldValue(MODEL, "links", [{ rel: "blocked-by", to: "item:1", remove: true }]),
+      isFieldValue(MODEL, "text", "Deploy"),
+      isFieldValue(MODEL, ["low", "high"], "high"),
+      isFieldValue(MODEL, "id", 1),
+    ]).toEqual([true, true, false, true, true, true, false, true, true, false]);
+  });
+});

@@ -1,0 +1,63 @@
+// What's worked out from the board and the view and never stored: the
+// derived fields, `blocked`, `ready`, `new`, `stale`, `queued`,
+// `reassessing` and the rest the spec's `derived` entries name, each by
+// its predicate; and an item's notes, the words its accepted events with
+// the `note` effect kept. What an item frees is the inverse of
+// `blocked-by`, which links.ts's inverseOf gives.
+
+import { NOTE, hasEffect } from "../protocol/item-model.ts";
+import type { SpecItem } from "../protocol/item-model.ts";
+import type { EventOf, ItemShape, Note } from "../../types/index.d.ts";
+import type { Board, Context } from "./board.ts";
+import { queued } from "./fold.ts";
+import { holds } from "./predicates.ts";
+import { ARG } from "./shapes.ts";
+
+/**
+ * What a derived field reads besides the board: the link targets' statuses;
+ * the pending events, the draft's parse; the turn that's running and the
+ * latest turn, by id; and the time, with how long a watch may be silent.
+ */
+export type View<M extends ItemShape = SpecItem> = Context &
+  Readonly<{
+    pending?: readonly EventOf<M>[];
+    running?: string;
+    latest?: string;
+    now?: number;
+    silence?: number;
+  }>;
+
+/** Each derived field of the item `id`, by its name in the model: whether it holds; none for an item the board doesn't hold. */
+export const derived = <M extends ItemShape = SpecItem>(
+  model: M,
+  board: Board<M>,
+  id: number,
+  view: View<M>,
+): Readonly<Record<string, boolean>> => {
+  const loose = board as unknown as Board<ItemShape>;
+  const item = loose.items.find((each) => each.id === id);
+  const reading = { ...view, queued: queued(model, board, view.pending ?? [], view) };
+
+  return item === undefined
+    ? {}
+    : Object.fromEntries(
+        Object.entries(model.derived).map(([name, predicate]) => [name, holds(model, loose, item, predicate, reading)]),
+      );
+};
+
+/**
+ * The notes on the item `id`, oldest first: the words each accepted event
+ * on it with the `note` effect gives in its argument of words, with who
+ * wrote them and in which turn. An event redirected to a superseded
+ * question's head notes the head.
+ */
+export const notesOf = <M extends ItemShape = SpecItem>(model: M, board: Board<M>, id: number): readonly Note[] =>
+  board.accepted.flatMap((accepted) => {
+    const rule = model.events[accepted.event.verb];
+    const name = Object.entries(rule?.args ?? {}).find(([, type]) => type === ARG.words)?.[0];
+    const words = name === undefined ? undefined : accepted.event.args?.[name];
+
+    return accepted.item === id && rule !== undefined && hasEffect(rule, NOTE) && typeof words === "string"
+      ? [{ words, by: accepted.event.by, in: accepted.event.in }]
+      : [];
+  });

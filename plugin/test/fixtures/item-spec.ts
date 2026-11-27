@@ -1,7 +1,8 @@
 // The item model with other names: every kind, state, outcome, verb,
-// preset, actor, relation and control renamed, and a kind, `alarm`, and a
-// state, `waiting`, added. The build step, and every reader of the item
-// model, run on it as on the spec's own, with no code changed.
+// preset, actor, relation and control renamed, and the preset field too,
+// and a kind, `alarm`, and a state, `waiting`, added. The build step, and
+// every reader of the item model, run on it as on the spec's own, with no
+// code changed.
 
 import { SPEC } from "../../src/protocol/spec.ts";
 
@@ -43,7 +44,7 @@ export const RENAMED_ITEM = {
   fields: {
     id: "id",
     kind: "kind",
-    preset: "preset",
+    template: "preset",
     summary: "text",
     body: "text",
     "raised-by": "actor",
@@ -159,14 +160,16 @@ export const RENAMED_ITEM = {
     },
     rethink: {
       scope: "session",
+      to: "finished",
       by: ["user"],
       covers: { category: "open", "raised-by": "bot", watched: false },
+      effects: [{ close: "retracted" }],
     },
     spot: { from: ["todo", "doing", "waiting"], by: ["observer"], effects: ["watch"] },
   },
   relations: {
     "waits-on": { to: ["item", "entity", "artefact"], acyclic: true, inverse: "unblocks" },
-    replaces: { to: ["item"], acyclic: true, closes: { state: "finished", outcome: "replaced" } },
+    replaces: { to: ["item"], acyclic: true, by: ["raiser", "user"], closes: { state: "finished", outcome: "replaced" } },
     concerns: { to: ["entity", "artefact"] },
   },
   derived: {
@@ -176,7 +179,7 @@ export const RENAMED_ITEM = {
     stale: { owner: "outsider", watch: "silent" },
     watched: { watch: "any" },
     queued: { "pending-event": "accepted" },
-    reassessing: { "covered-by": "rethink", turn: "running", unless: "retain" },
+    reassessing: { category: "open", "covered-by": "rethink", turn: "running", unless: "keep" },
     "blocks-agent": {
       category: "open",
       "linked-from": { rel: "waits-on", owner: "bot", category: "open" },
@@ -186,7 +189,7 @@ export const RENAMED_ITEM = {
     owner: { of: "owner", by: "class", values: ["human", "bot", "outsider"] },
     state: { of: "state" },
     kind: { of: "kind" },
-    preset: { of: "preset" },
+    template: { of: "template" },
     turn: { of: "raised-in", order: "newest-first" },
     urgency: { of: "urgency" },
     blocked: { of: "blocked" },

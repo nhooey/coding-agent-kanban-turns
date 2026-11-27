@@ -1,0 +1,376 @@
+// The item model's primitives, which every reader of the spec's `item`
+// section shares: the roles, the conditions an event's guards test, and
+// what its effects say. All the code knows of what the section names: each
+// name the section gives is compared only with another the section gives,
+// never with one written here. The build step checks the section with
+// these, and the fold guards each event with them.
+
+import type {
+  Condition,
+  Effect,
+  EventOf,
+  EventRule,
+  ItemKind,
+  ItemOf,
+  ItemShape,
+  ItemWords,
+  Json,
+  Response,
+  RoleEntry,
+} from "../../types/index.d.ts";
+import { isObject } from "../json/fields.ts";
+import type { Spec } from "./spec.ts";
+
+/** The spec's own item model, whose names its items and events are typed by. */
+export type SpecItem = Spec["item"];
+
+/** An item of the spec's own model. */
+export type Item = ItemOf<SpecItem>;
+
+/** An event of the spec's own model. */
+export type Event = EventOf<SpecItem>;
+
+/**
+ * The roles: `any` actor, the item's `owner` or `raiser`, the `user`, who
+ * is the person, and an `observer`, an actor whose watch on a link target
+ * reports.
+ */
+export const ROLE = {
+  any: "any",
+  owner: "owner",
+  raiser: "raiser",
+  user: "user",
+  observer: "observer",
+} as const;
+
+/** The categories a state is in: an open one carries no resolution, and a closed one does. */
+export const OPEN = "open";
+export const CLOSED = "closed";
+
+/** The scope of an event about the session, rather than one item. */
+const SESSION = "session";
+
+/** The effects that create the item, keep it through a reassess, keep its words, and watch a link target. */
+export const CREATE = "create";
+export const KEEP = "keep";
+export const NOTE = "note";
+export const WATCH = "watch";
+export const LINK = "link";
+
+/** The argument type of what an event cites, apart from the record it's read from. */
+export const EVIDENCE_ARG = "evidence";
+
+/** The target type an item is, as a relation's `to` names it and an item's link target opens with. */
+export const ITEM_TARGET = "item";
+
+/** How many of a response's options an answer picks: one of them, or any number. */
+export const PICKS = { one: "one", any: "any" } as const;
+
+const isText = (value: unknown): value is string => typeof value === "string" && value !== "";
+
+const isTexts = (value: unknown): value is readonly string[] =>
+  Array.isArray(value) && value.every((each) => typeof each === "string");
+
+/** Whether an object holds no key outside `keys`. */
+const onlyKeys = (value: Readonly<Record<string, unknown>>, keys: readonly string[]): boolean =>
+  Object.keys(value).every((key) => keys.includes(key));
+
+/** The fields a response's option may give. */
+const OPTION_KEYS = ["letter", "name", "consequence", "pros", "cons"] as const;
+
+/** Whether a value is one option of a response: a letter and a name, and what the option says of itself. */
+const isOption = (value: unknown): boolean =>
+  isObject(value) &&
+  onlyKeys(value, OPTION_KEYS) &&
+  isText(value["letter"]) &&
+  isText(value["name"]) &&
+  (value["consequence"] === undefined || typeof value["consequence"] === "string") &&
+  (value["pros"] === undefined || isTexts(value["pros"])) &&
+  (value["cons"] === undefined || isTexts(value["cons"]));
+
+/**
+ * Whether a value is a response, as a preset's default or a raise gives
+ * one: how many options an answer picks, `one` or `any`; its options, each
+ * letter once; and the default the raiser may assume, one of its letters,
+ * where it gives one. The build step and the fold both read it.
+ */
+export const isResponse = (value: unknown): value is Response => {
+  const options = isObject(value) && Array.isArray(value["options"]) ? (value["options"] as readonly unknown[]) : [];
+  const letters = options.map((option) => (isObject(option) ? option["letter"] : undefined));
+
+  return (
+    isObject(value) &&
+    onlyKeys(value, ["picks", "options", "default"]) &&
+    (Object.values(PICKS) as readonly unknown[]).includes(value["picks"]) &&
+    options.length > 0 &&
+    options.every(isOption) &&
+    new Set(letters).size === letters.length &&
+    (value["default"] === undefined || letters.includes(value["default"]))
+  );
+};
+
+/** The tests a condition names a kind, an outcome or an actor by. */
+export const CONDITION_TESTS = ["kind", "outcome", "actor"] as const;
+
+/**
+ * What a condition is tested against, each where known: the item's kind,
+ * the event's outcome, the actor's class, whether the event gives its
+ * argument of evidence, and whether the item's response has a default.
+ */
+export type Facts = Readonly<{
+  kind?: string;
+  outcome?: string;
+  actor?: string;
+  evidence?: boolean;
+  hasDefault?: boolean;
+}>;
+
+/** A role entry's role. */
+export const roleOf = (entry: RoleEntry): string => (typeof entry === "string" ? entry : entry.role);
+
+/** A role entry's condition, if it has one. */
+export const whenOf = (entry: RoleEntry): Condition | undefined =>
+  typeof entry === "string" ? undefined : entry.when;
+
+/**
+ * Whether a condition may hold for the facts: each fact it tests is among
+ * its values, and evidence or a default it asks for is given. A fact not
+ * given may be there, so with every fact given it's whether it holds.
+ */
+export const mayHold = (condition: Condition | undefined, facts: Facts): boolean =>
+  CONDITION_TESTS.every((test) => {
+    const values = condition?.[test];
+    const fact = facts[test];
+
+    return values === undefined || fact === undefined || values.includes(fact);
+  }) &&
+  (condition?.evidence !== true || facts.evidence !== false) &&
+  (condition?.["has-default"] !== true || facts.hasDefault !== false);
+
+/** An event's effects that act on something, in order. */
+export const effectObjects = (event: EventRule): readonly Exclude<Effect, string>[] =>
+  (event.effects ?? []).flatMap((effect) => (typeof effect === "string" ? [] : [effect]));
+
+/** What an event's effects give `key`, in order. */
+export const effectValues = (event: EventRule, key: keyof Exclude<Effect, string>): readonly string[] =>
+  effectObjects(event).flatMap((effect) => {
+    const value = effect[key];
+
+    return value === undefined ? [] : [value];
+  });
+
+/** Whether an event has the effect `primitive`, one that acts on nothing named. */
+export const hasEffect = (event: EventRule, primitive: string): boolean =>
+  (event.effects ?? []).includes(primitive);
+
+/** Whether an event creates the item. */
+export const creates = (event: EventRule): boolean => hasEffect(event, CREATE);
+
+/** The argument whose outcome an event closes the item with, if it closes with one. */
+export const closingArg = (event: EventRule): string | undefined => effectValues(event, "close-with")[0];
+
+/** Whether an event closes the item, with an outcome or an argument's. */
+export const closesItem = (event: EventRule): boolean =>
+  effectValues(event, "close").length > 0 || closingArg(event) !== undefined;
+
+/** Whether an event is about the session, rather than one item. */
+export const isSession = (event: EventRule): boolean => event.scope === SESSION;
+
+/**
+ * Whether an event may fire on an item of a kind: it's about one item; it
+ * fires from a state the kind holds, or creates the item; the state it
+ * moves to, if any, is the kind's; and its condition and some role's allow
+ * the kind.
+ */
+export const appliesTo = (event: EventRule, name: string, kind: ItemKind): boolean => {
+  const from = event.from ?? [];
+
+  return (
+    !isSession(event) &&
+    (from.length === 0 || from.some((state) => kind.states.includes(state))) &&
+    (event.to === undefined || kind.states.includes(event.to)) &&
+    mayHold(event.when, { kind: name }) &&
+    event.by.some((entry) => mayHold(whenOf(entry), { kind: name }))
+  );
+};
+
+/** Whether an event's condition holds for the facts, and so does that of a role among `roles`. */
+export const allowedBy = (event: EventRule, roles: readonly string[], facts: Facts): boolean =>
+  mayHold(event.when, facts) &&
+  event.by.some((entry) => roles.includes(roleOf(entry)) && mayHold(whenOf(entry), facts));
+
+/** Whether some role among `roles` may fire the event, whatever its condition. */
+export const someRole = (event: EventRule, roles: readonly string[]): boolean =>
+  event.by.some((entry) => roles.includes(roleOf(entry)));
+
+/** Whether an actor holding `roles` on a link's target item may add a link of the relation `rel`: any actor where the relation names no roles. */
+export const mayLink = (model: ItemShape, rel: string, roles: readonly string[]): boolean => {
+  const by = model.relations[rel]?.by;
+
+  return by === undefined || by.some((role) => roles.includes(role));
+};
+
+/** What a kind's `words` say the person's bare words about its item are: an answer to it, or a note on it. */
+const WORDS = { answer: "answer", note: "note" } as const;
+
+/** The payload of an outcome that answers a question with letters, words or both. */
+const ANSWER_PAYLOAD = "answer";
+
+/** The form of a control the person fires by their bare words after an item's id. */
+const WORDS_FORM = "words";
+
+/** The argument types the person's words go into: an answer's payload, or words. */
+const PAYLOAD_ARG = "payload";
+const WORDS_ARG = "words";
+
+/** An event rule's argument of a type, by its name. */
+const argOfType = (rule: EventRule, type: string): string | undefined =>
+  Object.entries(rule.args ?? {}).find(([, each]) => each === type)?.[0];
+
+/** An event the person's words are, by its verb and its arguments. */
+type Decided = Readonly<{ verb: string; args: Readonly<Record<string, Json>> }>;
+
+/**
+ * Each event that answers an item of a kind with words, with its
+ * arguments: one on the item that closes it with an outcome argument and
+ * takes a payload, by each of the kind's outcomes whose payload is an
+ * answer that the event's condition and some role's allow; the words its
+ * payload's.
+ */
+const answersWith = (model: ItemShape, kind: string, shape: ItemKind, words: string): readonly Decided[] => {
+  const outcomes = shape.outcomes.filter((outcome) => model.outcomes[outcome]?.payload === ANSWER_PAYLOAD);
+
+  return Object.entries(model.events).flatMap(([verb, rule]) => {
+    const closing = closingArg(rule);
+    const payload = argOfType(rule, PAYLOAD_ARG);
+
+    return closing === undefined || payload === undefined || creates(rule) || !appliesTo(rule, kind, shape)
+      ? []
+      : outcomes
+          .filter(
+            (outcome) =>
+              mayHold(rule.when, { kind, outcome }) && rule.by.some((entry) => mayHold(whenOf(entry), { kind, outcome })),
+          )
+          .map((outcome) => ({ verb, args: { [closing]: outcome, [payload]: { words } } }));
+  });
+};
+
+/** Each event a control of words fires on an item of a kind, with its arguments: the control's own, and the words in its event's argument of words. */
+const notesWith = (model: ItemShape, kind: string, shape: ItemKind, words: string): readonly Decided[] =>
+  Object.values(model.controls).flatMap((control) => {
+    const rule = control.form === WORDS_FORM ? model.events[control.event] : undefined;
+    const arg = rule === undefined ? undefined : argOfType(rule, WORDS_ARG);
+
+    return rule === undefined || arg === undefined || !appliesTo(rule, kind, shape)
+      ? []
+      : [{ verb: control.event, args: { ...control.args, [arg]: words } }];
+  });
+
+/**
+ * The event the person's words about an item of a kind are, as the
+ * kind's `words` say: where they're an answer, the one event and outcome
+ * that answer the kind, the words its payload's words; where they're a
+ * note, the one event a control of the form `words` fires on the kind,
+ * the words in its argument of words. Undefined for a kind the model
+ * doesn't hold, or one whose words decide no one event, which the build
+ * step refuses.
+ */
+export const eventOfWords = (model: ItemShape, kind: string, entry: ItemWords): EventOf | undefined => {
+  const shape = model.kinds[kind];
+  const decided =
+    shape === undefined
+      ? []
+      : shape.words === WORDS.answer
+        ? answersWith(model, kind, shape, entry.words)
+        : shape.words === WORDS.note
+          ? notesWith(model, kind, shape, entry.words)
+          : [];
+  const [only] = decided;
+
+  return decided.length !== 1 || only === undefined
+    ? undefined
+    : {
+        verb: only.verb,
+        item: entry.item,
+        by: entry.by,
+        in: entry.in,
+        ...(entry.at === undefined ? {} : { at: entry.at }),
+        args: only.args,
+        ...(entry.evidence === undefined ? {} : { evidence: entry.evidence }),
+      };
+};
+
+/**
+ * One firing of an event, as its guards test it: the item's state and
+ * kind, the roles the actor holds on it, the actor's class, the outcome it
+ * closes the item with where it closes with an argument's, the names of
+ * the arguments it gives, and, where known, whether the item's response
+ * has a default.
+ */
+export type Firing = Readonly<{
+  state: string;
+  kind: string;
+  roles: readonly string[];
+  actor: string;
+  outcome?: string;
+  args: readonly string[];
+  hasDefault?: boolean;
+}>;
+
+/** Whether a firing gives the event's argument of evidence. */
+export const givesEvidence = (event: EventRule, args: readonly string[]): boolean =>
+  args.some((arg) => event.args?.[arg] === EVIDENCE_ARG);
+
+/** The facts a firing gives its event's conditions. */
+const factsOf = (event: EventRule, firing: Firing): Facts => ({
+  kind: firing.kind,
+  outcome: firing.outcome,
+  actor: firing.actor,
+  evidence: givesEvidence(event, firing.args),
+  hasDefault: firing.hasDefault,
+});
+
+/**
+ * Whether an event's guards let a firing through: the event fires from
+ * the item's state on its kind, and its condition, and that of a role the
+ * actor holds, hold, `evidence` holding where the firing gives the
+ * event's argument of evidence.
+ */
+export const mayFire = (item: ItemShape, verb: string, firing: Firing): boolean => {
+  const event = item.events[verb];
+  const kind = item.kinds[firing.kind];
+
+  return (
+    event !== undefined &&
+    kind !== undefined &&
+    appliesTo(event, firing.kind, kind) &&
+    (event.from ?? []).includes(firing.state) &&
+    allowedBy(event, firing.roles, factsOf(event, firing))
+  );
+};
+
+/**
+ * Why an event's guards refuse a firing, none where they let it through:
+ * `state`, it doesn't fire from the item's state, or moves it to a state
+ * its kind doesn't hold; `role`, the actor holds no role it lets fire it;
+ * `condition`, its condition, or that of each role the actor holds, fails.
+ */
+export const guardRefusal = (
+  item: ItemShape,
+  verb: string,
+  firing: Firing,
+): "state" | "role" | "condition" | undefined => {
+  const event = item.events[verb];
+  const kind = item.kinds[firing.kind];
+
+  return event === undefined ||
+    kind === undefined ||
+    !(event.from ?? []).includes(firing.state) ||
+    (event.to !== undefined && !kind.states.includes(event.to))
+    ? "state"
+    : !someRole(event, firing.roles)
+      ? "role"
+      : !mayFire(item, verb, firing)
+        ? "condition"
+        : undefined;
+};

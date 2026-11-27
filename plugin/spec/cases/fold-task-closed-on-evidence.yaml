@@ -1,0 +1,94 @@
+title: >-
+  A task whose command has run, or whose target is already in place, closes
+  on the agent's resolve as done that cites the command's output or its own
+  check of the state, with no word from the person; a note leaves a task
+  open, and the agent's resolve that cites nothing is refused
+example: false
+turns:
+  - id: a0000001
+    prompt: Migrate the database and bring the worker back.
+    events:
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: user, summary: Run the migration }
+        evidence: call-1
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: user, summary: Restart the worker }
+        evidence: call-2
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: user, summary: Rotate the deploy key }
+        evidence: call-3
+    replies:
+      - text: "\
+          Three things are yours to run.\n"
+        lint: []
+        turn-end-lints: false
+  - id: a0000002
+    prompt: I ran the migration, and I'm on the key.
+    events:
+      - verb: note
+        by: user
+        item: 3
+        args: { words: on it }
+        evidence: prompt-a0000002
+      - verb: resolve
+        by: agent:main
+        item: 1
+        args: { outcome: done, cites: bash-output-1 }
+        evidence: call-4
+      - verb: resolve
+        by: agent:main
+        item: 2
+        args: { outcome: done, cites: "checked: the worker is already running" }
+        evidence: call-5
+      - verb: resolve
+        by: agent:main
+        item: 3
+        args: { outcome: done }
+        evidence: call-6
+    replies:
+      - text: "\
+          The migration ran and the worker is up; the key is still yours.\n"
+        lint: []
+        turn-end-lints: false
+expect:
+  open: []
+  outstanding: []
+  counts: ""
+  items:
+    - id: 1
+      kind: task
+      summary: Run the migration
+      raised-by: agent:main
+      raised-in: a0000001
+      owner: user
+      state: closed
+      resolution: { outcome: done, by: agent:main, in: a0000002, evidence: bash-output-1 }
+      links: []
+    - id: 2
+      kind: task
+      summary: Restart the worker
+      raised-by: agent:main
+      raised-in: a0000001
+      owner: user
+      state: closed
+      resolution:
+        outcome: done
+        by: agent:main
+        in: a0000002
+        evidence: "checked: the worker is already running"
+      links: []
+    - id: 3
+      kind: task
+      summary: Rotate the deploy key
+      raised-by: agent:main
+      raised-in: a0000001
+      owner: user
+      state: open
+      links: []
+  notes:
+    "3": [{ words: on it, by: user, in: a0000002 }]
+  refused:
+    - { in: a0000002, verb: resolve, item: 3, reason: condition }

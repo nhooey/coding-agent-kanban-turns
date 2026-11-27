@@ -530,6 +530,7 @@
       },
       "reassess": {
         "scope": "session",
+        "to": "closed",
         "by": [
           "user"
         ],
@@ -537,7 +538,12 @@
           "category": "open",
           "raised-by": "agent",
           "watched": false
-        }
+        },
+        "effects": [
+          {
+            "close": "withdrawn"
+          }
+        ]
       },
       "observe": {
         "from": [
@@ -567,6 +573,10 @@
           "item"
         ],
         "acyclic": true,
+        "by": [
+          "raiser",
+          "user"
+        ],
         "closes": {
           "state": "closed",
           "outcome": "superseded"
@@ -603,6 +613,7 @@
         "pending-event": "accepted"
       },
       "reassessing": {
+        "category": "open",
         "covered-by": "reassess",
         "turn": "running",
         "unless": "keep"

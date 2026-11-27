@@ -279,3 +279,97 @@ describe("turnsOfJson", () => {
     });
   });
 });
+
+describe("a turn's events", () => {
+  const raise = {
+    verb: "raise",
+    by: "agent:main",
+    args: { kind: "task", owner: "user", summary: "Run it" },
+    evidence: "call-1",
+  };
+
+  /** The problems of a turn read with `events` its events. */
+  const eventProblems = (events: readonly unknown[]): readonly string[] => {
+    const read = turnAt({ ...TURN, events }, "t");
+
+    return "problems" in read ? read.problems : [];
+  };
+
+  test("are read in order, each in its turn's own where it names none", () => {
+    const resolve = {
+      verb: "resolve",
+      by: "user",
+      item: 1,
+      in: TURN.id,
+      at: "2026-11-28T10:00:00Z",
+      args: { outcome: "done" },
+    };
+
+    expect(turnAt({ ...TURN, events: [raise, resolve] }, "t")).toEqual({
+      value: { ...TURN, events: [{ ...raise, in: TURN.id }, resolve] },
+    });
+  });
+
+  test("are left out of a turn that gives none", () => {
+    expect(turnAt({ ...TURN, events: [] }, "t")).toEqual({ value: TURN });
+  });
+
+  test("are refused out of shape, each problem naming where it is", () => {
+    expect(eventProblems([{ ...raise, colour: "blue" }])).toEqual([
+      "t.events[0].colour is no field of an event",
+    ]);
+    expect(eventProblems([{ ...raise, verb: "shout" }])).toEqual([
+      `t.events[0].verb names no event of the spec's item model: "shout"`,
+    ]);
+    expect(eventProblems([{ ...raise, by: "robot:main" }])).toEqual([
+      `t.events[0].by isn't an actor, one of user, agent, external, then :<id> where it names one: "robot:main"`,
+    ]);
+    expect(eventProblems([{ ...raise, item: 0 }])).toEqual([
+      "t.events[0].item isn't a whole number, 1 or more: 0",
+    ]);
+    expect(eventProblems([{ ...raise, in: "1a2b3c4d" }])).toEqual([
+      `t.events[0].in names the turn 1a2b3c4d, not its own, ${TURN.id}`,
+    ]);
+    expect(eventProblems([{ ...raise, at: "yesterday" }])).toEqual([
+      `t.events[0].at isn't an ISO 8601 time: "yesterday"`,
+    ]);
+    expect(eventProblems([{ ...raise, args: ["kind"] }])).toEqual([
+      `t.events[0].args isn't an object: ["kind"]`,
+    ]);
+    expect(eventProblems([{ ...raise, evidence: 1 }])).toEqual([
+      "t.events[0].evidence isn't a string: 1",
+    ]);
+    expect(eventProblems(["raise"])).toEqual(["t.events[0] isn't an object"]);
+    expect(eventProblems([{ by: "user" }])).toEqual([
+      "t.events[0].verb names no event of the spec's item model: undefined",
+    ]);
+  });
+
+  test("hold the person's words about an item, with no verb, read in their turn where they name none", () => {
+    const words = { item: 2, by: "user", words: "whichever builds", evidence: "prompt-1" };
+
+    expect(turnAt({ ...TURN, events: [raise, words] }, "t")).toEqual({
+      value: { ...TURN, events: [{ ...raise, in: TURN.id }, { ...words, in: TURN.id }] },
+    });
+  });
+
+  test("refuse the person's words about an item out of shape, each problem naming where it is", () => {
+    const words = { item: 2, by: "user", words: "whichever builds" };
+
+    expect(
+      [
+        { ...words, args: {} },
+        { by: "user", words: "whichever builds" },
+        { ...words, by: "robot" },
+        { ...words, item: 0, words: "" },
+        { ...words, in: "1a2b3c4d" },
+      ].map((each) => eventProblems([each])),
+    ).toEqual([
+      ["t.events[0].args is no field of the person's words about an item"],
+      ["t.events[0].item is missing, which the person's words about an item give"],
+      [`t.events[0].by isn't an actor, one of user, agent, external, then :<id> where it names one: "robot"`],
+      ["t.events[0].item isn't a whole number, 1 or more: 0", `t.events[0].words isn't a string, not empty: ""`],
+      [`t.events[0].in names the turn 1a2b3c4d, not its own, ${TURN.id}`],
+    ]);
+  });
+});

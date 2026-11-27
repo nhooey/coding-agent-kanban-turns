@@ -18,6 +18,8 @@
 // - a reply's text whose lines don't each end on `\n\`, so YAML folds a
 //   line break into a space or joins two lines.
 
+import { isDeepStrictEqual } from "node:util";
+
 import { isScalar, parseDocument } from "yaml";
 import { itemsOf, refOf } from "../../src/protocol/options-input.ts";
 import {
@@ -35,7 +37,11 @@ import type { Rule } from "../../src/harness/reply-lint.ts";
 import { isOptionLetter as isLetter, isTurnId } from "../../src/protocol/rules.ts";
 import { SPEC } from "../../src/protocol/spec.ts";
 import { commandOf, isOwn } from "../../src/harness/turns.ts";
-import type { Message, Owner, Turn } from "../../types/index.d.ts";
+import type { Reason } from "../../src/items/board.ts";
+import { notesOf } from "../../src/items/derived.ts";
+import { fold, logOf } from "../../src/items/fold.ts";
+import type { Event, Item } from "../../src/protocol/item-model.ts";
+import type { ItemShape, ItemWords, Message, Note, Owner, Turn } from "../../types/index.d.ts";
 import { messageOf, repeated, strictlyRead } from "./strict.ts";
 import type { Problem } from "./strict.ts";
 
@@ -69,6 +75,9 @@ export type CaseItem = Readonly<{
   frees?: readonly string[];
 }>;
 
+/** An event of the item model a turn holds, or the person's words about an item, its `in` the turn's where it gives none. */
+export type CaseEvent = (Omit<Event, "in"> | Omit<ItemWords, "in">) & Readonly<{ in?: string }>;
+
 /** One turn of a case, and the command its prompt runs, `runs`, an expectation. */
 export type CaseTurn = Readonly<{
   id: string;
@@ -76,21 +85,40 @@ export type CaseTurn = Readonly<{
   owner?: Owner;
   "report-names"?: readonly string[];
   runs?: string;
+  unanswered?: true;
   replies: readonly CaseReply[];
   decide?: readonly CaseItem[];
   messages?: readonly CaseMessage[];
+  events?: readonly CaseEvent[];
+}>;
+
+/**
+ * An event the fold refused, as a case names it: its turn, verb and item,
+ * why, a superseded question's head, and a link's target the actor may
+ * not add it to; no verb for the person's words that decide no event.
+ */
+export type CaseRefusal = Readonly<{
+  in: string;
+  verb?: string;
+  item?: number;
+  reason: Reason;
+  head?: number;
+  target?: number;
 }>;
 
 /** What each item frees, by the item's reference. */
 export type Frees = Readonly<Record<string, readonly string[]>>;
 
-/** What the core gives for a whole transcript; `frees` and `decide-frees` none where a case leaves them out. */
+/** What the core gives for a whole transcript; `frees`, `decide-frees`, `items`, `notes` and `refused` none where a case leaves them out. */
 export type Outcome = Readonly<{
   open: readonly string[];
   outstanding: readonly string[];
   counts: string;
   frees?: Frees;
   "decide-frees"?: Frees;
+  items?: readonly Item[];
+  notes?: Readonly<Record<string, readonly Note[]>>;
+  refused?: readonly CaseRefusal[];
 }>;
 
 /** A golden case, as case.schema.yaml shapes it. */
@@ -154,6 +182,14 @@ const turnProblems = (turn: CaseTurn, at: number): readonly string[] => {
       (number) => `${where}.decide raises item ${number} more than once`,
     ),
     ...items.flatMap((item, n) => optionProblems(item, n, where)),
+    ...(turn.events ?? []).flatMap((event, n) => [
+      ...(!("verb" in event) || Object.hasOwn(SPEC.item.events, event.verb)
+        ? []
+        : [`${where}.events[${n}].verb names no event of the spec's item model: ${event.verb}`]),
+      ...(event.in === undefined || event.in === turn.id
+        ? []
+        : [`${where}.events[${n}].in names the turn ${event.in}, not its own, ${turn.id}`]),
+    ]),
     ...turn.replies.flatMap((reply, n) => {
       const lines = linesOf(reply.text).length;
 
@@ -284,7 +320,12 @@ const messageFor = (
   reportNames: readonly string[] | undefined,
 ): Message => ({ owner, text, reportNames });
 
-/** The neutral turns a case's transcript is: each Decide item given its turn, as the `kanban_options` call that raised it names it. */
+/**
+ * The neutral turns a case's transcript is: each Decide item given its
+ * turn, as the `kanban_options` call that raised it names it, and each
+ * event too; a turn's events and its `unanswered` left out where it gives
+ * none.
+ */
 export const turnsOfCase = (golden: GoldenCase): readonly Turn[] =>
   golden.turns.map((turn) => ({
     id: turn.id,
@@ -296,7 +337,54 @@ export const turnsOfCase = (golden: GoldenCase): readonly Turn[] =>
     messages: (turn.messages ?? []).map((message) =>
       messageFor(message.owner, message.text, message["report-names"]),
     ),
+    ...((turn.events ?? []).length === 0
+      ? {}
+      : { events: (turn.events ?? []).map((event) => ({ ...event, in: turn.id })) }),
+    ...(turn.unanswered === true ? { unanswered: true } : {}),
   }));
+
+/** A value as JSON reads it back: no key left undefined. */
+const asJson = (value: unknown): unknown => JSON.parse(JSON.stringify(value) ?? "null") as unknown;
+
+/** One failure where `expected` and `got` differ as JSON, whatever order each object's keys are in. */
+const differsDeeply = (where: string, expected: unknown, got: unknown): readonly string[] =>
+  isDeepStrictEqual(asJson(expected), asJson(got))
+    ? []
+    : [`${where}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(got)}`];
+
+/**
+ * Where the items the turns' events fold to, their notes, and the events
+ * the fold refuses, differ from what the case expects, one line each.
+ * Every turn of a case has ended, so the log closes each. The board is
+ * typed by no model's names: a turn's events are read as no model types
+ * them, and the fold judges them by the spec's.
+ */
+export const foldFailures = (golden: GoldenCase, turns: readonly Turn[]): readonly string[] => {
+  const board = fold<ItemShape>(SPEC.item, logOf(turns, undefined));
+  const notes = Object.fromEntries(
+    board.items.flatMap((item) => {
+      const kept = notesOf<ItemShape>(SPEC.item, board, item.id);
+
+      return kept.length === 0 ? [] : [[String(item.id), kept] as const];
+    }),
+  );
+  const refused = board.refused.map(
+    ({ event, reason, head, target }): CaseRefusal => ({
+      in: event.in,
+      ...("verb" in event ? { verb: event.verb } : {}),
+      ...(event.item === undefined ? {} : { item: event.item }),
+      reason,
+      ...(head === undefined ? {} : { head }),
+      ...(target === undefined ? {} : { target }),
+    }),
+  );
+
+  return [
+    ...differsDeeply("expect.items", golden.expect.items ?? [], board.items),
+    ...differsDeeply("expect.notes", golden.expect.notes ?? {}, notes),
+    ...differsDeeply("expect.refused", golden.expect.refused ?? [], refused),
+  ];
+};
 
 /** The command a turn's prompt runs: its user's own text's only; undefined where it runs none. */
 const runsOf = (turn: Turn): string | undefined =>
@@ -325,7 +413,7 @@ export const decideFreesOfTurns = (turns: readonly Turn[]): Frees =>
 /** What the core gives for a case's transcript: the open Decide items by reference, the outstanding items, the count line, what each item frees, and each turn's command. */
 export const outcomeOf = (
   golden: GoldenCase,
-): Required<Outcome> & Readonly<{ runs: readonly (string | undefined)[] }> => {
+): Required<Omit<Outcome, "items" | "notes" | "refused">> & Readonly<{ runs: readonly (string | undefined)[] }> => {
   const turns = turnsOfCase(golden);
   const window = golden.window ?? 0;
   const merged = new Set(golden.merged ?? []);
@@ -407,5 +495,6 @@ export const caseFailures = (golden: GoldenCase): readonly string[] => {
     ...golden.turns.flatMap((turn, n) =>
       differs(`turns[${n}].runs`, turn.runs, got.runs[n]),
     ),
+    ...foldFailures(golden, turnsOfCase(golden)),
   ];
 };

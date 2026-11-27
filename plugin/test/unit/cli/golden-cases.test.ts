@@ -9,6 +9,8 @@ import { readFileSync } from "node:fs";
 
 import { answer, requestOf } from "../../../cli/run.ts";
 import { DEFAULTS_FILE, loaded } from "../../../src/config/config.ts";
+import { turnsOfJson } from "../../../cli/neutral.ts";
+import { foldFailures, turnsOfCase } from "../../../tools/spec/cases.ts";
 import type { GoldenCase } from "../../../tools/spec/cases.ts";
 import { ROUTES, cliFailures, draftFailures, goldenCases, pluginFile } from "../../fixtures/cli.ts";
 import type { Runner } from "../../fixtures/cli.ts";
@@ -62,6 +64,20 @@ describe("the golden cases through the CLI", () => {
       });
     }
   }
+
+  // The CLI reads a harness's own events from stdin, in each neutral turn's
+  // `events`, and the fold reads them as it reads the case's.
+  for (const { name, golden } of goldenCases()) {
+    test(`${name}: its events, read as the CLI reads stdin, fold to the items it expects`, () => {
+      const read = turnsOfJson(JSON.stringify(turnsOfCase(golden)));
+
+      expect("value" in read ? foldFailures(golden, read.value) : read.problems).toEqual([]);
+    });
+  }
+
+  test("some case carries events, so the fold is run on some", () => {
+    expect(goldenCases().filter(({ golden }) => golden.turns.some((turn) => (turn.events ?? []).length > 0))).not.toEqual([]);
+  });
 
   test("some case carries a Decide call, so leaving the calls out changes it", () => {
     expect(

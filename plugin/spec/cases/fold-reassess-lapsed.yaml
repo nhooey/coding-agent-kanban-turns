@@ -1,0 +1,65 @@
+title: >-
+  A reassess whose turn ends with no final response withdraws nothing: the
+  items the agent didn't reach are open again, and only what the turn's own
+  events did stands
+example: false
+turns:
+  - id: d0000001
+    prompt: Start on the release.
+    events:
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: agent:main, summary: Bump the version }
+        evidence: call-1
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: agent:main, summary: Tag the commit }
+        evidence: call-2
+    replies:
+      - text: "\
+          Two things are under way.\n"
+        lint: []
+        turn-end-lints: false
+  - id: d0000002
+    prompt: reassess
+    runs: reassess
+    unanswered: true
+    events:
+      - verb: reassess
+        by: user
+        evidence: prompt-d0000002
+      - verb: resolve
+        by: agent:main
+        item: 1
+        args: { outcome: done }
+        evidence: call-3
+    replies: []
+  - id: d0000003
+    prompt: Where were we?
+    replies:
+      - text: "\
+          The version is bumped; the tag is still to do.\n"
+        lint: []
+        turn-end-lints: false
+expect:
+  open: []
+  outstanding: []
+  counts: ""
+  items:
+    - id: 1
+      kind: task
+      summary: Bump the version
+      raised-by: agent:main
+      raised-in: d0000001
+      owner: agent:main
+      state: closed
+      resolution: { outcome: done, by: agent:main, in: d0000002, evidence: call-3 }
+      links: []
+    - id: 2
+      kind: task
+      summary: Tag the commit
+      raised-by: agent:main
+      raised-in: d0000001
+      owner: agent:main
+      state: open
+      links: []

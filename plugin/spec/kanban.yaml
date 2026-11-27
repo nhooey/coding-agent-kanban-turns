@@ -139,9 +139,10 @@ lists:
 #       an item field.
 #   fields: the item's fields, each with its type: `id`, `kind`, `preset`,
 #     `text`, `actor`, `turn`, `state`, `resolution`, `response`, `links`,
-#     or the list of its values. The primitives read `kind`, `state`,
-#     `resolution`, `owner`, `raised-by`, `raised-in`, `response` and
-#     `links` by those names, so each is here, with its type.
+#     or the list of its values. The primitives read `id`, `kind`,
+#     `state`, `resolution`, `owner`, `raised-by`, `raised-in`, `response`
+#     and `links` by those names, so each is here, with its type, and the
+#     preset by the one field of the type `preset`.
 #   states: mark: what it's drawn with; category: `open` or `closed`, and
 #     an item is in a closed state exactly when it has a resolution.
 #   outcomes: payload: what a resolution with it carries: `none`, `answer`
@@ -151,7 +152,10 @@ lists:
 #   events: what changes an item, by verb:
 #     scope: `item`, the default, or `session`, an event about no one item;
 #     from: the states it fires from, none for one that creates the item;
-#     to: the state it moves the item to, if any;
+#     to: the state it moves the item to, if any; for a session event, the
+#       state it moves each item it covers to, with its effects, when its
+#       turn ends with a final response, but those its turn had an event
+#       with the `keep` effect on since;
 #     by: who may fire it, each a role, or a role and a condition: `any`
 #       actor; the item's `owner` or `raiser`; the `user`, the person; or
 #       an `observer`, whose watch on a link target reports;
@@ -164,7 +168,8 @@ lists:
 #     args: the arguments it takes, each with its type: `outcome`,
 #       `payload`, `actor`, `items`, `link`, `words` or `evidence`, such as
 #       a command's output record or the actor's own check of the state;
-#     effects: what it does: `create` the item; `set` a field from the
+#     effects: what it does: `create` the item, from the item fields its
+#       arguments give by name over its preset's defaults; `set` a field from the
 #       argument of its name, or `unset` one; `link`, add or remove the
 #       link its argument names; `link-to`, give the item a `rel` link to
 #       each item an argument names; `link-from`, give each of them a
@@ -176,7 +181,9 @@ lists:
 #     to: the target types it may name: `item`, `entity` or `artefact`;
 #     acyclic: whether its links may hold no cycle; inverse: the label it
 #       reads by from its target; closes: the state and outcome a link of
-#       it closes its target with.
+#       it closes its target with; by: who may add a link of it, an actor
+#       holding one of these roles on the target item, any actor where
+#       absent.
 #   derived: fields worked out from the items, never stored, each a
 #     predicate that holds where each of its tests does: `state`, the
 #     item's state is; `category`, its state's category is; `raised-by` or
@@ -188,8 +195,9 @@ lists:
 #     for longer than the setting allows; `pending-event: accepted`, the
 #     draft's parse holds an accepted event for it; `covered-by`, a
 #     session event of that verb covers it, while its turn is `turn`,
-#     `unless` it had that event since; and a derived field's name, with
-#     whether it holds. No derived field reads itself through others.
+#     `unless` it had an event with that effect since; and a derived
+#     field's name, with whether it holds. No derived field reads itself
+#     through others.
 #   facets: what the pane's tree groups by: `of`, an item field or a
 #     derived field; `by: class`, an actor's class rather than its id;
 #     `values`, the order of its values; `order: newest-first`. The labels
@@ -345,8 +353,10 @@ item:
       effects: [keep, note]
     reassess:
       scope: session
+      to: closed
       by: [user]
       covers: { category: open, raised-by: agent, watched: false }
+      effects: [{ close: withdrawn }]
     observe:
       from: [open, active]
       by: [observer]
@@ -359,6 +369,7 @@ item:
     supersedes:
       to: [item]
       acyclic: true
+      by: [raiser, user]
       closes: { state: closed, outcome: superseded }
     about:
       to: [entity, artefact]
@@ -369,7 +380,7 @@ item:
     stale: { owner: external, watch: silent }
     watched: { watch: any }
     queued: { pending-event: accepted }
-    reassessing: { covered-by: reassess, turn: running, unless: keep }
+    reassessing: { category: open, covered-by: reassess, turn: running, unless: keep }
     blocks-agent:
       category: open
       linked-from: { rel: blocked-by, owner: agent, category: open }

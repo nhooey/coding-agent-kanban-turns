@@ -1,7 +1,9 @@
 // The shapes the plugin works on, and its `$.state` contract. Self-contained,
 // as `claude plugin validate` asks: the core in src/ imports its types from
 // here, and Node's type-check reads the `claude-code` module from the stub
-// in test/types/claude-code.d.ts.
+// in test/types/claude-code.d.ts. An item and its events are typed by the
+// item model they're given; src/protocol/item-model.ts types them by the
+// spec's own.
 
 /**
  * One option of a Decide item: its capital letter and bold name, and, as the
@@ -145,6 +147,13 @@ export type Turn = Readonly<{
   replies: readonly string[];
   /** The Decide items the `kanban_options` tool raised, in the order the agent raised them. */
   decide: readonly DecideItem[];
+  /**
+   * The events of the item model the turn holds, in the order they
+   * happened, each `in` the turn, and the person's words about an item,
+   * which the fold decides an event of: a session's log is its turns'
+   * events in turn order. Left out where it holds none.
+   */
+  events?: readonly (EventOf | ItemWords)[];
   /** The messages sent while the turn ran, the user's and others', in order. */
   messages: readonly Message[];
   /**
@@ -333,6 +342,280 @@ export type Json =
   | string
   | readonly Json[]
   | { readonly [key: string]: Json };
+
+// The item model: the shape of the spec's `item` section, which names
+// everything; then the item and its event, typed by the names a model gives,
+// the spec's own unless another is named, so a fixture model with other
+// names types its own.
+
+/** A condition's tests: each list the fact it tests must be in, and what must be there. */
+export type Condition = Readonly<{
+  kind?: readonly string[];
+  outcome?: readonly string[];
+  actor?: readonly string[];
+  evidence?: boolean;
+  "has-default"?: boolean;
+}>;
+
+/** Who may fire an event: a role, or a role and a condition. */
+export type RoleEntry = string | Readonly<{ role: string; when: Condition }>;
+
+/** What an event does: a primitive alone, or one with what it acts on. */
+export type Effect =
+  | string
+  | Readonly<{
+      set?: string;
+      unset?: string;
+      close?: string;
+      "close-with"?: string;
+      "link-to"?: string;
+      "link-from"?: string;
+      rel?: string;
+    }>;
+
+/** A `linked-from` test: the relation, and the class and category of the item it links from, where given. */
+export type LinkedFrom = Readonly<{ rel: string; owner?: string; category?: string }>;
+
+/** A predicate's tests, by name; a test that's a derived field's name holds whether it does. */
+export type Predicate = Readonly<Record<string, string | boolean | LinkedFrom>>;
+
+/** An event of the item model's transition table, as its schema shapes it. */
+export type EventRule = Readonly<{
+  scope?: string;
+  from?: readonly string[];
+  to?: string;
+  by: readonly RoleEntry[];
+  when?: Condition;
+  args?: Readonly<Record<string, string>>;
+  effects?: readonly Effect[];
+  covers?: Predicate;
+}>;
+
+/** A kind of item, as its schema shapes it. */
+export type ItemKind = Readonly<{
+  glyph: string;
+  states: readonly string[];
+  outcomes: readonly string[];
+  words: string;
+}>;
+
+/** The item model, the spec's `item` section, as its schema shapes it. */
+export type ItemShape = Readonly<{
+  kinds: Readonly<Record<string, ItemKind>>;
+  presets: Readonly<
+    Record<
+      string,
+      Readonly<{
+        kind: string;
+        glyph: string;
+        defaults?: Readonly<Record<string, unknown>>;
+        requires?: readonly string[] | Readonly<{ "any-of": readonly string[] }>;
+      }>
+    >
+  >;
+  fields: Readonly<Record<string, string | readonly string[]>>;
+  states: Readonly<Record<string, Readonly<{ mark: string; category: string }>>>;
+  outcomes: Readonly<Record<string, Readonly<{ payload: string }>>>;
+  actors: readonly string[];
+  person: string;
+  events: Readonly<Record<string, EventRule>>;
+  relations: Readonly<
+    Record<
+      string,
+      Readonly<{
+        to: readonly string[];
+        acyclic?: boolean;
+        inverse?: string;
+        /** Who may add a link of the relation: an actor holding one of these roles on the target item; any actor where absent. */
+        by?: readonly string[];
+        closes?: Readonly<{ state: string; outcome: string }>;
+      }>
+    >
+  >;
+  derived: Readonly<Record<string, Predicate>>;
+  facets: Readonly<
+    Record<string, Readonly<{ of: string; by?: string; values?: readonly string[]; order?: string }>>
+  >;
+  controls: Readonly<
+    Record<
+      string,
+      Readonly<{
+        event: string;
+        args?: Readonly<Record<string, string>>;
+        word?: string;
+        form?: string;
+        command?: string;
+      }>
+    >
+  >;
+  special: Readonly<Record<string, Readonly<{ field?: string; reason: string }>>>;
+}>;
+
+/** The category a state is in, and a link target's status is: the schema's, no spec's name. */
+export type Category = "open" | "closed";
+
+/** A model's names, each its keys of the section that defines them. */
+export type KindOf<M extends ItemShape> = keyof M["kinds"] & string;
+export type PresetOf<M extends ItemShape> = keyof M["presets"] & string;
+export type StateOf<M extends ItemShape> = keyof M["states"] & string;
+export type OutcomeOf<M extends ItemShape> = keyof M["outcomes"] & string;
+export type VerbOf<M extends ItemShape> = keyof M["events"] & string;
+export type RelationOf<M extends ItemShape> = keyof M["relations"] & string;
+
+/** A model's states in category `C`; every state, for a model whose categories aren't literal. */
+export type StateIn<M extends ItemShape, C extends Category> = {
+  [S in StateOf<M>]: C extends M["states"][S]["category"] ? S : never;
+}[StateOf<M>];
+
+/**
+ * An actor: its class, one of the model's `actors`, alone, `user`, or with
+ * the id of the one it names, `agent:main` or `external:github`.
+ */
+export type Actor = string;
+
+/** A link from an item: its relation, and its target, `item:<id>` for an item or a typed id for anything else. */
+export type Link<M extends ItemShape = ItemShape> = Readonly<{ rel: RelationOf<M>; to: string }>;
+
+/** Words an accepted event kept on an item, who wrote them and in which turn, read from the event, never stored on the item. */
+export type Note = Readonly<{ words: string; by: Actor; in: string }>;
+
+/** A question's answer: the letters it picks, words, or both. */
+export type Answer = Readonly<{ letters?: readonly string[]; words?: string }>;
+
+/**
+ * What a resolution carries, by its outcome's payload: an answer; text, or
+ * a link's target, as a string; or an item's id. An outcome whose payload
+ * is none carries none.
+ */
+export type Payload = Answer | string | number;
+
+/** Why an item is closed: its outcome and payload, who closed it, in which turn, and the record it cites. */
+export type Resolution<M extends ItemShape = ItemShape> = Readonly<{
+  outcome: OutcomeOf<M>;
+  payload?: Payload;
+  by: Actor;
+  in: string;
+  evidence?: string;
+}>;
+
+/** One option of a question's response. */
+export type ResponseOption = Readonly<{
+  letter: string;
+  name: string;
+  consequence?: string;
+  pros?: readonly string[];
+  cons?: readonly string[];
+}>;
+
+/** A question's response: how many options an answer picks, its options, and the one the raiser may assume. */
+export type Response = Readonly<{
+  picks: string;
+  options: readonly ResponseOption[];
+  default?: string;
+}>;
+
+/** The fields the fold reads by name, or by their type, which every model's item has. */
+export type CoreField =
+  | "id"
+  | "kind"
+  | "state"
+  | "resolution"
+  | "links"
+  | "owner"
+  | "raised-by"
+  | "raised-in"
+  | "response";
+
+/** A field's value, by its type in the model. */
+export type FieldValue<M extends ItemShape, T> = T extends readonly (infer V)[]
+  ? V
+  : T extends "text" | "turn" | "actor"
+    ? string
+    : T extends "kind"
+      ? KindOf<M>
+      : T extends "preset"
+        ? PresetOf<M>
+        : T extends "state"
+          ? StateOf<M>
+          : T extends "response"
+            ? Response
+            : T extends "links"
+              ? readonly Link<M>[]
+              : T extends "id"
+                ? number
+                : never;
+
+/**
+ * The model's other fields, each optional, typed by its type: a preset, a
+ * summary, an urgency. A model whose fields aren't literal, as the shape
+ * alone gives them, types none.
+ */
+export type OtherFields<M extends ItemShape> = string extends keyof M["fields"]
+  ? unknown
+  : {
+      readonly [K in Exclude<keyof M["fields"] & string, CoreField>]?: FieldValue<M, M["fields"][K]>;
+    };
+
+/** What every item has, open or closed. */
+export type ItemCore<M extends ItemShape> = Readonly<{
+  /** Its ordinal in the session's log, from 1. */
+  id: number;
+  kind: KindOf<M>;
+  "raised-by": Actor;
+  /** The turn it was raised in. */
+  "raised-in": string;
+  owner: Actor;
+  /** A question's response, which no event changes. */
+  response?: Response;
+  links: readonly Link<M>[];
+}> &
+  OtherFields<M>;
+
+/** An item in an open state, which has no resolution. */
+export type OpenItem<M extends ItemShape = ItemShape> = ItemCore<M> &
+  Readonly<{ state: StateIn<M, "open">; resolution?: never }>;
+
+/** An item in a closed state, which has its resolution. */
+export type ClosedItem<M extends ItemShape = ItemShape> = ItemCore<M> &
+  Readonly<{ state: StateIn<M, "closed">; resolution: Resolution<M> }>;
+
+/** Everything one actor owes another in a session: an item of the model, open or closed. */
+export type ItemOf<M extends ItemShape = ItemShape> = OpenItem<M> | ClosedItem<M>;
+
+/**
+ * What changes an item: its verb; the item, by id, for an event on one,
+ * none for one that creates it or is about the session; the actor; the turn
+ * it's in; when, an ISO 8601 time, where known; its arguments, by the
+ * names its verb's rule gives them and, for one that creates an item, the
+ * item's fields; and the record it's read from, its provenance, such as the
+ * tool call or the prompt.
+ */
+export type EventOf<M extends ItemShape = ItemShape> = Readonly<{
+  verb: VerbOf<M>;
+  item?: number;
+  by: Actor;
+  in: string;
+  at?: string;
+  args?: Readonly<Record<string, Json>>;
+  evidence?: string;
+}>;
+
+/**
+ * The person's words about an item, `12: words` in their own text, with
+ * no verb: what they are rests on the item's kind, which the text can't
+ * give, so the fold decides the event they are, an answer in words on a
+ * kind whose words answer it, a note on one whose words note on it. The
+ * item, by id; the actor; the turn they're in; when, where known; the
+ * words; and the record they're read from.
+ */
+export type ItemWords = Readonly<{
+  item: number;
+  by: Actor;
+  in: string;
+  at?: string;
+  words: string;
+  evidence?: string;
+}>;
 
 /**
  * The plugin's settings. defaults/config.yaml lists each with its default and

@@ -1,0 +1,438 @@
+// The fold's invariants, each a property over random logs: the spec's own
+// item model, and, where the property reads no name, the fixture model with
+// other names too.
+
+import { describe, test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
+import { expect } from "expect";
+import fc from "fast-check";
+
+import { fold, foldOnto, project, queued, step } from "../../../src/items/fold.ts";
+import { emptyBoard, isWords } from "../../../src/items/board.ts";
+import type { Board, Entry } from "../../../src/items/board.ts";
+import { rolesOf } from "../../../src/items/actors.ts";
+import { FIELD_TYPE, fieldOfType } from "../../../src/items/shapes.ts";
+import { SPEC } from "../../../src/protocol/spec.ts";
+import type { EventOf, ItemOf, ItemShape } from "../../../types/index.d.ts";
+import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
+import { AGENT, actorsOf, event, eventArb, logArb, task } from "../../fixtures/events.ts";
+
+const MODELS: readonly Readonly<{ name: string; model: ItemShape }>[] = [
+  { name: "the spec's", model: SPEC.item },
+  { name: "the fixture's, with other names", model: RENAMED_ITEM },
+];
+
+const RUNS = { numRuns: 300 } as const;
+
+/** An actor's class: what's before its colon. */
+const classOf = (actor: string): string => actor.split(":")[0] ?? actor;
+
+/** The ids an item links to by `rel`. */
+const linkedBy = (item: ItemOf<ItemShape>, rel: string): readonly number[] =>
+  item.links.flatMap((link) =>
+    link.rel === rel && link.to.startsWith("item:") ? [Number(link.to.slice("item:".length))] : [],
+  );
+
+/** Whether the items' links of `rel` reach `to` from `from`. */
+const reaches = (
+  items: readonly ItemOf<ItemShape>[],
+  rel: string,
+  from: number,
+  to: number,
+  seen: readonly number[] = [],
+): boolean => {
+  const item = items.find((each) => each.id === from);
+
+  return (
+    item !== undefined &&
+    linkedBy(item, rel).some(
+      (next) => next === to || (!seen.includes(next) && reaches(items, rel, next, to, [...seen, next])),
+    )
+  );
+};
+
+/** Whether an actor owns an item: the item's owner is the actor, or the actor's class alone. */
+const owns = (item: ItemOf<ItemShape>, actor: string): boolean =>
+  item.owner === actor || item.owner === classOf(actor);
+
+/** The ids each accepted creating event took, in log order. */
+const createdIds = (model: ItemShape, board: Board<ItemShape>): readonly (number | undefined)[] =>
+  board.accepted
+    .filter((accepted) => (model.events[accepted.event.verb]?.effects ?? []).includes("create"))
+    .map((accepted) => accepted.item);
+
+describe("the fold's invariants", () => {
+  for (const { name, model } of MODELS) {
+    describe(`over ${name} item model`, () => {
+      test("1. every item has exactly one kind, one owner and one state, each the model's", () => {
+        fc.assert(
+          fc.property(logArb(model), (log) =>
+            fold(model, log).items.every(
+              (item) =>
+                Object.hasOwn(model.kinds, item.kind) &&
+                model.actors.includes(classOf(item.owner)) &&
+                (model.kinds[item.kind]?.states ?? []).includes(item.state),
+            ),
+          ),
+          RUNS,
+        );
+      });
+
+      test("2. an item is closed exactly when it has a resolution", () => {
+        fc.assert(
+          fc.property(logArb(model), (log) =>
+            fold(model, log).items.every(
+              (item) => (model.states[item.state]?.category === "closed") === (item.resolution !== undefined),
+            ),
+          ),
+          RUNS,
+        );
+      });
+
+      test("4. no relation the model holds acyclic holds a cycle", () => {
+        const acyclic = Object.entries(model.relations)
+          .filter(([, relation]) => relation.acyclic === true)
+          .map(([rel]) => rel);
+
+        fc.assert(
+          fc.property(logArb(model), (log) => {
+            const { items } = fold(model, log);
+
+            return acyclic.every((rel) => items.every((item) => !reaches(items, rel, item.id, item.id)));
+          }),
+          RUNS,
+        );
+      });
+
+      test("5. an item's response after any log is its response at its raise, its own or its preset's default", () => {
+        const presetField = fieldOfType(model, FIELD_TYPE.preset) ?? FIELD_TYPE.preset;
+        const responseField = fieldOfType(model, FIELD_TYPE.response) ?? FIELD_TYPE.response;
+
+        fc.assert(
+          fc.property(logArb(model), (log) => {
+            const board = fold(model, log);
+
+            return board.accepted.every((accepted) => {
+              const args = accepted.event.args ?? {};
+              const preset = args[presetField];
+              const raised =
+                args[responseField] ??
+                (typeof preset === "string" ? model.presets[preset]?.defaults?.[responseField] : undefined);
+              const item = board.items.find((each) => each.id === accepted.item);
+
+              return (
+                !(model.events[accepted.event.verb]?.effects ?? []).includes("create") ||
+                item === undefined ||
+                isDeepStrictEqual((item as Readonly<Record<string, unknown>>)[responseField], raised)
+              );
+            });
+          }),
+          RUNS,
+        );
+      });
+
+      test("6. the fold of a log equals its fold again, and the fold of a prefix then its rest", () => {
+        fc.assert(
+          fc.property(logArb(model), fc.nat(), (log, cut) => {
+            const at = log.length === 0 ? 0 : cut % (log.length + 1);
+            const whole = fold(model, log);
+
+            return (
+              isDeepStrictEqual(whole, fold(model, log)) &&
+              isDeepStrictEqual(whole, foldOnto(model, fold(model, log.slice(0, at)), log.slice(at)))
+            );
+          }),
+          RUNS,
+        );
+      });
+
+      test("7. every id is the count of accepted raises up to and including its own", () => {
+        fc.assert(
+          fc.property(logArb(model), (log) => {
+            const board = fold(model, log);
+
+            return (
+              isDeepStrictEqual(createdIds(model, board), board.items.map((_, n) => n + 1)) &&
+              board.items.every((item, n) => item.id === n + 1)
+            );
+          }),
+          RUNS,
+        );
+      });
+
+      test("8. project equals the fold of the log with the pending events after it, and project of none is the fold", () => {
+        fc.assert(
+          fc.property(logArb(model), fc.array(eventArb(model), { maxLength: 6 }), (log, pending) => {
+            const board = fold(model, log);
+
+            return (
+              isDeepStrictEqual(project(model, board, pending), fold(model, [...log, ...pending])) &&
+              isDeepStrictEqual(project(model, board, []), board)
+            );
+          }),
+          RUNS,
+        );
+      });
+
+      test("9. the queued items are those an accepted pending event names, and with an event taken out, its item is as the fold alone has it", () => {
+        /** Whether every item no accepted pending event names is as the fold alone has it. */
+        const unnamedUnchanged = (board: Board<ItemShape>, pending: readonly EventOf<ItemShape>[]): boolean => {
+          const named = queued(model, board, pending);
+          const projected = project(model, board, pending);
+
+          return board.items.every(
+            (item) =>
+              named.includes(item.id) ||
+              isDeepStrictEqual(projected.items.find((each) => each.id === item.id), item),
+          );
+        };
+
+        fc.assert(
+          fc.property(logArb(model), fc.array(eventArb(model), { maxLength: 6 }), (log, pending) => {
+            const board = fold(model, log);
+            const projected = project(model, board, pending);
+            const accepted = projected.accepted.slice(board.accepted.length);
+            const named = [...new Set(accepted.flatMap((each) => each.names))].toSorted((a, b) => a - b);
+
+            return (
+              isDeepStrictEqual(queued(model, board, pending), named) &&
+              unnamedUnchanged(board, pending) &&
+              pending.every((_, n) => unnamedUnchanged(board, pending.toSpliced(n, 1)))
+            );
+          }),
+          RUNS,
+        );
+      });
+    });
+  }
+
+  /**
+   * Random logs, and now and then one with the agent's task for the person
+   * in it, and later the agent's done on it, citing evidence or not: the
+   * case invariant 3 allows, which random events alone seldom reach.
+   */
+  const raiserLogArb = (model: ItemShape): fc.Arbitrary<readonly Entry<ItemShape>[]> =>
+    fc.oneof(
+      { weight: 3, arbitrary: logArb(model) },
+      {
+        weight: 1,
+        arbitrary: fc
+          .tuple(logArb(model), logArb(model), fc.boolean())
+          .map(([before, after, cites]): readonly Entry<ItemShape>[] => [
+            ...before,
+            task("user"),
+            ...after,
+            event("resolve", AGENT, {
+              item: fold(model, [...before, task("user")]).items.length,
+              args: { outcome: "done", ...(cites ? { cites: "bash-output-1" } : {}) },
+            }),
+          ]),
+      },
+    );
+
+  test("3. an agent's resolve on an item it doesn't own is refused, but the raiser's done on a task that cites evidence", () => {
+    const model: ItemShape = SPEC.item;
+    const agents = actorsOf(model).filter((actor) => classOf(actor) === "agent");
+
+    fc.assert(
+      fc.property(raiserLogArb(model), (log: readonly Entry<ItemShape>[]) => {
+        const board = fold(model, log);
+        const before = (n: number) => fold(model, log.slice(0, n)).items;
+
+        return log.every((entry, n) => {
+          if (!("verb" in entry) || entry.verb !== "resolve" || !agents.includes(entry.by)) {
+            return true;
+          }
+          const item = before(n).find((each) => each.id === entry.item);
+          const isAccepted = board.accepted.some((accepted) => accepted.event === entry);
+
+          return (
+            item === undefined ||
+            owns(item, entry.by) ||
+            !isAccepted ||
+            (item["raised-by"] === entry.by &&
+              item.kind === "task" &&
+              entry.args?.["outcome"] === "done" &&
+              typeof entry.args["cites"] === "string")
+          );
+        });
+      }),
+      RUNS,
+    );
+  });
+
+  test("3. some agent's resolve on an item it doesn't own is accepted, so the property tests a case", () => {
+    const model: ItemShape = SPEC.item;
+
+    expect(
+      fc.sample(raiserLogArb(model), { numRuns: 500, seed: 7 }).some((log) => {
+        const board = fold(model, log);
+
+        return board.accepted.some(
+          (accepted) =>
+            accepted.event.verb === "resolve" &&
+            classOf(accepted.event.by) === "agent" &&
+            board.items.some((item) => item.id === accepted.item && !owns(item, accepted.event.by)),
+        );
+      }),
+    ).toBe(true);
+  });
+
+  for (const { name, model } of MODELS) {
+    describe(`the random logs of ${name} item model reach every invariant's cases`, () => {
+      const logs = fc.sample(logArb(model), { numRuns: 500, seed: 3 });
+      const boards = logs.map((log) => fold(model, log));
+      const hasEffect = (verb: string, effect: string): boolean =>
+        (model.events[verb]?.effects ?? []).some((each) => each === effect || Object.hasOwn(Object(each), effect));
+      const closingOutcomes = Object.values(model.relations).flatMap((relation) =>
+        relation.closes === undefined ? [] : [relation.closes.outcome],
+      );
+
+      test("some events are accepted, some refused, and some items close", () => {
+        expect(boards.some((board) => board.accepted.length > 3)).toBe(true);
+        expect(boards.some((board) => board.refused.length > 0)).toBe(true);
+        expect(boards.some((board) => board.items.some((item) => item.resolution !== undefined))).toBe(true);
+      });
+
+      test("some links are accepted, by a link event and by a raise's links field, and some refused as a cycle", () => {
+        expect(boards.some((board) => board.accepted.some((accepted) => hasEffect(accepted.event.verb, "link")))).toBe(true);
+        expect(
+          boards.some((board) =>
+            board.accepted.some(
+              (accepted) =>
+                hasEffect(accepted.event.verb, "create") &&
+                Array.isArray(accepted.event.args?.[fieldOfType(model, FIELD_TYPE.links) ?? FIELD_TYPE.links]) &&
+                (board.items.find((item) => item.id === accepted.item)?.links.length ?? 0) > 0,
+            ),
+          ),
+        ).toBe(true);
+        expect(boards.some((board) => board.refused.some((refusal) => refusal.reason === "cycle"))).toBe(true);
+      });
+
+      test("some raises of a preset that requires links are accepted", () => {
+        const presetField = fieldOfType(model, FIELD_TYPE.preset) ?? FIELD_TYPE.preset;
+        const requiring = Object.entries(model.presets)
+          .filter(([, preset]) => preset.requires !== undefined)
+          .map(([preset]) => preset);
+
+        expect(
+          requiring.every((preset) =>
+            boards.some((board) =>
+              board.items.some((item) => (item as Readonly<Record<string, unknown>>)[presetField] === preset),
+            ),
+          ),
+        ).toBe(true);
+      });
+
+      test("some raises supersede an item, which closes", () => {
+        expect(
+          boards.some((board) => board.items.some((item) => closingOutcomes.includes(item.resolution?.outcome ?? ""))),
+        ).toBe(true);
+      });
+
+      // The roles a relation's `by` names, by the outcome the relation closes its target with.
+      const guardedBy = new Map(
+        Object.values(model.relations).flatMap((relation) =>
+          relation.closes === undefined || relation.by === undefined ? [] : [[relation.closes.outcome, relation.by] as const],
+        ),
+      );
+      const guarded = [...guardedBy.keys()];
+      const supersededBy = (board: Board<ItemShape>, by: (item: ItemOf<ItemShape>, actor: string) => boolean): boolean =>
+        board.items.some(
+          (item) =>
+            item.resolution !== undefined && guarded.includes(item.resolution.outcome) && by(item, item.resolution.by),
+        );
+
+      test("some supersedes of an item a bare class raised, by another actor of that class, are refused as role", () => {
+        // Rarer than the other cases, so it takes a larger sample of its own.
+        const more = fc.sample(logArb(model), { numRuns: 1500, seed: 3 }).map((log) => fold(model, log));
+
+        expect(
+          more.some((board) =>
+            board.refused.some((refusal) => {
+              const raiser = board.items.find((item) => item.id === refusal.target)?.["raised-by"];
+
+              return (
+                refusal.reason === "role" &&
+                raiser !== undefined &&
+                model.actors.includes(raiser) &&
+                raiser !== refusal.event.by &&
+                classOf(refusal.event.by) === raiser
+              );
+            }),
+          ),
+        ).toBe(true);
+      });
+
+      test("some of the person's words about an item are accepted, as the event the item's kind decides, and some refused", () => {
+        const verdicts = logs.flatMap((log) =>
+          log.reduce<Readonly<{ board: Board<ItemShape>; verdicts: readonly boolean[] }>>(
+            (sofar, entry) => {
+              const board = step(model, sofar.board, entry);
+
+              return {
+                board,
+                verdicts: isWords(entry) ? [...sofar.verdicts, board.accepted.length > sofar.board.accepted.length] : sofar.verdicts,
+              };
+            },
+            { board: emptyBoard<ItemShape>(), verdicts: [] },
+          ).verdicts,
+        );
+
+        expect([verdicts.includes(true), verdicts.includes(false)]).toEqual([true, true]);
+      });
+
+      test("some supersedes are by the item's raiser and accepted, some by the person and accepted, and some by another agent and refused as role, naming the item", () => {
+        expect(guarded.length).toBeGreaterThan(0);
+        expect(boards.some((board) => supersededBy(board, (item, actor) => item["raised-by"] === actor))).toBe(true);
+        expect(
+          boards.some((board) =>
+            supersededBy(board, (item, actor) => item["raised-by"] !== actor && classOf(actor) === model.person),
+          ),
+        ).toBe(true);
+        expect(
+          boards.some((board) =>
+            board.refused.some(
+              (refusal) =>
+                refusal.reason === "role" &&
+                refusal.target !== undefined &&
+                classOf(refusal.event.by) !== model.person &&
+                board.items.find((item) => item.id === refusal.target)?.["raised-by"] !== refusal.event.by,
+            ),
+          ),
+        ).toBe(true);
+      });
+
+      test("each item a relation with roles closed was closed by an actor holding one of them on it", () => {
+        expect(
+          boards.every((board) =>
+            board.items.every((item) => {
+              const by = item.resolution === undefined ? undefined : guardedBy.get(item.resolution.outcome);
+
+              return (
+                item.resolution === undefined ||
+                by === undefined ||
+                rolesOf(model, item, item.resolution.by).some((role) => by.includes(role))
+              );
+            }),
+          ),
+        ).toBe(true);
+      });
+
+      test("some turn ends withdraw what a session event covers, which the same log with no final responses leaves open", () => {
+        const unanswered = (log: readonly Entry<ItemShape>[]): readonly Entry<ItemShape>[] =>
+          log.map((entry) => ("ended" in entry ? { ...entry, answered: false } : entry));
+
+        expect(logs.some((log, n) => !isDeepStrictEqual(boards[n]?.items, fold(model, unanswered(log)).items))).toBe(true);
+      });
+
+      test("some pending events are accepted, and name items", () => {
+        const pendings = fc.sample(fc.array(eventArb(model), { maxLength: 6 }), { numRuns: 500, seed: 5 });
+
+        expect(
+          boards.some((board, n) => queued(model, board, pendings[n] ?? []).length > 0),
+        ).toBe(true);
+      });
+    });
+  }
+});

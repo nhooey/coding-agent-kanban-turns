@@ -20,7 +20,7 @@ touches: [plugin/hooks/, plugin/src/protocol/tools.ts, plugin/src/transcript/cla
   An event the table refuses changes nothing, and the result says which rule refused it, so the agent corrects the call and nothing is linted after the fact.
   The events before and after a refused one stand.
 - **What the tool refuses on top of the table.**
-  A `raise` owned by `external` with no link that has a watch rule, since nothing could ever close it; a preset's `requires` unmet, such as an approval with none of an `about` link, a `frees` and the refused call's text; and an agent's `resolve` on an item it doesn't own, except `assume`, a resolve citing the item owner's prompt, and the raiser's resolve of a task as `done` citing evidence.
+  A `raise` owned by `external` with no link that has a watch rule, since nothing could ever close it, is the tool's own rule; a preset's `requires` unmet, such as an approval with none of an `about` link, a `frees` and the refused call's text, and an agent's `resolve` on an item it doesn't own, except `assume`, a resolve citing the item owner's prompt, and the raiser's resolve of a task as `done` citing evidence, are not: `step` refuses them, and the tool's verdict on them is `step`'s.
 - **The result.**
   Plain text: each accepted event's item at line density, with its id, as [the renderer](item-renderer-densities.md) writes a line as text, then each refusal.
   A transcript read without the plugin shows the items there.
@@ -40,3 +40,4 @@ Checks:
 - unit tests in `plugin/test/unit/transcript/` for the adapter: a call's events in order, an errored call left out, a sidechain's call left out;
 - engine tests in `plugin/test/engine/tools.test.tsx` that raise an item and read its id from the result, send an illegal event and read the refusal, raise an `external` item with no watch and read that refusal, and call with no events and read the board;
 - a property test that the tool's verdict on an event equals `step`'s.
+- the fold's golden cases, run through the CLI's `item` subcommand.

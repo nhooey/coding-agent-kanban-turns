@@ -116,6 +116,8 @@ A picked answer that isn't sent is no item state: it's a line of the draft's tex
   The spec's schema refuses a `special` entry with no `reason`, and a test finds the renderer's and the tree's special cases equal to the spec's `special` entries, by name: `options`, `blocks-agent` and `reassessing`, and no fourth.
 - **The fold replays.**
   Folding a log from empty gives the same items every time; an item is closed exactly when it has a resolution; and `blocked-by` and `supersedes` hold no cycle.
+- **The fold scales.**
+  A session of several thousand items folds, and its derived fields are read, in time near-linear in the items, held by a growth test.
 - **A press moves the item.**
   - A property test over random items, facet orders, folds and presses finds, after each press, the pressed item under the node whose path holds its new value for each facet, no other item moved, and every node whose filter exists before and after with the fold it had.
   - A test finds one transition function: the one that folds the log is the one that applies a press and a queued event.

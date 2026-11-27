@@ -1,0 +1,83 @@
+title: >-
+  The person's words about an item carry no verb, and the fold decides what
+  they are by the item's kind: a note on a task, which stays open, and an
+  answer in words to a question, which closes it as answered; words about
+  an item the log hasn't raised are refused as item, with no verb
+example: false
+turns:
+  - id: f0000001
+    prompt: Migrate the cache, and ask me about the loader.
+    events:
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: agent:main, summary: Migrate the cache }
+        evidence: call-1
+      - verb: raise
+        by: agent:main
+        args:
+          preset: decision
+          summary: Which loader to keep
+          response:
+            picks: one
+            options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+        evidence: call-2
+    replies:
+      - text: "\
+          The migration is under way, and the loader is yours to choose.\n"
+        lint: []
+        turn-end-lints: false
+  - id: f0000002
+    prompt: "1: use the staging box first. 2: whichever builds. 3: and the docs."
+    events:
+      - item: 1
+        by: user
+        words: use the staging box first
+        evidence: prompt-f0000002
+      - item: 2
+        by: user
+        words: whichever builds
+        evidence: prompt-f0000002
+      - item: 3
+        by: user
+        words: and the docs
+        evidence: prompt-f0000002
+    replies:
+      - text: "\
+          The staging box goes first, and the loader is whichever builds.\n"
+        lint: []
+        turn-end-lints: false
+expect:
+  open: []
+  outstanding: []
+  counts: ""
+  items:
+    - id: 1
+      kind: task
+      summary: Migrate the cache
+      raised-by: agent:main
+      raised-in: f0000001
+      owner: agent:main
+      state: open
+      links: []
+    - id: 2
+      kind: question
+      preset: decision
+      summary: Which loader to keep
+      raised-by: agent:main
+      raised-in: f0000001
+      owner: user
+      state: closed
+      response:
+        picks: one
+        options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+      resolution:
+        outcome: answered
+        payload: { words: whichever builds }
+        by: user
+        in: f0000002
+        evidence: prompt-f0000002
+      links: []
+  notes:
+    "1": [{ words: use the staging box first, by: user, in: f0000002 }]
+  refused:
+    - { in: f0000002, item: 3, reason: item }

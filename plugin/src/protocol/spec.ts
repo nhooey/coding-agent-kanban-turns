@@ -531,6 +531,7 @@ export const SPEC = {
       },
       "reassess": {
         "scope": "session",
+        "to": "closed",
         "by": [
           "user"
         ],
@@ -538,7 +539,12 @@ export const SPEC = {
           "category": "open",
           "raised-by": "agent",
           "watched": false
-        }
+        },
+        "effects": [
+          {
+            "close": "withdrawn"
+          }
+        ]
       },
       "observe": {
         "from": [
@@ -568,6 +574,10 @@ export const SPEC = {
           "item"
         ],
         "acyclic": true,
+        "by": [
+          "raiser",
+          "user"
+        ],
         "closes": {
           "state": "closed",
           "outcome": "superseded"
@@ -604,6 +614,7 @@ export const SPEC = {
         "pending-event": "accepted"
       },
       "reassessing": {
+        "category": "open",
         "covered-by": "reassess",
         "turn": "running",
         "unless": "keep"

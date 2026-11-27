@@ -1,0 +1,882 @@
+// The one transition function over a session's items, and the fold of the
+// log with it. `step` judges one entry by the spec's transition table: it
+// reads each guard, argument and effect from the item model it's given and
+// interprets the primitives, comparing a name only with another name the
+// model gives; an event the table refuses changes nothing and is listed
+// with why; the person's words about an item are decided into the event
+// the item's kind says they are, then judged alike. `fold` steps the log
+// from no items, `foldOnto` from a board already folded, and `project`
+// steps the pending events onto one, so a queued answer and a sent one
+// are judged alike.
+
+import {
+  CLOSED,
+  KEEP,
+  LINK,
+  NOTE,
+  OPEN,
+  allowedBy,
+  closingArg,
+  creates,
+  effectValues,
+  eventOfWords,
+  givesEvidence,
+  guardRefusal,
+  isSession,
+  mayLink,
+  someRole,
+} from "../protocol/item-model.ts";
+import type { SpecItem } from "../protocol/item-model.ts";
+import type {
+  Effect,
+  EventOf,
+  EventRule,
+  ItemOf,
+  ItemShape,
+  ItemWords,
+  Json,
+  Link,
+  Payload,
+  Resolution,
+  Response,
+  Turn,
+} from "../../types/index.d.ts";
+import { classOf, rolesOf, sessionRolesOf } from "./actors.ts";
+import { emptyBoard, isTurnEnd, isWords } from "./board.ts";
+import type { Board, Context, Entry, Reason, TurnEnd } from "./board.ts";
+import { closesCycle, closingRelations, headOf, itemOfTarget, itemTarget, linkersOf } from "./links.ts";
+import { categoryOf, holds, touchedSince } from "./predicates.ts";
+import {
+  ARG,
+  FIELD_TYPE,
+  FOLD_SET,
+  RAISED,
+  fieldOfType,
+  isArg,
+  isFieldValue,
+  isPayload,
+  isSameOptions,
+  namedIds,
+} from "./shapes.ts";
+import type { LinkArg } from "./shapes.ts";
+
+// The fold works on any model, by the shape alone; the exported functions
+// type what it gives by the model they're handed, whose names are the only
+// ones it writes.
+type L = ItemShape;
+type LItem = ItemOf<L>;
+type LEvent = EventOf<L>;
+type LBoard = Board<L>;
+
+/** An item while an event changes it: any state, and a resolution or none, until `settled` holds it to its category. */
+type Draft = Readonly<{
+  id: number;
+  kind: string;
+  "raised-by": string;
+  "raised-in": string;
+  owner: string;
+  response?: Response;
+  links: readonly Link<L>[];
+  state: string;
+  resolution?: Resolution<L>;
+}>;
+
+/** Why an event is refused, with a superseded question's head, or the item a link may not be added to, where there's one. */
+type Refused = Readonly<{ reason: Reason; head?: number; target?: number }>;
+
+/** An event's judgement: the items after it, with the one it created or acted on and every item it named or changed; or why it's refused. */
+type Verdict = Readonly<{ items: readonly LItem[]; item?: number; names: readonly number[] }> | Refused;
+
+/** What an event's effects leave: the item it acts on, the other items, and the links it added. */
+type Worked = Readonly<{ draft: Draft; items: readonly LItem[]; added: readonly Link<L>[] }>;
+
+/** A refusal, with the head of a superseded question, or the item a link may not be added to, where there's one. */
+const refusal = (reason: Reason, head?: number, target?: number): Refused => ({
+  reason,
+  ...(head === undefined ? {} : { head }),
+  ...(target === undefined ? {} : { target }),
+});
+
+/** The fields the primitives read by name, as the build step holds every model to. */
+const FIELD = {
+  kind: "kind",
+  owner: "owner",
+  links: "links",
+} as const;
+
+/** The primitive effects that act only through an argument: `note`, its words, and `link`, its link. */
+const ARG_BORNE: Readonly<Record<string, string>> = { [NOTE]: ARG.words, [LINK]: ARG.link };
+
+/** A draft as an item, held to its state's category: closed with a resolution, open without one; undefined where it's neither. */
+const settled = (model: L, draft: Draft): LItem | undefined => {
+  const { resolution, ...rest } = draft;
+
+  return categoryOf(model, draft.state) === CLOSED
+    ? resolution === undefined
+      ? undefined
+      : { ...rest, resolution }
+    : resolution === undefined
+      ? rest
+      : undefined;
+};
+
+/** The items, the one with `item`'s id in its place, or after them all where none has it. */
+const replaced = (items: readonly LItem[], item: LItem): readonly LItem[] =>
+  items.some((each) => each.id === item.id)
+    ? items.map((each) => (each.id === item.id ? item : each))
+    : [...items, item];
+
+/** The item with an id among the items. */
+const itemAt = (items: readonly LItem[], id: number | undefined): LItem | undefined =>
+  id === undefined ? undefined : items.find((item) => item.id === id);
+
+/** An event's arguments, none where it gives none. */
+const argsOf = (event: LEvent): Readonly<Record<string, Json>> => event.args ?? {};
+
+/** The first argument an event gives of `type`, by its rule's types. */
+const argOfType = (rule: EventRule, event: LEvent, type: string): Json | undefined =>
+  Object.entries(rule.args ?? {})
+    .filter(([, of]) => of === type)
+    .map(([name]) => argsOf(event)[name])
+    .find((value) => value !== undefined);
+
+/** Whether a rule takes an argument of `type`. */
+const takes = (rule: EventRule, type: string): boolean => Object.values(rule.args ?? {}).includes(type);
+
+/**
+ * Why an event's arguments are refused, none where they aren't: an
+ * argument its rule doesn't take, unless `fields` names it; an outcome the
+ * model doesn't name; an argument of another type out of its shape; an
+ * item no raise has taken, by its id or a link's target; or none of the
+ * arguments an event needs whose every effect acts through one, a `note`
+ * with no words or a `link` with no link, which would change nothing.
+ */
+const argsRefusal = (
+  model: L,
+  rule: EventRule,
+  event: LEvent,
+  count: number,
+  fields: readonly string[],
+): Reason | undefined => {
+  const given = Object.entries(argsOf(event));
+  const types = rule.args ?? {};
+  const effects = rule.effects ?? [];
+  const isIdle =
+    effects.length > 0 &&
+    effects.every((effect) => typeof effect === "string" && ARG_BORNE[effect] !== undefined) &&
+    effects.every((effect) => argOfType(rule, event, ARG_BORNE[effect as string] ?? "") === undefined);
+
+  return given.some(([name]) => types[name] === undefined && !fields.includes(name))
+    ? "payload"
+    : given.some(
+          ([name, value]) =>
+            types[name] === ARG.outcome && !(typeof value === "string" && Object.hasOwn(model.outcomes, value)),
+        )
+      ? "outcome"
+      : given.some(([name, value]) => types[name] !== undefined && !isArg(model, types[name] ?? "", value))
+        ? "payload"
+        : given.some(([name, value]) => namedIds(types[name] ?? "", value).some((id) => id > count))
+          ? "item"
+          : isIdle
+            ? "payload"
+            : undefined;
+};
+
+/** The ids an event's arguments name, through its rule's types. */
+const argIds = (rule: EventRule, event: LEvent): readonly number[] =>
+  Object.entries(argsOf(event)).flatMap(([name, value]) => namedIds(rule.args?.[name] ?? "", value));
+
+/** The ids of the items links name. */
+const linkIds = (links: readonly Link<L>[]): readonly number[] =>
+  links.flatMap((link) => {
+    const id = itemOfTarget(link.to);
+
+    return id === undefined ? [] : [id];
+  });
+
+/** The record a resolution cites: the event's argument of evidence, else the record the event is read from. */
+const citedBy = (rule: EventRule, event: LEvent): string | undefined => {
+  const cites = argOfType(rule, event, ARG.evidence);
+
+  return typeof cites === "string" ? cites : event.evidence;
+};
+
+/** A resolution with `outcome` and `payload`, by the event's actor, in its turn, citing `cited`. */
+const resolutionOf = (
+  outcome: string,
+  payload: Payload | undefined,
+  event: LEvent,
+  cited: string | undefined,
+): Resolution<L> => ({
+  outcome,
+  ...(payload === undefined ? {} : { payload }),
+  by: event.by,
+  in: event.in,
+  ...(cited === undefined ? {} : { evidence: cited }),
+});
+
+/**
+ * The payload an event closes an item with as `outcome`, or why it can't:
+ * its argument of the payload type, where it gives one and it fits the
+ * outcome's payload; none, for an outcome whose payload is none; and, for
+ * a rule that takes no payload argument, closing with a fixed outcome as
+ * `assume` does, the response's default as its answer. Refused otherwise:
+ * a rule that takes a payload and gives none takes no default.
+ */
+const payloadFor = (
+  model: L,
+  rule: EventRule,
+  event: LEvent,
+  outcome: string,
+  draft: Draft,
+  count: number,
+): Readonly<{ payload?: Payload }> | Reason => {
+  const type = model.outcomes[outcome]?.payload ?? "";
+  const given = argOfType(rule, event, ARG.payload);
+  const byDefault = draft.response?.default;
+
+  return given !== undefined
+    ? isPayload(type, given, draft.response, count)
+      ? { payload: given as Payload }
+      : "payload"
+    : isPayload(type, undefined, draft.response, count)
+      ? {}
+      : !takes(rule, ARG.payload) &&
+          byDefault !== undefined &&
+          isPayload(type, { letters: [byDefault] }, draft.response, count)
+        ? { payload: { letters: [byDefault] } }
+        : "payload";
+};
+
+/**
+ * A link added to a draft, or, with `remove`, taken off it; refused as
+ * `payload` where it would change nothing, adding a link the draft holds
+ * or taking off one it doesn't, and where it takes off a link of a
+ * relation that closes its target, which the removal can't open again, so
+ * the target would stay closed with no link to stand for it.
+ */
+const linked = (
+  model: L,
+  draft: Draft,
+  link: LinkArg,
+): Readonly<{ draft: Draft; added: readonly Link<L>[] }> | Reason => {
+  const has = draft.links.some((each) => each.rel === link.rel && each.to === link.to);
+  const plain = { rel: link.rel, to: link.to };
+
+  return has !== (link.remove === true) || (link.remove === true && model.relations[link.rel]?.closes !== undefined)
+    ? "payload"
+    : link.remove === true
+      ? {
+          draft: { ...draft, links: draft.links.filter((each) => !(each.rel === link.rel && each.to === link.to)) },
+          added: [],
+        }
+      : { draft: { ...draft, links: [...draft.links, plain] }, added: [plain] };
+};
+
+/** The items an argument names, each given a link of `rel` to the item `to`, once. */
+const linkedFrom = (items: readonly LItem[], ids: readonly number[], rel: string, to: number): readonly LItem[] =>
+  items.map((item) =>
+    ids.includes(item.id) && !item.links.some((link) => link.rel === rel && link.to === itemTarget(to))
+      ? { ...item, links: [...item.links, { rel, to: itemTarget(to) }] }
+      : item,
+  );
+
+/**
+ * A primitive effect applied: `link` adds or takes off the link its
+ * argument names, or is refused where that would change nothing or take
+ * off a closing link; `create` is the raise's own; and `note`, `keep` and
+ * `watch` change no item, the accepted event itself being what an item's
+ * notes, a reassess and a watch read.
+ */
+const appliedPrimitive = (model: L, rule: EventRule, event: LEvent, worked: Worked, effect: string): Worked | Reason => {
+  const link = argOfType(rule, event, ARG.link);
+  const next = effect === LINK && link !== undefined ? linked(model, worked.draft, link as LinkArg) : undefined;
+
+  return next === undefined
+    ? worked
+    : typeof next === "string"
+      ? next
+      : { draft: next.draft, items: worked.items, added: [...worked.added, ...next.added] };
+};
+
+/** A draft without one of its fields. */
+const without = (draft: Draft, field: string): Draft =>
+  Object.fromEntries(Object.entries(draft).filter(([name]) => name !== field)) as unknown as Draft;
+
+/** A draft with the links of `rel` to each item `ids` names, once each, and the links it added. */
+const linkedTo = (worked: Worked, ids: readonly number[], rel: string): Worked => {
+  const links = ids
+    .map((id) => ({ rel, to: itemTarget(id) }))
+    .filter(
+      (link, n, all) =>
+        !worked.draft.links.some((each) => each.rel === rel && each.to === link.to) &&
+        all.findIndex((each) => each.to === link.to) === n,
+    );
+
+  return {
+    draft: { ...worked.draft, links: [...worked.draft.links, ...links] },
+    items: worked.items,
+    added: [...worked.added, ...links],
+  };
+};
+
+/** A closing effect applied: the item closed with its outcome, fixed or an argument's, and its payload, or why it can't be. */
+const appliedClose = (
+  model: L,
+  rule: EventRule,
+  event: LEvent,
+  count: number,
+  worked: Worked,
+  outcome: Json | undefined,
+): Worked | Reason => {
+  const payload = typeof outcome === "string" ? payloadFor(model, rule, event, outcome, worked.draft, count) : "payload";
+
+  return typeof payload === "string" || typeof outcome !== "string"
+    ? "payload"
+    : {
+        ...worked,
+        draft: { ...worked.draft, resolution: resolutionOf(outcome, payload.payload, event, citedBy(rule, event)) },
+      };
+};
+
+/**
+ * An effect that acts on something named applied: `set` a field from the
+ * argument of its name, `unset` one, `link-to` the items an argument names,
+ * `link-from` them, and `close` or `close-with` the item; or why it can't
+ * be.
+ */
+const appliedNamed = (
+  model: L,
+  rule: EventRule,
+  event: LEvent,
+  count: number,
+  worked: Worked,
+  effect: Exclude<Effect, string>,
+): Worked | Reason => {
+  const args = argsOf(event);
+  const set = effect.set;
+  const value = set === undefined ? undefined : args[set];
+  const ids = namedIds(ARG.items, args[effect["link-to"] ?? effect["link-from"] ?? ""]);
+
+  return set !== undefined
+    ? value === undefined || !isFieldValue(model, model.fields[set] ?? "", value)
+      ? "payload"
+      : { ...worked, draft: { ...worked.draft, [set]: value } }
+    : effect.unset !== undefined
+      ? { ...worked, draft: without(worked.draft, effect.unset) }
+      : effect["link-to"] !== undefined && effect.rel !== undefined
+        ? linkedTo(worked, ids, effect.rel)
+        : effect["link-from"] !== undefined && effect.rel !== undefined
+          ? { ...worked, items: linkedFrom(worked.items, ids, effect.rel, worked.draft.id) }
+          : appliedClose(model, rule, event, count, worked, effect.close ?? args[effect["close-with"] ?? ""]);
+};
+
+/** One effect applied to what an event has worked so far, or why it can't be. */
+const applied = (
+  model: L,
+  rule: EventRule,
+  event: LEvent,
+  count: number,
+  worked: Worked,
+  effect: Effect,
+): Worked | Reason =>
+  typeof effect === "string"
+    ? appliedPrimitive(model, rule, event, worked, effect)
+    : appliedNamed(model, rule, event, count, worked, effect);
+
+/** Every effect of an event but `create`, applied in order, or why one can't be. */
+const worked = (model: L, rule: EventRule, event: LEvent, count: number, start: Worked): Worked | Reason =>
+  (rule.effects ?? []).reduce<Worked | Reason>(
+    (sofar, effect) => (typeof sofar === "string" ? sofar : applied(model, rule, event, count, sofar, effect)),
+    start,
+  );
+
+/**
+ * The items after the links a draft's event added: each item target an
+ * item on the board, else refused as `item`; each item target one the
+ * actor holds a role on that the link's relation lets add it, else `role`,
+ * naming the target; and each target of a closing relation an earlier
+ * item, else `item`, and an open one, else `state`, closed into the
+ * relation's state with its outcome, the draft its payload. A raise's
+ * links field and a link argument are judged alike. Only the draft's own
+ * links are judged here: a link `link-from` gives another item isn't, and
+ * a closing relation reached through it would go unchecked, which today's
+ * spec can't produce, as no `link-from` effect names a relation that
+ * closes its target.
+ */
+const closedBy = (
+  model: L,
+  items: readonly LItem[],
+  draft: Draft,
+  added: readonly Link<L>[],
+  event: LEvent,
+): readonly LItem[] | Refused =>
+  added.reduce<readonly LItem[] | Refused>((sofar, link) => {
+    const closes = model.relations[link.rel]?.closes;
+    const id = itemOfTarget(link.to);
+    const target = Array.isArray(sofar) ? itemAt(sofar, id) : undefined;
+    const closed =
+      target === undefined || closes === undefined
+        ? undefined
+        : settled(model, {
+            ...target,
+            state: closes.state,
+            resolution: resolutionOf(closes.outcome, draft.id, event, event.evidence),
+          });
+
+    return !Array.isArray(sofar)
+      ? sofar
+      : id !== undefined && target === undefined
+        ? refusal("item")
+        : target !== undefined && !mayLink(model, link.rel, rolesOf(model, target, event.by))
+          ? refusal("role", undefined, target.id)
+          : closes === undefined
+            ? sofar
+            : id === undefined || target === undefined || id >= draft.id
+              ? refusal("item")
+              : categoryOf(model, target.state) !== OPEN || closed === undefined
+                ? refusal("state")
+                : replaced(sofar, closed);
+  }, items);
+
+/** The draft moved by the rule: into its `to`, where it names one, else as it is. */
+const moved = (rule: EventRule, draft: Draft): Draft => (rule.to === undefined ? draft : { ...draft, state: rule.to });
+
+/** Whether an item carries what its preset requires of it: a link of a relation, an item linked to it by a relation of that inverse, or a field. */
+const carries = (model: L, items: readonly LItem[], item: LItem, name: string): boolean => {
+  const inverse = Object.entries(model.relations).find(([, relation]) => relation.inverse === name)?.[0];
+
+  return model.relations[name] !== undefined
+    ? item.links.some((link) => link.rel === name)
+    : inverse !== undefined
+      ? linkersOf(items, item.id, [inverse]).length > 0
+      : (item as Readonly<Record<string, unknown>>)[name] !== undefined;
+};
+
+/** The preset an item names, by the model's field of the preset type. */
+const presetOf = (model: L, item: Readonly<Record<string, unknown>>): string | undefined => {
+  const field = fieldOfType(model, FIELD_TYPE.preset);
+  const preset = field === undefined ? undefined : item[field];
+
+  return typeof preset === "string" ? preset : undefined;
+};
+
+/** Whether an item carries what its preset requires, every one of a list or any one of an `any-of`. */
+const meetsPreset = (model: L, items: readonly LItem[], item: LItem): boolean => {
+  const preset = presetOf(model, item);
+  const requires = preset === undefined ? undefined : model.presets[preset]?.requires;
+
+  return requires === undefined
+    ? true
+    : "any-of" in requires
+      ? requires["any-of"].some((name) => carries(model, items, item, name))
+      : requires.every((name) => carries(model, items, item, name));
+};
+
+/**
+ * Whether the open items an event could leave without what their preset
+ * requires still carry it: the item it acts on, whether it raises it,
+ * opens it again or changes it, and, for each link the event took off it,
+ * the item the link named. A closed item is never checked.
+ */
+const keepsPresets = (model: L, before: readonly LItem[], after: readonly LItem[], item: LItem): boolean => {
+  const removed = (itemAt(before, item.id)?.links ?? []).filter(
+    (link) => !item.links.some((each) => each.rel === link.rel && each.to === link.to),
+  );
+  const checked = [item.id, ...linkIds(removed)];
+
+  return checked.every((id) => {
+    const each = itemAt(after, id);
+
+    return each === undefined || categoryOf(model, each.state) !== OPEN || meetsPreset(model, after, each);
+  });
+};
+
+/** The links, each relation and target once, a repeat read as the same link: the first of each, in order. */
+const onceEach = (links: readonly Link<L>[]): readonly Link<L>[] =>
+  links.filter((link, n) => links.findIndex((each) => each.rel === link.rel && each.to === link.to) === n);
+
+/**
+ * The item an event that creates one starts from, or why there's none: the
+ * fields its arguments give by name, over its preset's defaults, the
+ * preset's kind where it gives none, its next ordinal, its raiser and turn,
+ * and no links but those it gives. Refused, `payload`, for a preset or
+ * kind the model doesn't name, a kind other than its preset's, no owner, a
+ * field out of its type's shape or one the fold sets itself.
+ */
+const raised = (model: L, rule: EventRule, event: LEvent, id: number): Draft | Reason => {
+  const fieldArgs = Object.fromEntries(Object.entries(argsOf(event)).filter(([name]) => rule.args?.[name] === undefined));
+  const preset = presetOf(model, fieldArgs);
+  const presetField = fieldOfType(model, FIELD_TYPE.preset);
+  const shape = preset === undefined ? undefined : model.presets[preset];
+  const merged: Readonly<Record<string, Json>> = {
+    ...(shape?.defaults as Readonly<Record<string, Json>> | undefined),
+    ...fieldArgs,
+  };
+  const kind = merged[FIELD.kind] ?? shape?.kind;
+  const owner = merged[FIELD.owner];
+  const fits = Object.entries(merged).every(([name, value]) => {
+    const type = model.fields[name];
+
+    return (
+      type !== undefined &&
+      !(typeof type === "string" && FOLD_SET.includes(type)) &&
+      !(RAISED as readonly string[]).includes(name) &&
+      isFieldValue(model, type, value)
+    );
+  });
+
+  return !fits ||
+    (presetField !== undefined && fieldArgs[presetField] !== undefined && shape === undefined) ||
+    typeof kind !== "string" ||
+    !Object.hasOwn(model.kinds, kind) ||
+    (shape !== undefined && kind !== shape.kind) ||
+    typeof owner !== "string"
+    ? "payload"
+    : ({
+        ...merged,
+        id,
+        kind,
+        "raised-by": event.by,
+        "raised-in": event.in,
+        owner,
+        state: rule.to ?? "",
+        links: onceEach((merged[FIELD.links] as readonly Link<L>[] | undefined) ?? []),
+      } as Draft);
+};
+
+/**
+ * The person's event on an item with a response that a closing relation
+ * superseded, which its verb can't fire from its state: applied to its
+ * head where the head picks as it does and its options are its own,
+ * letter for letter and word for word, else refused as `superseded` with
+ * the head's id; and refused as `state`, with the head's id, where the
+ * verb can't fire from the head's state either. Any other event applies
+ * to the item it names.
+ */
+const redirected = (model: L, board: LBoard, rule: EventRule, event: LEvent, item: LItem): LItem | Refused => {
+  const outcomes = closingRelations(model).flatMap((rel) => model.relations[rel]?.closes?.outcome ?? []);
+  const head = headOf(model, board.items, item.id);
+  const headItem = itemAt(board.items, head);
+
+  return classOf(event.by) !== model.person ||
+    item.response === undefined ||
+    (rule.from ?? []).includes(item.state) ||
+    !outcomes.includes(item.resolution?.outcome ?? "") ||
+    headItem === undefined ||
+    head === item.id
+    ? item
+    : headItem.response?.picks !== item.response.picks || !isSameOptions(headItem.response, item.response)
+      ? refusal("superseded", head)
+      : !(rule.from ?? []).includes(headItem.state)
+        ? refusal("state", head)
+        : headItem;
+};
+
+/** The ids of the items `after` holds that aren't the same as in `before`: an event keeps each item in its place and adds after them. */
+const changedIds = (before: readonly LItem[], after: readonly LItem[]): readonly number[] =>
+  after.filter((item, n) => before[n] !== item).map((item) => item.id);
+
+/** The sorted ids of every item among the lists, once. */
+const idsOf = (...lists: readonly (readonly number[])[]): readonly number[] =>
+  [...new Set(lists.flat())].toSorted((a, b) => a - b);
+
+/**
+ * An event's effects worked on its draft, its state moved and held to its
+ * category, the links it added checked and the items they close closed,
+ * the open items it could leave short of their preset's `requires` still
+ * meeting it, and no cycle: the verdict,
+ * or why it's refused. A raise's own links field counts among the links
+ * it adds.
+ */
+const concluded = (
+  model: L,
+  board: LBoard,
+  rule: EventRule,
+  event: LEvent,
+  draft: Draft,
+  isNew: boolean,
+): Verdict => {
+  const count = board.items.length;
+  const done = worked(model, rule, event, count, { draft, items: board.items, added: isNew ? draft.links : [] });
+  const item = typeof done === "string" ? undefined : settled(model, moved(rule, done.draft));
+  const closed =
+    typeof done === "string" || item === undefined
+      ? undefined
+      : closedBy(model, replaced(done.items, item), item, done.added, event);
+
+  return typeof done === "string"
+    ? refusal(done)
+    : item === undefined || closed === undefined
+      ? refusal("state")
+      : "reason" in closed
+        ? closed
+        : !keepsPresets(model, board.items, closed, item)
+          ? refusal("payload")
+          : closesCycle(model, board.items, closed)
+            ? refusal("cycle")
+            : {
+                items: closed,
+                item: item.id,
+                names: idsOf([item.id], argIds(rule, event), linkIds(done.added), changedIds(board.items, closed)),
+              };
+};
+
+/**
+ * The facts a firing gives its rule's conditions: the item's kind, the
+ * actor's class, whether it cites evidence, whether the item's response has
+ * a default, and the outcome it closes the item with, an argument's or a
+ * fixed `close`'s.
+ */
+const factsOf = (rule: EventRule, event: LEvent, draft: Draft) => {
+  const arg = closingArg(rule);
+  const outcome = arg === undefined ? effectValues(rule, "close")[0] : argsOf(event)[arg];
+
+  return {
+    kind: draft.kind,
+    actor: classOf(event.by),
+    evidence: givesEvidence(rule, Object.keys(argsOf(event))),
+    hasDefault: draft.response?.default !== undefined,
+    ...(typeof outcome === "string" ? { outcome } : {}),
+  };
+};
+
+/** A creating event's verdict: its item, if it can be raised, guarded by the roles its actor holds on it. */
+const judgeRaise = (model: L, board: LBoard, rule: EventRule, event: LEvent): Verdict => {
+  const draft = raised(model, rule, event, board.items.length + 1);
+  const args = argsRefusal(model, rule, event, board.items.length, Object.keys(model.fields));
+  const roles = typeof draft === "string" ? [] : rolesOf(model, draft, event.by);
+
+  return args !== undefined
+    ? refusal(args)
+    : typeof draft === "string"
+      ? refusal(draft)
+      : !(model.kinds[draft.kind]?.states ?? []).includes(draft.state)
+        ? refusal("state")
+        : !someRole(rule, roles)
+          ? refusal("role")
+          : !allowedBy(rule, roles, factsOf(rule, event, draft))
+            ? refusal("condition")
+            : concluded(model, board, rule, event, draft, true);
+};
+
+/**
+ * Why an event on an item is refused, none where it isn't, in this order:
+ * a state the verb doesn't fire from; its arguments; a closing outcome it
+ * doesn't give; its roles and conditions; then an outcome the item's kind
+ * doesn't have.
+ */
+const itemRefusal = (model: L, board: LBoard, rule: EventRule, event: LEvent, item: LItem): Reason | undefined => {
+  const facts = factsOf(rule, event, item);
+  const guard = guardRefusal(model, event.verb, {
+    state: item.state,
+    kind: item.kind,
+    roles: rolesOf(model, item, event.by),
+    actor: facts.actor,
+    args: Object.keys(argsOf(event)),
+    hasDefault: facts.hasDefault,
+    ...(facts.outcome === undefined ? {} : { outcome: facts.outcome }),
+  });
+
+  return guard === "state"
+    ? guard
+    : (argsRefusal(model, rule, event, board.items.length, []) ??
+        (closingArg(rule) !== undefined && facts.outcome === undefined
+          ? "payload"
+          : (guard ??
+            (facts.outcome !== undefined && !(model.kinds[item.kind]?.outcomes ?? []).includes(facts.outcome)
+              ? "outcome"
+              : undefined))));
+};
+
+/** An event on an item's verdict: its item found and, for the person's on a superseded question, its head; then why it's refused, or its effects. */
+const judgeItem = (model: L, board: LBoard, rule: EventRule, event: LEvent): Verdict => {
+  const found = itemAt(board.items, event.item);
+  const target = found === undefined ? refusal("item") : redirected(model, board, rule, event, found);
+  const reason = "reason" in target ? undefined : itemRefusal(model, board, rule, event, target);
+
+  return "reason" in target
+    ? target
+    : reason === undefined
+      ? concluded(model, board, rule, event, target, false)
+      : refusal(reason);
+};
+
+/** A session event's verdict: the person's, by its roles and condition, naming the items its `covers` holds of as it lands. */
+const judgeSession = (model: L, board: LBoard, rule: EventRule, event: LEvent, context: Context): Verdict => {
+  const roles = sessionRolesOf(model, event.by);
+  const args = argsRefusal(model, rule, event, board.items.length, []);
+  const covers = rule.covers;
+
+  return args !== undefined
+    ? refusal(args)
+    : !someRole(rule, roles)
+      ? refusal("role")
+      : !allowedBy(rule, roles, { actor: classOf(event.by) })
+        ? refusal("condition")
+        : {
+            items: board.items,
+            names:
+              covers === undefined
+                ? []
+                : board.items.filter((item) => holds(model, board, item, covers, context)).map((item) => item.id),
+          };
+};
+
+/** Whether a value names an actor of the model, as an event's `by` must. */
+const isActorOf = (model: L, by: string): boolean => isArg(model, ARG.actor, by);
+
+/** An event's verdict, by its rule: refused for a verb the table doesn't hold or an actor out of shape. */
+const judged = (model: L, board: LBoard, event: LEvent, context: Context): Verdict => {
+  const rule = model.events[event.verb];
+
+  return rule === undefined
+    ? refusal("verb")
+    : !isActorOf(model, event.by)
+      ? refusal("payload")
+      : isSession(rule)
+        ? judgeSession(model, board, rule, event, context)
+        : creates(rule)
+          ? judgeRaise(model, board, rule, event)
+          : judgeItem(model, board, rule, event);
+};
+
+/**
+ * A turn's end: with a final response, each item a session event of the
+ * turn covers, still open, with no event since with the `keep` effect, is
+ * moved into the event's `to` and closed with its outcome, the event's
+ * actor and record its resolution's. With none, nothing changes.
+ */
+const ended = (model: L, board: LBoard, end: TurnEnd): LBoard => ({
+  ...board,
+  items: !end.answered
+    ? board.items
+    : board.accepted.reduce((items, accepted, at) => {
+        const rule = model.events[accepted.event.verb];
+        const outcome = rule === undefined ? undefined : effectValues(rule, "close")[0];
+        const to = rule?.to;
+
+        return rule === undefined ||
+          !isSession(rule) ||
+          accepted.event.in !== end.ended ||
+          outcome === undefined ||
+          to === undefined
+          ? items
+          : items.map((item) => {
+              const kind = model.kinds[item.kind];
+              const closed =
+                accepted.names.includes(item.id) &&
+                categoryOf(model, item.state) === OPEN &&
+                !touchedSince(model, board, item.id, at, KEEP) &&
+                kind !== undefined &&
+                kind.outcomes.includes(outcome) &&
+                kind.states.includes(to)
+                  ? settled(model, {
+                      ...item,
+                      state: to,
+                      resolution: resolutionOf(outcome, undefined, accepted.event, accepted.event.evidence),
+                    })
+                  : undefined;
+
+              return closed ?? item;
+            });
+      }, board.items),
+});
+
+/** The board with an event's verdict: its items and the event accepted, or the event listed as refused with why. */
+const recorded = (board: LBoard, event: LEvent, verdict: Verdict): LBoard =>
+  "reason" in verdict
+    ? { ...board, refused: [...board.refused, { event, ...verdict }] }
+    : {
+        items: verdict.items,
+        accepted: [
+          ...board.accepted,
+          { event, ...(verdict.item === undefined ? {} : { item: verdict.item }), names: verdict.names },
+        ],
+        refused: board.refused,
+      };
+
+/**
+ * The person's words about an item stepped onto the board: decided by the
+ * item's kind into the event they are, then judged as any event is; or
+ * refused as given, as `item` where the log hasn't raised the item, and as
+ * `verb` where its kind's words decide no event.
+ */
+const said = (model: L, board: LBoard, words: ItemWords, context: Context): LBoard => {
+  const item = itemAt(board.items, words.item);
+  const event = item === undefined ? undefined : eventOfWords(model, item.kind, words);
+
+  return event === undefined
+    ? { ...board, refused: [...board.refused, { event: words, reason: item === undefined ? "item" : "verb" }] }
+    : recorded(board, event, judged(model, board, event, context));
+};
+
+/** One entry stepped onto the board, on the loose shape. */
+const stepped = (model: L, board: LBoard, entry: Entry<L>, context: Context): LBoard =>
+  isTurnEnd(entry)
+    ? ended(model, board, entry)
+    : isWords(entry)
+      ? said(model, board, entry, context)
+      : recorded(board, entry, judged(model, board, entry, context));
+
+/**
+ * The board after one entry of the log: an event the table accepts, with
+ * the item it acted on and what it named, or one it refuses, listed with
+ * why and the items left as they were; or a turn's end.
+ */
+export const step = <M extends ItemShape = SpecItem>(
+  model: M,
+  board: Board<M>,
+  entry: Entry<M>,
+  context: Context = {},
+): Board<M> => stepped(model, board as unknown as LBoard, entry as Entry<L>, context) as unknown as Board<M>;
+
+/** The board after a log's entries stepped onto `board`, in order. */
+export const foldOnto = <M extends ItemShape = SpecItem>(
+  model: M,
+  board: Board<M>,
+  log: readonly Entry<M>[],
+  context: Context = {},
+): Board<M> => log.reduce((sofar, entry) => step(model, sofar, entry, context), board);
+
+/** The board a log folds to, from no items. */
+export const fold = <M extends ItemShape = SpecItem>(
+  model: M,
+  log: readonly Entry<M>[],
+  context: Context = {},
+): Board<M> => foldOnto(model, emptyBoard<M>(), log, context);
+
+/** The board as it will be once the pending events, and the person's pending words about items, are sent: each stepped onto the folded board, in order. */
+export const project = <M extends ItemShape = SpecItem>(
+  model: M,
+  board: Board<M>,
+  pending: readonly (EventOf<M> | ItemWords)[],
+  context: Context = {},
+): Board<M> => foldOnto(model, board, pending, context);
+
+/** The items queued: each an accepted pending event, or the event pending words decide, names, sorted, once. */
+export const queued = <M extends ItemShape = SpecItem>(
+  model: M,
+  board: Board<M>,
+  pending: readonly (EventOf<M> | ItemWords)[],
+  context: Context = {},
+): readonly number[] =>
+  idsOf(
+    ...project(model, board, pending, context)
+      .accepted.slice(board.accepted.length)
+      .map((accepted) => accepted.names),
+  );
+
+/**
+ * A session's log: each turn's events in turn order, each turn closed by
+ * its end, with whether it ended with a final response, as `unanswered`
+ * says, its absence a final response, but the turn that is `running`,
+ * which hasn't ended. A turn's events, and the person's words about items
+ * among them, are typed by no model, as read; the fold judges their names
+ * by the one it's given, and decides the words' event at each step.
+ */
+export const logOf = (turns: readonly Turn[], running: string | undefined): readonly Entry<ItemShape>[] =>
+  turns.flatMap((turn) => [
+    ...(turn.events ?? []),
+    ...(turn.id === running ? [] : [{ ended: turn.id, answered: turn.unanswered !== true }]),
+  ]);

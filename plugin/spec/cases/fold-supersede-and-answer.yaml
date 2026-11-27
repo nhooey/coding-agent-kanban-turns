@@ -1,0 +1,140 @@
+title: >-
+  Each item the fold accepts a raise of takes the next ordinal and a refused
+  raise none; a raise that supersedes a question closes it as superseded, and
+  the person's answer to the old question applies to its head where the
+  options are letter for letter the same, and is refused with the head's id
+  where they differ
+example: false
+turns:
+  - id: b0000001
+    prompt: Which loader, and which cache?
+    events:
+      - verb: raise
+        by: agent:main
+        args:
+          preset: decision
+          summary: Which loader to keep
+          response:
+            picks: one
+            options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+        evidence: call-1
+      - verb: raise
+        by: agent:main
+        args: { summary: A raise with no kind }
+        evidence: call-2
+      - verb: raise
+        by: agent:main
+        args:
+          preset: decision
+          summary: Which cache to keep
+          response:
+            picks: one
+            options: [{ letter: A, name: Disk }, { letter: B, name: Memory }]
+        evidence: call-3
+      - verb: raise
+        by: agent:main
+        args:
+          preset: decision
+          summary: Which loader to keep, now that both build
+          supersedes: [1]
+          response:
+            picks: one
+            options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+        evidence: call-4
+      - verb: raise
+        by: agent:main
+        args:
+          preset: decision
+          summary: Which cache to keep, or neither
+          supersedes: [2]
+          response:
+            picks: one
+            options: [{ letter: A, name: Disk }, { letter: B, name: Memory }, { letter: C, name: Neither }]
+        evidence: call-5
+    replies:
+      - text: "\
+          Two choices are yours.\n"
+        lint: []
+        turn-end-lints: false
+  - id: b0000002
+    prompt: 1.B and 2.A
+    events:
+      - verb: resolve
+        by: user
+        item: 1
+        args: { outcome: answered, payload: { letters: [B] } }
+        evidence: prompt-b0000002
+      - verb: resolve
+        by: user
+        item: 2
+        args: { outcome: answered, payload: { letters: [A] } }
+        evidence: prompt-b0000002
+    replies:
+      - text: "\
+          The safe loader stays; the cache question changed, so it's open still.\n"
+        lint: []
+        turn-end-lints: false
+expect:
+  open: []
+  outstanding: []
+  counts: ""
+  items:
+    - id: 1
+      kind: question
+      preset: decision
+      summary: Which loader to keep
+      raised-by: agent:main
+      raised-in: b0000001
+      owner: user
+      state: closed
+      response:
+        picks: one
+        options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+      resolution: { outcome: superseded, payload: 3, by: agent:main, in: b0000001, evidence: call-4 }
+      links: []
+    - id: 2
+      kind: question
+      preset: decision
+      summary: Which cache to keep
+      raised-by: agent:main
+      raised-in: b0000001
+      owner: user
+      state: closed
+      response:
+        picks: one
+        options: [{ letter: A, name: Disk }, { letter: B, name: Memory }]
+      resolution: { outcome: superseded, payload: 4, by: agent:main, in: b0000001, evidence: call-5 }
+      links: []
+    - id: 3
+      kind: question
+      preset: decision
+      summary: Which loader to keep, now that both build
+      raised-by: agent:main
+      raised-in: b0000001
+      owner: user
+      state: closed
+      response:
+        picks: one
+        options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+      resolution:
+        outcome: answered
+        payload: { letters: [B] }
+        by: user
+        in: b0000002
+        evidence: prompt-b0000002
+      links: [{ rel: supersedes, to: "item:1" }]
+    - id: 4
+      kind: question
+      preset: decision
+      summary: Which cache to keep, or neither
+      raised-by: agent:main
+      raised-in: b0000001
+      owner: user
+      state: open
+      response:
+        picks: one
+        options: [{ letter: A, name: Disk }, { letter: B, name: Memory }, { letter: C, name: Neither }]
+      links: [{ rel: supersedes, to: "item:2" }]
+  refused:
+    - { in: b0000001, verb: raise, reason: payload }
+    - { in: b0000002, verb: resolve, item: 2, reason: superseded, head: 4 }

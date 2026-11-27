@@ -3,18 +3,23 @@
 // core reads. It is how the CLI reads stdin. No I/O: cli/kanban.ts reads
 // the text and hands it here.
 //
-// A turn's `replies`, `decide` and `messages` may be left out, each read as
-// none, and so may its `unanswered`, read as answered, and a message's
-// `reportNames`. A Decide item is read as the `kanban_options` tool takes
-// it: it may leave out its `turn`, then the turn's own id, and its `kind`,
-// then radio; any `ref` and `list` it gives are dropped and worked out
-// afresh. Anything else out of shape is a problem, naming where it is, and
-// no turns are read:
+// A turn's `replies`, `decide`, `messages` and `events` may be left out,
+// each read as none, and so may its `unanswered`, read as answered, and a
+// message's `reportNames`. A Decide item is read as the `kanban_options`
+// tool takes it: it may leave out its `turn`, then the turn's own id, and
+// its `kind`, then radio; any `ref` and `list` it gives are dropped and
+// worked out afresh. An event may leave out its `in`, then the turn's own
+// id; its arguments are the fold's to judge. Anything else out of shape is
+// a problem, naming where it is, and no turns are read:
 //
 // - a turn id the spec's reference grammar can't write, in a turn or an
-//   item, or one opening two turns;
-// - a field the shape doesn't name, in a turn, a message, an item or an
-//   option;
+//   item, or one opening two turns, or an event `in` another turn;
+// - a field the shape doesn't name, in a turn, a message, an item, an
+//   option or an event;
+// - an event's verb the spec's item model doesn't name, or an actor that
+//   isn't one of its classes, alone or with an id; an event's `item` that
+//   isn't a whole number 1 or more, an `at` that isn't an ISO 8601 time,
+//   `args` that aren't an object, or `evidence` that isn't a string;
 // - a field of the wrong type: an item's `number` that isn't a whole number
 //   1 or more, a `note`, `frees`, `supersedes`, `pros`, `cons` or `notes`
 //   that isn't a list of strings, or a `glyph` or `consequence` that isn't a string;
@@ -25,9 +30,13 @@ import { itemsOf } from "../src/protocol/options-input.ts";
 import { field, isObject, parsedJson } from "../src/json/fields.ts";
 import { isOptionLetter, isTurnId } from "../src/protocol/rules.ts";
 import { SPEC } from "../src/protocol/spec.ts";
+import { isActor } from "../src/items/actors.ts";
+import type { Event } from "../src/protocol/item-model.ts";
 import type {
   DecideItem,
   DecideOption,
+  ItemWords,
+  Json,
   Message,
   Owner,
   Turn,
@@ -54,9 +63,27 @@ const TURN_FIELDS: Readonly<Record<keyof Turn, true>> = {
   replies: true,
   decide: true,
   messages: true,
+  events: true,
   unanswered: true,
   promptedAt: true,
   answeredAt: true,
+};
+const EVENT_FIELDS: Readonly<Record<keyof Event, true>> = {
+  verb: true,
+  item: true,
+  by: true,
+  in: true,
+  at: true,
+  args: true,
+  evidence: true,
+};
+const WORDS_FIELDS: Readonly<Record<keyof ItemWords, true>> = {
+  item: true,
+  by: true,
+  in: true,
+  at: true,
+  words: true,
+  evidence: true,
 };
 const MESSAGE_FIELDS: Readonly<Record<keyof Message, true>> = {
   owner: true,
@@ -272,6 +299,101 @@ const itemAt = (value: unknown, id: string, where: string): Got<DecideItem> => {
   return problems.length > 0 || item === undefined ? { problems } : { value: item };
 };
 
+// An event's fields whose type the item model doesn't judge, and what each
+// must be where it's given; its verb and actor, which the model names, are
+// checked against it, and its arguments are the fold's to judge.
+const EVENT_CHECKS: Readonly<Partial<Record<keyof Event, Check>>> = {
+  item: {
+    is: (value) => Number.isSafeInteger(value) && Number(value) > 0,
+    what: "a whole number, 1 or more",
+  },
+  at: TIME,
+  args: { is: isObject, what: "an object" },
+  evidence: STRING,
+};
+
+const ITEM_MODEL = SPEC.item;
+
+/** Whether a value is a verb of the spec's item model. */
+const isVerb = (value: unknown): value is Event["verb"] =>
+  typeof value === "string" && Object.hasOwn(ITEM_MODEL.events, value);
+
+/**
+ * The event at `where` of the turn `id`, its `in` the turn's where it gives
+ * none: its verb one the spec's item model names, its actor one of its
+ * classes, alone or with an id, and each other field of its type.
+ */
+const eventAt = (value: unknown, id: string, where: string): Got<Event> => {
+  const verb = field(value, "verb");
+  const by = field(value, "by");
+  const inTurn = field(value, "in");
+  const problems = !isObject(value)
+    ? [`${where} isn't an object`]
+    : [
+        ...unknownFields(value, EVENT_FIELDS, where, "an event"),
+        ...(isVerb(verb)
+          ? []
+          : [`${where}.verb names no event of the spec's item model: ${JSON.stringify(verb) ?? "undefined"}`]),
+        ...(isActor(ITEM_MODEL, by)
+          ? []
+          : [
+              `${where}.by isn't an actor, one of ${ITEM_MODEL.actors.join(", ")}, then :<id> where it names one: ${JSON.stringify(by) ?? "undefined"}`,
+            ]),
+        ...(inTurn === undefined || inTurn === id
+          ? []
+          : [`${where}.in names the turn ${String(inTurn)}, not its own, ${id}`]),
+        ...typeProblems(value, EVENT_CHECKS, where),
+      ];
+
+  return problems.length > 0 || !isObject(value) || !isVerb(verb) || typeof by !== "string"
+    ? { problems }
+    : { value: { ...(value as Readonly<Record<string, Json>>), verb, by, in: id } as Event };
+};
+
+/** The checks of the person's words about an item, whose item and words it must give. */
+const WORDS_CHECKS: Readonly<Partial<Record<keyof ItemWords, Check>>> = {
+  item: EVENT_CHECKS.item,
+  at: TIME,
+  words: { is: (value) => typeof value === "string" && value !== "", what: "a string, not empty" },
+  evidence: STRING,
+};
+
+/**
+ * The person's words about an item at `where` of the turn `id`, with no
+ * verb, its `in` the turn's where it gives none: the item and the words
+ * given, its actor one of the model's classes, alone or with an id, and
+ * each other field of its type. The fold decides the event they are.
+ */
+const wordsAt = (value: Readonly<Record<string, unknown>>, id: string, where: string): Got<ItemWords> => {
+  const by = field(value, "by");
+  const inTurn = field(value, "in");
+  const problems = [
+    ...unknownFields(value, WORDS_FIELDS, where, "the person's words about an item"),
+    ...(["item", "words"] as const)
+      .filter((name) => field(value, name) === undefined)
+      .map((name) => `${where}.${name} is missing, which the person's words about an item give`),
+    ...(isActor(ITEM_MODEL, by)
+      ? []
+      : [
+          `${where}.by isn't an actor, one of ${ITEM_MODEL.actors.join(", ")}, then :<id> where it names one: ${JSON.stringify(by) ?? "undefined"}`,
+        ]),
+    ...(inTurn === undefined || inTurn === id
+      ? []
+      : [`${where}.in names the turn ${String(inTurn)}, not its own, ${id}`]),
+    ...typeProblems(value, WORDS_CHECKS, where),
+  ];
+
+  return problems.length > 0 || typeof by !== "string"
+    ? { problems }
+    : { value: { ...(value as Readonly<Record<string, Json>>), by, in: id } as ItemWords };
+};
+
+/** An entry of a turn's events at `where`: the person's words about an item where it gives words and no verb, else an event. */
+const entryAt = (value: unknown, id: string, where: string): Got<Event | ItemWords> =>
+  isObject(value) && field(value, "verb") === undefined && field(value, "words") !== undefined
+    ? wordsAt(value, id, where)
+    : eventAt(value, id, where);
+
 /** Each of a list's elements read by `read`, or every problem with them. */
 const eachAt = <T>(
   list: Got<readonly unknown[]>,
@@ -304,6 +426,11 @@ export const turnAt = (value: unknown, where: string): Got<Turn> => {
     `${where}.messages`,
     messageAt,
   );
+  const events = eachAt(
+    listAt(field(value, "events"), `${where}.events`),
+    `${where}.events`,
+    (event, at) => entryAt(event, name, at),
+  );
   const problems = !isObject(value)
     ? [`${where} isn't an object`]
     : [
@@ -313,7 +440,7 @@ export const turnAt = (value: unknown, where: string): Got<Turn> => {
           : [
               `${where}.id ${JSON.stringify(id)} isn't a turn's id: ${TURN_ID.length} characters of ${TURN_ID.alphabet}`,
             ]),
-        ...problemsOf([prompt, replies, decide, messages]),
+        ...problemsOf([prompt, replies, decide, messages, events]),
         ...("value" in replies && !isStrings(replies.value)
           ? [`${where}.replies isn't a list of strings`]
           : []),
@@ -330,7 +457,8 @@ export const turnAt = (value: unknown, where: string): Got<Turn> => {
     !("value" in replies) ||
     !isStrings(replies.value) ||
     !("value" in decide) ||
-    !("value" in messages)
+    !("value" in messages) ||
+    !("value" in events)
     ? { problems }
     : {
         value: {
@@ -339,6 +467,7 @@ export const turnAt = (value: unknown, where: string): Got<Turn> => {
           replies: replies.value,
           decide: decide.value,
           messages: messages.value,
+          ...(events.value.length === 0 ? {} : { events: events.value }),
           ...(unanswered === true ? { unanswered } : {}),
           ...(typeof promptedAt === "string" ? { promptedAt } : {}),
           ...(typeof answeredAt === "string" ? { answeredAt } : {}),

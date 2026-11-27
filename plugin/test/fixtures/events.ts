@@ -1,0 +1,245 @@
+// Logs for the fold's tests: random entries over any item model, by the
+// names the model gives, for the property tests; and a few builders for the
+// unit tests' events in the spec's own names.
+
+import fc from "fast-check";
+
+import type { Entry } from "../../src/items/board.ts";
+import { FIELD_TYPE, fieldOfType } from "../../src/items/shapes.ts";
+import type { Event } from "../../src/protocol/item-model.ts";
+import type { EventOf, ItemShape, ItemWords, Json } from "../../types/index.d.ts";
+
+/** The turns a random log's events are in, in log order. */
+export const TURNS = ["a0000001", "a0000002", "a0000003", "a0000004"] as const;
+
+/**
+ * The ids a random event names: mostly the first few items, so an event
+ * often names its own item or one that names it back, and a cycle is
+ * tried; now and then a few past any log's items, so some name none.
+ */
+const IDS = fc.oneof({ weight: 4, arbitrary: fc.integer({ min: 1, max: 4 }) }, { weight: 1, arbitrary: fc.integer({ min: 5, max: 9 }) });
+
+/** A link of any relation the model holds, to an item or to a target that's no item. */
+const linkArb = (model: ItemShape): fc.Arbitrary<Json> =>
+  fc.record({
+    rel: fc.constantFrom(...Object.keys(model.relations)),
+    to: fc.oneof(
+      IDS.map((id) => `item:${id}`),
+      fc.constantFrom("github:o/r#1", "session:peer"),
+    ),
+  });
+
+/** A link to an entity, of a relation that takes one: what a preset that requires it is given. */
+const entityLinkArb = (model: ItemShape): fc.Arbitrary<Json> =>
+  fc.record({
+    rel: fc.constantFrom(
+      ...Object.entries(model.relations)
+        .filter(([, relation]) => (relation.to as readonly string[]).includes("entity"))
+        .map(([rel]) => rel),
+    ),
+    to: fc.constant("github:o/r#1"),
+  });
+
+/** The actors of a model: the person, and two of each other class, by id. */
+export const actorsOf = (model: ItemShape): readonly string[] =>
+  model.actors.flatMap((name) =>
+    name === model.person ? [name] : [`${name}:main`, `${name}:other`],
+  );
+
+/** Whether an event rule creates its item. */
+const createsItem = (model: ItemShape, verb: string): boolean =>
+  (model.events[verb]?.effects ?? []).includes("create");
+
+/** A value of an argument of `type`, as an event gives it. */
+const argOf = (model: ItemShape, type: string): fc.Arbitrary<Json> =>
+  type === "outcome"
+    ? fc.constantFrom(...Object.keys(model.outcomes))
+    : type === "payload"
+      ? fc.oneof(
+          fc.constant<Json>({ letters: ["A"] }),
+          fc.constant<Json>({ words: "as I said" }),
+          fc.constant<Json>("broke on CI"),
+          IDS,
+        )
+      : type === "actor"
+        ? fc.constantFrom(...actorsOf(model), ...model.actors)
+        : type === "items"
+          ? fc.array(IDS, { maxLength: 2 })
+          : type === "link"
+            ? linkArb(model)
+            : type === "words"
+              ? fc.constant("a word on it")
+              : fc.constant("record-1");
+
+/** A response with two options, with or without a default. */
+const responseArb: fc.Arbitrary<Json> = fc.record(
+  {
+    picks: fc.constant("one"),
+    options: fc.constant([
+      { letter: "A", name: "First" },
+      { letter: "B", name: "Second" },
+    ]),
+    default: fc.constant("A"),
+  },
+  { requiredKeys: ["picks", "options"] },
+);
+
+/**
+ * The fields a creating event may give: mostly a kind or a preset and an
+ * owner, as a raise needs, a preset's with a link to an entity most times,
+ * as a preset that requires one takes; and now and then any of them, so
+ * some raises lack one. The preset and links fields go by the names the
+ * model gives their types.
+ */
+const fieldsArb = (model: ItemShape): fc.Arbitrary<Readonly<Record<string, Json>>> => {
+  const presetField = fieldOfType(model, FIELD_TYPE.preset) ?? FIELD_TYPE.preset;
+  const linksField = fieldOfType(model, FIELD_TYPE.links) ?? FIELD_TYPE.links;
+  const owner = fc.constantFrom(...actorsOf(model));
+  const kind = fc.constantFrom(...Object.keys(model.kinds));
+  const preset = fc.constantFrom(...Object.keys(model.presets));
+  const summary = fc.constant("A thing to settle");
+  const links = fc.array(fc.oneof({ weight: 2, arbitrary: entityLinkArb(model) }, { weight: 1, arbitrary: linkArb(model) }), {
+    minLength: 1,
+    maxLength: 2,
+  });
+  const loose = fc.record(
+    { kind, [presetField]: preset, owner, summary, response: responseArb, [linksField]: fc.array(linkArb(model), { maxLength: 2 }) },
+    { requiredKeys: [] },
+  );
+
+  return fc
+    .oneof(
+      { weight: 3, arbitrary: fc.record({ kind, owner, summary }) },
+      {
+        weight: 3,
+        arbitrary: fc.record(
+          { [presetField]: preset, owner, summary, response: responseArb, [linksField]: links },
+          { requiredKeys: [presetField, "owner", "summary"] },
+        ),
+      },
+      { weight: 1, arbitrary: fc.record({ kind, owner, summary, [linksField]: fc.array(linkArb(model), { maxLength: 2 }) }) },
+      { weight: 1, arbitrary: loose },
+    )
+    .map((fields) => fields as Readonly<Record<string, Json>>);
+};
+
+/** The arguments an event of `verb` may give, each sometimes. */
+const argsArb = (model: ItemShape, verb: string): fc.Arbitrary<Readonly<Record<string, Json>>> => {
+  const types = Object.entries(model.events[verb]?.args ?? {});
+  const given = fc
+    .record(Object.fromEntries(types.map(([name, type]) => [name, argOf(model, type)])), {
+      requiredKeys: [],
+    })
+    .map((args) => args as Readonly<Record<string, Json>>);
+
+  return createsItem(model, verb)
+    ? fc.oneof(
+        { weight: 3, arbitrary: fieldsArb(model) },
+        {
+          weight: 1,
+          arbitrary: fc.tuple(given, fieldsArb(model)).map(([args, fields]) => ({ ...fields, ...args })),
+        },
+      )
+    : given;
+};
+
+/** Who fires a random event: an actor by id most often, and now and then a bare class, which names no one actor. */
+const byArb = (model: ItemShape): fc.Arbitrary<string> =>
+  fc.oneof({ weight: 4, arbitrary: fc.constantFrom(...actorsOf(model)) }, { weight: 1, arbitrary: fc.constantFrom(...model.actors) });
+
+/** The person's random words about one of the first few items, undecided until the fold. */
+export const wordsArb = (model: ItemShape): fc.Arbitrary<ItemWords> =>
+  fc.record(
+    {
+      item: IDS,
+      by: fc.constant(model.person),
+      in: fc.constantFrom(...TURNS),
+      words: fc.constant("as I said"),
+      evidence: fc.constant("prompt-1"),
+    },
+    { requiredKeys: ["item", "by", "in", "words"] },
+  );
+
+/**
+ * A random event of the model: a creating one more often than any other
+ * verb, and most often with its fields alone, since an argument that names
+ * items names some no raise has taken yet.
+ */
+export const eventArb = (model: ItemShape): fc.Arbitrary<EventOf<ItemShape>> =>
+  fc
+    .constantFrom(
+      ...Object.keys(model.events).flatMap((verb) =>
+        createsItem(model, verb) ? [verb, verb, verb, verb] : [verb],
+      ),
+    )
+    .chain((verb) =>
+      fc.record(
+        {
+          verb: fc.constant(verb),
+          item: fc.integer({ min: 1, max: 4 }),
+          by: byArb(model),
+          in: fc.constantFrom(...TURNS),
+          args: argsArb(model, verb),
+          evidence: fc.constant("call-1"),
+        },
+        { requiredKeys: ["verb", "by", "in", "args"] },
+      ),
+    );
+
+/** A random entry: mostly events, now and then the person's words about an item, or a turn's end. */
+export const entryArb = (model: ItemShape): fc.Arbitrary<Entry<ItemShape>> =>
+  fc.oneof(
+    { weight: 9, arbitrary: eventArb(model) },
+    { weight: 1, arbitrary: wordsArb(model) },
+    {
+      weight: 1,
+      arbitrary: fc.record({ ended: fc.constantFrom(...TURNS), answered: fc.boolean() }),
+    },
+  );
+
+/** A random log of the model, long enough for events on the items it raises to land. */
+export const logArb = (model: ItemShape): fc.Arbitrary<readonly Entry<ItemShape>[]> =>
+  fc.array(entryArb(model), { maxLength: 40, size: "medium" });
+
+// Builders for the unit tests, in the spec's own names.
+
+/** The agent that raises most items in the unit tests. */
+export const AGENT = "agent:main";
+
+/** An event in the spec's names, in the turn `a0000001` unless `in` says otherwise. */
+export const event = (
+  verb: string,
+  by: string,
+  fields: Readonly<{
+    item?: number;
+    in?: string;
+    at?: string;
+    args?: Readonly<Record<string, Json>>;
+    evidence?: string;
+  }> = {},
+): Event => ({ verb, by, in: TURNS[0], ...fields }) as Event;
+
+/** The agent's task, owned by `owner`. */
+export const task = (owner: string = AGENT, more: Readonly<Record<string, Json>> = {}): Event =>
+  event("raise", AGENT, { args: { kind: "task", owner, summary: "Run the migration", ...more } });
+
+/** The agent's decision for the person, with options A and B, and a default where `byDefault` says. */
+export const decision = (
+  more: Readonly<Record<string, Json>> = {},
+  byDefault = false,
+): Event =>
+  event("raise", AGENT, {
+    args: {
+      preset: "decision",
+      summary: "Which loader to keep",
+      response: {
+        picks: "one",
+        options: [
+          { letter: "A", name: "Keep the fast loader" },
+          { letter: "B", name: "Keep the safe loader" },
+        ],
+        ...(byDefault ? { default: "A" } : {}),
+      },
+      ...more,
+    },
+  });

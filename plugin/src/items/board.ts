@@ -1,0 +1,89 @@
+// What the fold over a session's log gives, and what the log holds: the
+// items, each event it accepted with the items that event named, and each
+// it refused with why; and the log's entries, the events, the person's
+// words about an item and each turn's end. Pure, as every module of the
+// core is.
+
+import type { SpecItem } from "../protocol/item-model.ts";
+import type { Category, EventOf, ItemOf, ItemShape, ItemWords } from "../../types/index.d.ts";
+
+/**
+ * Why the fold refused an event: `verb`, the table holds no such verb;
+ * `item`, it names no item the log has raised; `state`, the verb doesn't
+ * fire from the item's state, or moves it to one its kind doesn't hold;
+ * `role`, the actor holds no role the verb lets fire it, or none on a
+ * link's target item that the link's relation lets add it, with that
+ * item's id, such as another agent's supersede; `condition`, a
+ * condition of the verb's, or of each role the actor holds, is unmet;
+ * `outcome`, the item's kind has no such outcome; `payload`, an argument
+ * or a field of the wrong shape, or one the verb doesn't take; `cycle`,
+ * a link that would close a cycle of a relation that holds none; and
+ * `superseded`, the person's event on a superseded question whose head's
+ * options aren't letter for letter its own, with the head's id.
+ */
+export type Reason =
+  | "verb"
+  | "item"
+  | "state"
+  | "role"
+  | "condition"
+  | "outcome"
+  | "payload"
+  | "cycle"
+  | "superseded";
+
+/** An event the fold accepted: the item it acted on, the one it created among them, and every item it named or changed. */
+export type Accepted<M extends ItemShape = SpecItem> = Readonly<{
+  event: EventOf<M>;
+  item?: number;
+  names: readonly number[];
+}>;
+
+/**
+ * An event the fold refused, and why; `head` the superseded question's
+ * head, where the event was refused for it; `target` the item a link may
+ * not be added to by the actor, for a link refused as `role`. The
+ * person's words about an item are listed as the event they decide, and
+ * as given where they decide none: on an item the log hasn't raised,
+ * refused as `item`, or one whose kind's words decide no event, as `verb`.
+ */
+export type Refusal<M extends ItemShape = SpecItem> = Readonly<{
+  event: EventOf<M> | ItemWords;
+  reason: Reason;
+  head?: number;
+  target?: number;
+}>;
+
+/** What the fold gives: the items, oldest first, and the events it accepted and refused, in log order. */
+export type Board<M extends ItemShape = SpecItem> = Readonly<{
+  items: readonly ItemOf<M>[];
+  accepted: readonly Accepted<M>[];
+  refused: readonly Refusal<M>[];
+}>;
+
+/** A turn's end, in the log after the turn's events: whether the turn ended with a final response. */
+export type TurnEnd = Readonly<{ ended: string; answered: boolean }>;
+
+/** One entry of a session's log: an event, the person's words about an item, undecided until the fold, or a turn's end. */
+export type Entry<M extends ItemShape = SpecItem> = EventOf<M> | ItemWords | TurnEnd;
+
+/**
+ * The fold's second input, read live rather than from the log: the status
+ * of a link's target outside the session, by the target, undefined for a
+ * target with no status source, which reads as never closed.
+ */
+export type Context = Readonly<{ statusOf?: (target: string) => Category | undefined }>;
+
+/** The board before any event: no items, nothing accepted or refused. */
+export const emptyBoard = <M extends ItemShape = SpecItem>(): Board<M> => ({
+  items: [],
+  accepted: [],
+  refused: [],
+});
+
+/** Whether a log's entry is a turn's end, rather than an event. */
+export const isTurnEnd = <M extends ItemShape>(entry: Entry<M>): entry is TurnEnd => "ended" in entry;
+
+/** Whether a log's entry is the person's words about an item, with no verb, rather than an event or a turn's end. */
+export const isWords = <M extends ItemShape>(entry: Entry<M>): entry is ItemWords =>
+  !("verb" in entry) && !("ended" in entry);

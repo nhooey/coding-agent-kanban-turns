@@ -1,0 +1,77 @@
+title: >-
+  Only an item's raiser and the person may supersede it: another agent's
+  supersede, by a raise's field or a link, is refused as role, naming the
+  item it may not supersede, which stays open; the person's closes it as
+  superseded
+example: false
+turns:
+  - id: e0000001
+    prompt: Ship the release.
+    events:
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: agent:main, summary: Tag the commit }
+        evidence: call-1
+      - verb: raise
+        by: agent:helper
+        args: { kind: task, owner: agent:helper, summary: Tag it signed, supersedes: [1] }
+        evidence: call-2
+      - verb: raise
+        by: agent:helper
+        args: { kind: task, owner: agent:helper, summary: Sign the tag }
+        evidence: call-3
+      - verb: link
+        by: agent:helper
+        item: 2
+        args: { link: { rel: supersedes, to: "item:1" } }
+        evidence: call-4
+    replies:
+      - text: "\
+          The tag is under way.\n"
+        lint: []
+        turn-end-lints: false
+  - id: e0000002
+    prompt: Make it a signed tag instead.
+    events:
+      - verb: raise
+        by: user
+        args: { kind: task, owner: agent:main, summary: Push a signed tag, supersedes: [1] }
+        evidence: prompt-e0000002
+    replies:
+      - text: "\
+          The signed tag replaces the plain one.\n"
+        lint: []
+        turn-end-lints: false
+expect:
+  open: []
+  outstanding: []
+  counts: ""
+  items:
+    - id: 1
+      kind: task
+      summary: Tag the commit
+      raised-by: agent:main
+      raised-in: e0000001
+      owner: agent:main
+      state: closed
+      resolution: { outcome: superseded, payload: 3, by: user, in: e0000002, evidence: prompt-e0000002 }
+      links: []
+    - id: 2
+      kind: task
+      summary: Sign the tag
+      raised-by: agent:helper
+      raised-in: e0000001
+      owner: agent:helper
+      state: open
+      links: []
+    - id: 3
+      kind: task
+      summary: Push a signed tag
+      raised-by: user
+      raised-in: e0000002
+      owner: agent:main
+      state: open
+      links: [{ rel: supersedes, to: "item:1" }]
+  refused:
+    - { in: e0000001, verb: raise, reason: role, target: 1 }
+    - { in: e0000001, verb: link, item: 2, reason: role, target: 1 }
