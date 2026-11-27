@@ -1,0 +1,69 @@
+// A reply's drawing. In place of each of a reply's lists found intact go
+// its items' boxes, as item-box.tsx draws them; a list not found intact is
+// drawn as written, its summaries links that open the pane at their items,
+// and its boxes go under the whole reply.
+
+import type { MatchedHook } from "claude-code";
+
+import { listedItemsOf } from "../src/items/raised.ts";
+import { replyDrawing } from "../src/views/links.ts";
+import { settingsOf, shownOf } from "../src/views/pane-state.ts";
+import { itemBoxes } from "./item-box.tsx";
+import { showItem } from "./presses.ts";
+import { readDraft, readPane } from "./state.ts";
+
+/**
+ * A reply's items, every list by one rule, `replyDrawing`'s: the raised
+ * items its summary lines under their list's header name, each list
+ * found intact drawn as its
+ * items' boxes in its place, the text round the lists kept; a list not
+ * found intact drawn as written, its summaries links that open the pane
+ * at their items, and its boxes under the whole reply, after any text
+ * that follows a list cut out, in the spec's list order. Without
+ * settings, no list is cut, and no boxes are drawn.
+ */
+export const replyDrawn: MatchedHook<"ui.render", { readonly component: "AssistantMessage" }> = async ($, e, next) => {
+  const state = await readPane($);
+  const r = shownOf(state);
+  const s = settingsOf(state.settings);
+  const drawing = replyDrawing(e.props.text, listedItemsOf(r), s !== null);
+
+  if (drawing === undefined) {
+    return next(e);
+  }
+
+  const elements = $.ui.resolve(e);
+  const { Box, Markdown } = elements;
+  const text = await readDraft($);
+  const boxesOf = (list: string) => {
+    const items = drawing.lists.find((each) => each.list.header === list)?.items ?? [];
+
+    return s === null || items.length === 0
+      ? null
+      : itemBoxes($, elements, s, r, items, {
+          key: `kanban-items-${list}`,
+          text,
+          isPane: false,
+          noting: "",
+        });
+  };
+
+  return (
+    <Box flexDirection="column">
+      {drawing.parts.map((part) =>
+        part.kind === "list" ? (
+          boxesOf(part.list)
+        ) : drawing.hrefs.length > 0 ? (
+          <Markdown
+            key={`kanban-${part.key}`}
+            text={part.text}
+            pressableLinks={drawing.hrefs}
+            onLinkPress={(link) => showItem($, link.href)}
+          />
+        ) : (
+          <Markdown key={`kanban-${part.key}`} text={part.text} />
+        ),
+      )}
+    </Box>
+  );
+};

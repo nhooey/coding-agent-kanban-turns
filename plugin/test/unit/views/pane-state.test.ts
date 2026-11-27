@@ -12,6 +12,7 @@ import fc from "fast-check";
 import { closesOnSubmit, heldNow, refreshed } from "../../../src/items/raised.ts";
 import {
   INITIAL_PANE,
+  droppedOf,
   failingPress,
   settingsOf,
   shownOf,
@@ -314,6 +315,26 @@ describe("failingPress", () => {
         { kind: "read-transcript", refresh: 1 },
       ]),
     ).toBeUndefined();
+  });
+});
+
+describe("droppedOf", () => {
+  test("drops a transcript read's refresh, and a settings read's read", () => {
+    expect(
+      droppedOf({ type: "transcript-read", refresh: 3, found: { problem: "gone" } }),
+    ).toEqual({ type: "read-dropped", refresh: 3 });
+    expect(
+      droppedOf({
+        type: "settings-read",
+        read: 2,
+        loaded: { settings: null, effective: [], problems: [] },
+      }),
+    ).toEqual({ type: "settings-dropped", read: 2 });
+  });
+
+  test("drops nothing for any other event", () => {
+    expect(droppedOf(PRESS)).toBeUndefined();
+    expect(droppedOf({ type: "refresh-asked", releases: false })).toBeUndefined();
   });
 });
 

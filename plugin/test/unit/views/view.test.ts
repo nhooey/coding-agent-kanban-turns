@@ -14,7 +14,11 @@ import {
   gutterStyle,
   answeredText,
   draftSummary,
+  drawnPieces,
+  isSubmitInert,
   keyRows,
+  keysColumnWidth,
+  reassessGlyph,
   isPlainToolRow,
   itemTitle,
   noItemsText,
@@ -38,6 +42,7 @@ import {
   supersedesLinks,
 } from "../../../src/views/view.ts";
 import type { SettledTexts } from "../../../src/views/view.ts";
+import { LAYOUT } from "../../../src/views/layout.ts";
 import type { DecideItem, Raised, Settlement, TodoItem } from "../../../types/index.d.ts";
 import { SETTINGS } from "../../fixtures/settings.ts";
 import { openItems } from "../../fixtures/raised.ts";
@@ -331,6 +336,15 @@ describe("a plain tool row", () => {
 });
 
 describe("the pane's Submit", () => {
+  test("is drawn dim while a press would do nothing, and only then", () => {
+    expect([
+      isSubmitInert("9efb08a1.Decide.1.A\n", false),
+      isSubmitInert("9efb08a1.Decide.1.A\n", true),
+      isSubmitInert("coding-agent-kanban-turns:\n", false),
+      isSubmitInert("@src/a.ts\n", false),
+    ]).toEqual([false, true, true, false]);
+  });
+
   test("sends the draft as it is", () => {
     expect(submitStep("9efb08a1.Decide.1.A\n", false)).toEqual({
       send: "9efb08a1.Decide.1.A\n",
@@ -542,6 +556,33 @@ describe("how much of what's open the draft answers", () => {
     expect(pickedText(2, "N")).toBe("N 2 picked");
     expect(pickedText(0, "N")).toBe("");
   });
+
+  test("above the prompt: each piece that says something, in order, an empty one left out", () => {
+    expect(
+      drawnPieces([
+        { key: "counts", text: "" },
+        { key: "picked", text: "✏️ 2 picked" },
+        { key: "other", text: "3 open" },
+      ]),
+    ).toEqual([
+      { key: "picked", text: "✏️ 2 picked" },
+      { key: "other", text: "3 open" },
+    ]);
+    expect(drawnPieces([{ key: "counts", text: "" }])).toEqual([]);
+  });
+});
+
+describe("the pane's Reassess", () => {
+  test("opens on the chosen mark while the draft holds its reassess line, else on its button's glyph", () => {
+    const marks = { chosen: "C", buttons: { ...SETTINGS.marks.buttons, reassess: "R" } };
+
+    expect([
+      reassessGlyph("9efb08a1.Decide.1.A\nreassess\n", SETTINGS.marks),
+      reassessGlyph("9efb08a1.Decide.1.A\n", SETTINGS.marks),
+      reassessGlyph("", marks),
+      reassessGlyph("reassess\n", marks),
+    ]).toEqual([SETTINGS.marks.chosen, SETTINGS.marks.buttons.reassess, "R", "C"]);
+  });
 });
 
 describe("an option's lead", () => {
@@ -603,6 +644,14 @@ describe("the keys panel", () => {
       { key: "esc", does: "close the pane, giving the keyboard back to the prompt" },
       { key: "ctrl+x x", does: "close the pane, as the x in its top right does" },
     ]);
+  });
+
+  test("draws its key column as wide as its widest key in cells, then the label gap", () => {
+    expect([
+      keysColumnWidth([{ key: "j", does: "" }, { key: "ctrl+x x", does: "" }]),
+      keysColumnWidth([{ key: "↑ ↓ tab", does: "" }]),
+      keysColumnWidth([{ key: "表", does: "" }]),
+    ]).toEqual([8 + LAYOUT.labelGap, 7 + LAYOUT.labelGap, 2 + LAYOUT.labelGap]);
   });
 
   test("shows a rebound key as rebound", () => {

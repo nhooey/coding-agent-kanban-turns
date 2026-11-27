@@ -243,6 +243,10 @@ export const rollUpDraft = (
 export const unreadText = (problem: string): string =>
   `What earlier turns leave open could not be read${problem === "" ? "" : `: ${problem}`}.`;
 
+/** The `kanban_outstanding` tool's result where the settings can't be used: each of their problems, in order, as why. */
+export const unreadSettingsText = (problems: readonly string[]): string =>
+  unreadText(problems.join("; "));
+
 /** What `kanban_outstanding` reads the turns over: the window the count line reads, how wide a summary in the draft may be, the pull requests known merged, and whether GitHub answered for the rest. */
 export type Over = Readonly<{
   window: number;

@@ -4,7 +4,7 @@ state: approved
 kind: implementation
 part-of: items-events-views
 needs: [item-renderer-densities, pane-view-state, item-tool-declares-events]
-touches: [plugin/src/pane/, plugin/hooks/register.tsx, plugin/defaults/config.yaml, plugin/src/config/config.ts, plugin/types/index.d.ts, plugin/test/unit/pane/, plugin/test/engine/, README.md, AGENTS.md]
+touches: [plugin/src/pane/, plugin/hooks/, plugin/defaults/config.yaml, plugin/src/config/config.ts, plugin/types/index.d.ts, plugin/test/unit/pane/, plugin/test/engine/, README.md, AGENTS.md]
 ---
 
 # The pane is a group-by tree over facets in the order the person sets, each level one facet and each node one value, and the count line is its first level
@@ -72,7 +72,11 @@ touches: [plugin/src/pane/, plugin/hooks/register.tsx, plugin/defaults/config.ya
 - **Pure.**
   The tree, a node's key, the stops and the count line are pure functions of the items and the view state; the hooks only map them.
 
+**Refactored as it goes:** the decisions [hooks-split-by-concern](../../items-events-views-refactor/closed/hooks-split-by-concern.md)'s table leaves in the pane's drawing, the pane's open count and what reads it, a branch's top margin and a turn group's, each move into the core as a pure function with a test, or are deleted with the branches and turn groups they belong to.
+
 Checks:
+
+- no condition the table names in `pane.tsx` or `pane-sections.tsx` is left in a hooks module;
 
 - a property test over random items and random orders that every item is in the tree exactly once, under the node whose path holds its value for each facet of the order, and that each node's count is the items under it;
 - a property test that the tree for an order of no facets is the flat list, and that taking a facet out merges exactly the nodes that differed in it;

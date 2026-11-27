@@ -4,13 +4,13 @@ state: approved
 kind: implementation
 part-of: items-events-views
 needs: [item-event-reducer, item-reference-grammar]
-touches: [plugin/src/pane/pane-state.ts, plugin/hooks/register.tsx, plugin/defaults/config.yaml, plugin/types/index.d.ts, plugin/test/unit/pane/, plugin/test/engine/, plugin/test/oracle/, plugin/test/fixtures/]
+touches: [plugin/src/pane/pane-state.ts, plugin/hooks/, plugin/defaults/config.yaml, plugin/types/index.d.ts, plugin/test/unit/pane/, plugin/test/engine/, plugin/test/oracle/, plugin/test/fixtures/]
 ---
 
 # The view state, the facet order, the folded nodes, the draft and the focus, is part of the pane's one state, and only its step function moves it
 
 The pane's state is one `PaneState` that a pure `step(state, event)` moves, returning its effects as data, for Submit, the transcript refresh and the settings.
-Six atoms in `plugin/hooks/register.tsx` are written outside it: `folds`, `focused`, `held`, `isKeysOpen`, `noting` and `draft`.
+Six atoms in `plugin/hooks/state.ts`, where the atoms and their writes are, are written outside it: `folds`, `focused`, `held`, `isKeysOpen`, `noting` and `draft`.
 This node moves them in, in the shape the item model gives them.
 
 - **The view state.**
@@ -50,7 +50,7 @@ This node moves them in, in the shape the item model gives them.
   It starts from `pane.facets` in `plugin/defaults/config.yaml`, is changed from the pane itself with no reload, and is kept in the plugin's `$.store` across sessions on the machine.
   The folds each node starts with are a setting beside it, `pane.folded`, a list of filters.
 - **Every change is an event.**
-  A toggle, a facet moved up or down, added or taken out, the ring moving, the keys panel, a control's press and the prompt's change are each an `Event` of the one union, and `register.tsx` has no `update` of the pane's state outside `dispatch`.
+  A toggle, a facet moved up or down, added or taken out, the ring moving, the keys panel, a control's press and the prompt's change are each an `Event` of the one union, and `plugin/hooks/state.ts`, where the atoms and their writes are, has no `update` of the pane's state but the one `dispatch` makes.
   The atoms `folds`, `focused`, `held`, `isKeysOpen`, `noting` and `draft` are gone.
 
 **Refactored as it goes:** `plugin/src/views/pane-state.ts` is one module of 900 lines; as each atom moves in, the state's parts, Submit, the refresh, the settings and the view, become a module each, with `step` composing their steps, so a part is read and tested alone.

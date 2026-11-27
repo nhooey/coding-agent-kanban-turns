@@ -1,0 +1,87 @@
+import { describe, test } from "node:test";
+import { expect } from "expect";
+
+import {
+  NO_LINT_NOTE,
+  contextAdded,
+  heldNoteText,
+  isAnswerEnd,
+  noteAfterCarried,
+  textWithNote,
+  turnEndNote,
+} from "../../../src/harness/lint-note.ts";
+import { lintReply, replyLintText } from "../../../src/harness/reply-lint.ts";
+import { INSTRUCTIONS } from "../../../src/protocol/instructions.ts";
+import { SETTINGS } from "../../fixtures/settings.ts";
+
+// A final response in the protocol's shape whose header's underline is too
+// short, and one of prose alone.
+const SHAPED = "✅ **Done:**  \n▔▔\n1. **One**\n";
+const PROSE = "The tests pass.\n";
+const OFF = { ...SETTINGS, lint: { "turn-end": false } };
+
+describe("isAnswerEnd", () => {
+  test("is true for a turn that ended on an answer, and for no other end", () => {
+    expect(["answer", "aborted", "error", ""].map(isAnswerEnd)).toEqual([true, false, false, false]);
+  });
+});
+
+describe("turnEndNote", () => {
+  test("is what the lint finds in an answer in the protocol's shape", () => {
+    expect(turnEndNote(SETTINGS, "answer", SHAPED)).toBe(replyLintText(lintReply(SHAPED)));
+    expect(turnEndNote(SETTINGS, "answer", SHAPED)).not.toBe("");
+  });
+
+  test("is empty for prose, a turn that didn't answer, the setting off or no settings", () => {
+    expect([
+      turnEndNote(SETTINGS, "answer", PROSE),
+      turnEndNote(SETTINGS, "aborted", SHAPED),
+      turnEndNote(OFF, "answer", SHAPED),
+      turnEndNote(null, "answer", SHAPED),
+    ]).toEqual(["", "", "", ""]);
+  });
+});
+
+describe("textWithNote", () => {
+  test("is the note alone where the text is the answer, else the text then the note", () => {
+    expect(textWithNote("the answer", "the answer", "note")).toBe("note");
+    expect(textWithNote("shown", "the answer", "note")).toBe("shown\n\nnote");
+  });
+});
+
+describe("heldNoteText", () => {
+  const held = { conversation: "c1", text: "note" };
+
+  test("is the note held for this conversation", () => {
+    expect(heldNoteText(held, "c1")).toBe("note");
+  });
+
+  test("is none for another conversation, or where nothing is held", () => {
+    expect(heldNoteText(held, "c2")).toBe("");
+    expect(heldNoteText(NO_LINT_NOTE, "")).toBe("");
+  });
+});
+
+describe("noteAfterCarried", () => {
+  const carried = { conversation: "c1", text: "note" };
+
+  test("clears the note a prompt carried", () => {
+    expect(noteAfterCarried({ ...carried }, carried)).toBe(NO_LINT_NOTE);
+  });
+
+  test("keeps one a later turn's end held since", () => {
+    const later = { conversation: "c1", text: "later" };
+
+    expect(noteAfterCarried(later, carried)).toBe(later);
+    expect(noteAfterCarried({ conversation: "c2", text: "note" }, carried).conversation).toBe("c2");
+  });
+});
+
+describe("contextAdded", () => {
+  test("is the instructions while owed, then the note where there is one", () => {
+    expect(contextAdded(true, "note")).toEqual([INSTRUCTIONS, "note"]);
+    expect(contextAdded(false, "note")).toEqual(["note"]);
+    expect(contextAdded(true, "")).toEqual([INSTRUCTIONS]);
+    expect(contextAdded(false, "")).toEqual([]);
+  });
+});

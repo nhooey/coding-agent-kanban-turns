@@ -1,6 +1,8 @@
 // The answers written in the prompt draft: reading them, and the draft once
 // an option or an action is clicked or a note written. No `$`, no I/O:
-// register.tsx reads the draft, calls these, and writes what they return.
+// hooks/presses.ts reads the draft, calls these, and writes what they
+// return; hooks/item-box.tsx reads the draft's answers to mark what it
+// picks in an item's box, under a reply and in the pane alike.
 
 import { asksQuestion } from "./answer-lines.ts";
 import { feedbackOfItem, isSameTurn, picksAny } from "./items.ts";

@@ -18,12 +18,16 @@ import {
   branchOf,
   branchToggle,
   countOf,
+  STEPS,
   countedLabel,
   doneLine,
+  drawnBranches,
   firstUnansweredIn,
   heldAfterFocus,
   heldAfterPick,
   isOpen,
+  isRingStop,
+  isStepInert,
   lineKey,
   paneGroups,
   paneStateOf,
@@ -226,6 +230,12 @@ describe("the pane's groups", () => {
     expect(paneGroups([], "", TURNS)).toEqual({ open: [], queued: [], done: [] });
   });
 
+  test("are drawn where they hold an item, in the pane's order", () => {
+    expect(drawnBranches(groupsOf([older1, newer1], [older1]))).toEqual(["open", "done"]);
+    expect(drawnBranches(groupsOf([older1], [], choose("", older1, "A")))).toEqual(["queued"]);
+    expect(drawnBranches(paneGroups([], "", TURNS))).toEqual([]);
+  });
+
   test("count a branch's items across its turns", () => {
     const got = groupsOf([older1, older2, newer1, newer2], [older1, older2, newer1]);
     expect(countOf(got.done)).toBe(3);
@@ -372,6 +382,16 @@ describe("the toggles", () => {
   });
 });
 
+describe("where the ring lands", () => {
+  test("counts for j and k on an item, a header or a control", () => {
+    expect(["b2c3d4e5.Decide.1.A", "open", "keys"].map(isRingStop)).toEqual([true, true, true]);
+  });
+
+  test("doesn't count on ↑ Previous or ↓ Next, which a hotkey leaves it on", () => {
+    expect([STEPS.previous, STEPS.next].map(isRingStop)).toEqual([false, false]);
+  });
+});
+
 describe("the stops j and k move between", () => {
   const groups = groupsOf([older1, older2, newer1], [older1]);
   const keysOf = (folded: Folds, of = groups) => paneStops(of, folded).map((s) => s.key);
@@ -457,6 +477,18 @@ describe("the stops j and k move between", () => {
     expect(steppedStop(stops, "open", -1)).toBeUndefined();
     expect(steppedStop(stops, "done", 1)).toBeUndefined();
     expect(steppedStop([], "", 1)).toBeUndefined();
+  });
+
+  test("draw a step button dim exactly while it has no stop to move to", () => {
+    const stops = paneStops(groups, NO_FOLDS);
+    expect([
+      isStepInert(stops, "open", -1),
+      isStepInert(stops, "open", 1),
+      isStepInert(stops, "done", 1),
+      isStepInert(stops, "done", -1),
+      isStepInert(stops, "", 1),
+      isStepInert([], "", -1),
+    ]).toEqual([true, false, true, false, false, true]);
   });
 
   test("are an open item's notes field when it has no options", () => {

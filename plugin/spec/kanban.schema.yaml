@@ -60,7 +60,7 @@ definitions:
       # Each feedback has an entry in every table keyed by it: READERS and
       # SETTLING in src/items/answers.ts, SENDING in src/items/raised.ts,
       # NOTE_PLACEHOLDERS in src/views/view.ts and ANSWER_VIEWS in
-      # hooks/register.tsx.
+      # hooks/answers.tsx.
       feedback: { enum: [options, settling-words, none] }
   kind:
     type: object

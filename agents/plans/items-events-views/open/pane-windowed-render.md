@@ -4,7 +4,7 @@ state: approved
 kind: implementation
 part-of: items-events-views
 needs: [pane-facet-tree]
-touches: [plugin/hooks/register.tsx, plugin/src/pane/window.ts, plugin/src/pane/layout.ts, plugin/defaults/config.yaml, plugin/test/engine/, plugin/test/unit/]
+touches: [plugin/hooks/, plugin/src/pane/window.ts, plugin/src/pane/layout.ts, plugin/defaults/config.yaml, plugin/test/engine/, plugin/test/unit/]
 ---
 
 # The pane draws only the items in or near its scroll window, from cached item heights

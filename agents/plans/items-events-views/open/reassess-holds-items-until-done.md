@@ -4,7 +4,7 @@ state: approved
 kind: implementation
 part-of: items-events-views
 needs: [pane-facet-tree, item-tool-declares-events]
-touches: [plugin/spec/kanban.yaml, plugin/spec/kanban.schema.yaml, plugin/spec/fragments/, plugin/spec/cases/, plugin/src/items/, plugin/src/pane/, plugin/src/protocol/, plugin/hooks/register.tsx, plugin/defaults/config.yaml, plugin/test/unit/, plugin/test/engine/, README.md]
+touches: [plugin/spec/kanban.yaml, plugin/spec/kanban.schema.yaml, plugin/spec/fragments/, plugin/spec/cases/, plugin/src/items/, plugin/src/pane/, plugin/src/protocol/, plugin/hooks/, plugin/defaults/config.yaml, plugin/test/unit/, plugin/test/engine/, README.md]
 ---
 
 # A submitted reassess closes the pane and holds every item it covers as being reassessed until its turn ends, when each comes back open or closes as withdrawn

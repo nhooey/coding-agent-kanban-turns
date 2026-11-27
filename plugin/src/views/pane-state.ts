@@ -903,6 +903,18 @@ export const failingPress = (
   return press !== undefined && isLive(state, press) ? press : undefined;
 };
 
+/**
+ * What a read's answer that fails to step drops in its place, so no
+ * refresh waits on it: a transcript read's, its refresh; a settings read's,
+ * that read. None for any other event.
+ */
+export const droppedOf = (event: Event): Event | undefined =>
+  event.type === "transcript-read"
+    ? { type: "read-dropped", refresh: event.refresh }
+    : event.type === "settings-read"
+      ? { type: "settings-dropped", read: event.read }
+      : undefined;
+
 /** What Submit shows: whether a press would do nothing now, and what the pane says of the last one. */
 export const submitShown = (
   submit: Submit,

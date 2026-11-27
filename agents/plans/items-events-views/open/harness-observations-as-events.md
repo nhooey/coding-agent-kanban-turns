@@ -4,7 +4,7 @@ state: approved
 kind: implementation
 part-of: items-events-views
 needs: [item-event-reducer, task-list-matches-pending]
-touches: [plugin/src/transcript/claude-code.ts, plugin/src/items/, plugin/src/pane/pane-state.ts, plugin/hooks/register.tsx, plugin/spec/kanban.yaml, plugin/cli/neutral.ts, plugin/types/index.d.ts, plugin/test/unit/, plugin/test/engine/]
+touches: [plugin/src/transcript/claude-code.ts, plugin/src/items/, plugin/src/pane/pane-state.ts, plugin/hooks/, plugin/spec/kanban.yaml, plugin/cli/neutral.ts, plugin/types/index.d.ts, plugin/test/unit/, plugin/test/engine/]
 ---
 
 # What the harness and the trackers report, a finished shell, a subagent's end or a merged pull request, reaches the fold as observations

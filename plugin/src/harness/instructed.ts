@@ -1,6 +1,6 @@
 // Whether the agent's instructions still have to reach this conversation,
-// read from the session's transcript. No `$`, no I/O: register.tsx reads the
-// file and hands its text here. Beside the Claude Code adapter,
+// read from the session's transcript. No `$`, no I/O: hooks/instructions.ts
+// reads the file and hands its text here. Beside the Claude Code adapter,
 // claude-code.ts, this is the one module that reads Claude
 // Code's records themselves: what settles items reads neutral turns, and
 // this reads the records for a question no turn holds.

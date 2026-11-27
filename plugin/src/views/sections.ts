@@ -501,3 +501,25 @@ export const steppedStop = (
     ? (step > 0 ? stops[0] : stops.at(-1))?.key
     : stops[at + step]?.key;
 };
+
+/** Whether the pane's `↓ Next` (`step` 1) or `↑ Previous` (-1) is drawn dim: while the ring has no stop to move to that way. */
+export const isStepInert = (
+  stops: readonly Stop[],
+  focused: string,
+  step: 1 | -1,
+): boolean => steppedStop(stops, focused, step) === undefined;
+
+/**
+ * The keys of the buttons that move the focus ring between items: a ring
+ * a hotkey leaves on one of them is no item's, so j and k don't count from
+ * it.
+ */
+export const STEPS = { next: "next", previous: "previous" } as const;
+
+/** Whether j and k count from the element `key` names when the ring lands there: from anything but ↑ Previous and ↓ Next. */
+export const isRingStop = (key: string): boolean =>
+  key !== STEPS.next && key !== STEPS.previous;
+
+/** The branches the pane draws, in its order: those with an item in them. */
+export const drawnBranches = (groups: PaneGroups): readonly Branch[] =>
+  BRANCHES.filter((branch) => groups[branch].length > 0);

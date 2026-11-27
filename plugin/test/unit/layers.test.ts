@@ -3,13 +3,15 @@ import { expect } from "expect";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { parseSync } from "@swc/core";
 import { cruise } from "dependency-cruiser";
 import type { ICruiseResult } from "dependency-cruiser";
 import extractDepcruiseOptions from "dependency-cruiser/config-utl/extract-depcruise-options";
 
+import { nodesIn, parsedModule } from "../fixtures/syntax.ts";
+import type { SyntaxNode } from "../fixtures/syntax.ts";
+
 // The plugin's folder, the dependency check's rules in it, and the fixture
-// core the rules are tried on.
+// core and hooks the rules are tried on.
 const PLUGIN = join(import.meta.dirname, "..", "..");
 const RULES = join(PLUGIN, ".dependency-cruiser.json");
 const FIXTURES = join(PLUGIN, "test", "fixtures", "layers");
@@ -47,10 +49,10 @@ type Violation = readonly string[];
 const sorted = (violations: readonly Violation[]): readonly Violation[] =>
   [...violations].sort((a, b) => a.join(" ").localeCompare(b.join(" ")));
 
-/** Each violation the rules find in the fixture core. */
+/** Each violation the rules find in the fixture core and the fixture hooks. */
 const fixtureViolations = async (): Promise<readonly Violation[]> => {
   const options = await extractDepcruiseOptions(RULES);
-  const { output } = await cruise(["src"], { ...options, baseDir: FIXTURES });
+  const { output } = await cruise(["src", "hooks"], { ...options, baseDir: FIXTURES });
 
   return sorted(
     (output as ICruiseResult).summary.violations.map((violation) => [
@@ -86,19 +88,8 @@ const wrongWays = (): readonly Violation[] =>
     ];
   });
 
-/** A parsed module's nodes, the module's own among them, depth first. */
-const nodesIn = (value: unknown): readonly Readonly<Record<string, unknown>>[] =>
-  Array.isArray(value)
-    ? value.flatMap(nodesIn)
-    : typeof value === "object" && value !== null
-      ? [
-          ...("type" in value ? [value as Readonly<Record<string, unknown>>] : []),
-          ...Object.values(value).flatMap(nodesIn),
-        ]
-      : [];
-
 /** What a node is of the imports the dependency check doesn't see: an import type, `import("x").T`, or a dynamic import; undefined for any other node. */
-const inlineImportOf = (node: Readonly<Record<string, unknown>>): string | undefined =>
+const inlineImportOf = (node: SyntaxNode): string | undefined =>
   node.type === "TsImportType"
     ? "import type"
     : node.type === "CallExpression" &&
@@ -111,7 +102,7 @@ const inlineImportOf = (node: Readonly<Record<string, unknown>>): string | undef
 
 /** The inline imports a module's text holds, as swc parses it, in its order. */
 const inlineImportsIn = (text: string): readonly string[] =>
-  nodesIn(parseSync(text, { syntax: "typescript", target: "es2022" })).flatMap(
+  nodesIn(parsedModule(text)).flatMap(
     (node) => inlineImportOf(node) ?? [],
   );
 
@@ -122,10 +113,12 @@ const modulesIn = (folder: string): readonly string[] =>
     .sort();
 
 describe("the dependency check's rules", () => {
-  test("refuse every import the layer table forbids, an effect in the core and a cycle, and nothing else", async () => {
+  test("refuse every import the layer table forbids, an effect in the core and a cycle, in the core or among the hooks, and nothing else", async () => {
     expect(await fixtureViolations()).toEqual(
       sorted([
         ...wrongWays(),
+        ["no-cycle", "hooks/first.ts", "hooks/second.ts"],
+        ["no-cycle", "hooks/fourth.tsx", "hooks/third.tsx"],
         ["no-cycle", "src/json/first.ts", "src/json/second.ts"],
         ["no-engine-in-core", "src/text/engine.ts", "claude-code"],
         ["no-node-built-in-in-core", "src/text/clock.ts", "timers"],
@@ -148,6 +141,17 @@ describe("the dependency check's rules", () => {
     ] as const) {
       expect(found).toContainEqual(["not-in-allowed", `src/${from}/wrong.ts`, `src/${to}/leaf.ts`]);
     }
+  });
+});
+
+describe("the dependency check's script", () => {
+  test("cruises the core and every edge, the hooks among them, under the rules and nothing else", () => {
+    const manifest = JSON.parse(readFileSync(join(PLUGIN, "package.json"), "utf8")) as {
+      scripts: Readonly<Record<string, string>>;
+    };
+    const words = (manifest.scripts.layers ?? "").split(" ").filter((word) => word !== "");
+
+    expect(words).toEqual(["depcruise", "src", ...EDGES, "--config", ".dependency-cruiser.json"]);
   });
 });
 

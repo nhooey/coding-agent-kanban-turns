@@ -4,7 +4,7 @@
 // goes by, the Decide items a tool call raised. The core reads only the
 // turns. instructed.ts reads the same records for one other question,
 // whether the agent's instructions reached the conversation. No `$`, no
-// I/O: register.tsx reads the file and hands its text here.
+// I/O: hooks/effects.ts reads the file and hands its text here.
 //
 // A turn opens on a `user` record, not a sidechain, not a compaction's
 // summary and not a shell command's output, that one of these wrote:

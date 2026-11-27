@@ -188,6 +188,10 @@ export const submitStep = (draft: string, isBusy: boolean): SubmitStep =>
       ? { refuse: NEEDS_ENTER_TEXT }
       : { send: draft };
 
+/** Whether the pane's Submit is drawn dim: while a press of it would do nothing. */
+export const isSubmitInert = (draft: string, isBusy: boolean): boolean =>
+  "skip" in submitStep(draft, isBusy);
+
 /** The key of an item's notes field in the pane. */
 export const notesKey = (item: ListedItem): string => `${refOf(item)}.notes`;
 
@@ -395,6 +399,12 @@ export const actionLead = (
     widestCells([marks.chosen, marks.sent]),
   );
 
+/** What the pane's `🔄 Reassess` opens on: the `marks.chosen` setting while the draft holds its `reassess` line, else its button's glyph. */
+export const reassessGlyph = (
+  draft: string,
+  marks: Pick<Settings["marks"], "chosen" | "buttons">,
+): string => (hasReassess(draft) ? marks.chosen : marks.buttons.reassess);
+
 /** The settling word the answer that made an item Done gave, sent or read; empty when something else did. */
 export const sentWord = (settlement: Settlement | undefined): string =>
   settlement?.how === "worded" || settlement?.how === "sent-word"
@@ -506,6 +516,13 @@ export const answeredText = (answered: number, open: number): string =>
 export const pickedText = (picked: number, noteMark: string): string =>
   picked > 0 ? `${noteMark} ${picked} picked` : "";
 
+/** One piece of the line above the prompt after `🖥️ Kanban`: its key, and its text. */
+export type LinePiece = Readonly<{ key: string; text: string }>;
+
+/** The pieces the line above the prompt draws, in order: each that says something, an empty one left out with its divider. */
+export const drawnPieces = (pieces: readonly LinePiece[]): readonly LinePiece[] =>
+  pieces.filter((piece) => piece.text !== "");
+
 /** One row of the pane's keys panel: a key, and what it does. */
 export type KeyRow = Readonly<{ key: string; does: string }>;
 
@@ -544,6 +561,10 @@ export const keyRows = (
     does: "close the pane, as the x in its top right does",
   },
 ];
+
+/** How wide the keys panel's key column is: its widest key, in cells, and the gap before what the key does. */
+export const keysColumnWidth = (rows: readonly KeyRow[]): number =>
+  widestCells(rows.map((row) => row.key)) + LAYOUT.labelGap;
 
 /** What the engine says of a tool row or its result line. */
 export type ToolRow = Readonly<{

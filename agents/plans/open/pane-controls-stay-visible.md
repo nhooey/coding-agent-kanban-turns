@@ -2,7 +2,7 @@
 title: The pane's header row and footer stay in sight while its items scroll
 state: approved
 kind: end-state
-touches: [plugin/hooks/register.tsx, plugin/test/engine/, README.md]
+touches: [plugin/hooks/, plugin/test/engine/, README.md]
 ---
 
 # The pane's header row and footer stay in sight while its items scroll

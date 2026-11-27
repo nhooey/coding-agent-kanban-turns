@@ -13,5 +13,5 @@
     "types": ["node"]
   },
   "include": ["cli", "src", "test", "tools"],
-  "exclude": ["test/engine"]
+  "exclude": ["test/engine", "test/fixtures/layers/hooks/*.tsx"]
 }

@@ -4,7 +4,7 @@ state: proposed
 kind: implementation
 part-of: kanban-next-chunk
 needs: [kanban-items-name-what-they-free, mod-open-items-state, protocol-spec-data, kanban-cli-adapter, plugin-tools-replace-skill-scripts]
-touches: [plugin/spec/kanban.yaml, plugin/spec/cases/, plugin/src/items/chunk.ts, plugin/test/unit/items/chunk.test.ts, plugin/cli/, plugin/hooks/register.tsx]
+touches: [plugin/spec/kanban.yaml, plugin/spec/cases/, plugin/src/items/chunk.ts, plugin/test/unit/items/chunk.test.ts, plugin/cli/, plugin/hooks/]
 ---
 
 # The chunk is picked by a pure function over the open items, what they free and what earlier chunks showed

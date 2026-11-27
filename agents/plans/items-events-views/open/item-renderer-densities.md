@@ -4,7 +4,7 @@ state: approved
 kind: implementation
 part-of: items-events-views
 needs: [item-event-reducer, hooks-split-by-concern]
-touches: [plugin/src/pane/, plugin/hooks/register.tsx, plugin/defaults/config.yaml, plugin/src/config/config.ts, plugin/types/index.d.ts, plugin/test/unit/pane/, plugin/test/engine/]
+touches: [plugin/src/pane/, plugin/hooks/, plugin/defaults/config.yaml, plugin/src/config/config.ts, plugin/types/index.d.ts, plugin/test/unit/pane/, plugin/test/engine/]
 ---
 
 # One renderer draws an item as a chip, a line or a card, its marks from the spec and its controls from the transition table
@@ -77,7 +77,11 @@ touches: [plugin/src/pane/, plugin/hooks/register.tsx, plugin/defaults/config.ya
 - **Marks.**
   A kind's, a preset's and a state's glyph are the protocol's, from the spec; the marks the pane adds, such as the chosen mark, and every colour are settings.
 
+**Refactored as it goes:** the decisions [hooks-split-by-concern](../../items-events-views-refactor/closed/hooks-split-by-concern.md)'s table leaves in an item's box and a reply's cut lists, which list's boxes go in a cut list's place and none for a list with no items, a Done item's settlement, note and note's press, whether an item's notes field takes the focus, whether an option or an action is chosen or sent, and a separator only where there's something to part, each move into the core as a pure function with a test, or are deleted with the box they belong to.
+
 Checks:
+
+- no condition the table names in `reply.tsx`, `item-box.tsx` or `answers.tsx` is left in a hooks module;
 
 - unit tests in `plugin/test/unit/pane/` for each density of a task and a question, open, active and closed, and as text;
 - a property test over random items that a card's controls are the transitions the person may fire on it, one control each, and that a closed item offers `reopen` alone;

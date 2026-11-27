@@ -136,6 +136,7 @@ A picked answer that isn't sent is no item state: it's a line of the draft's tex
   Tests find a `!` command's bash output, followed by the agent's `resolve`, closing its item, and an item whose target is already in place resolved with no run; in a live session, a task whose command the person ran doesn't show as open in the next turn.
 - **The architecture still holds.**
   [The refactor plan](../../items-events-views-refactor/open/items-events-views-refactor.md)'s checks pass with the model built, and its unused-exports check lists no exception.
+  No hooks module holds a condition that isn't about the engine's API, and [hooks-split-by-concern](../../items-events-views-refactor/closed/hooks-split-by-concern.md)'s table of the conditions left in the hooks' drawing lists none.
 - **Nothing is kept for the lists.**
   A search of `plugin/` finds no reader of an older reply's or reference's form, no importer of an earlier session, and no setting, warning or branch that exists only for a session begun before the cut-over.
 - **In a live session,** an item the agent raises through the tool shows in the reply at its reference, in the pane and in the count line; an answer from a control or typed as `12.B` closes it in all three; and a rewind to before the raise removes it from all three.
@@ -154,7 +155,7 @@ This plan's nodes wait on them across the two plans:
 
 - [item-model-in-spec](../closed/item-model-in-spec.md) on [compatibility-code-deleted](../../items-events-views-refactor/closed/compatibility-code-deleted.md);
 - [item-event-reducer](item-event-reducer.md) on [core-folders-are-layers](../../items-events-views-refactor/closed/core-folders-are-layers.md);
-- [item-tool-declares-events](item-tool-declares-events.md) and [item-renderer-densities](item-renderer-densities.md) on [hooks-split-by-concern](../../items-events-views-refactor/open/hooks-split-by-concern.md);
+- [item-tool-declares-events](item-tool-declares-events.md) and [item-renderer-densities](item-renderer-densities.md) on [hooks-split-by-concern](../../items-events-views-refactor/closed/hooks-split-by-concern.md);
 - [reply-prose-readers-retired](reply-prose-readers-retired.md) on [unused-exports-checked](../../items-events-views-refactor/open/unused-exports-checked.md).
 
 What is better refactored by the node that rewrites it is named there, under **Refactored as it goes**: the spec's build step by section in [item-model-in-spec](../closed/item-model-in-spec.md), the pane's state module in [pane-view-state](pane-view-state.md), and the `gh` reader's move to the artefacts layer in [harness-observations-as-events](harness-observations-as-events.md).

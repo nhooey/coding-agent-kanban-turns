@@ -4,7 +4,7 @@ state: approved
 kind: implementation
 part-of: items-events-views
 needs: [item-tool-declares-events, item-renderer-densities, item-reference-grammar]
-touches: [plugin/src/transcript/reply.ts, plugin/src/pane/links.ts, plugin/src/lint/reply.ts, plugin/hooks/register.tsx, plugin/spec/kanban.yaml, plugin/spec/fragments/, plugin/src/protocol/instructions.ts, plugin/test/unit/, plugin/test/engine/, README.md]
+touches: [plugin/src/transcript/reply.ts, plugin/src/pane/links.ts, plugin/src/lint/reply.ts, plugin/hooks/, plugin/spec/kanban.yaml, plugin/spec/fragments/, plugin/src/protocol/instructions.ts, plugin/test/unit/, plugin/test/engine/, README.md]
 ---
 
 # A reply refers to items by id, each reference drawn from the events as a link to its item, and its prose restates nothing the events hold

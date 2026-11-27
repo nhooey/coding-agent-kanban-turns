@@ -4,7 +4,7 @@ state: approved
 kind: implementation
 part-of: items-events-views
 needs: [pane-facet-tree, reply-refers-to-items, harness-observations-as-events, derived-skill-follows-items, reassess-holds-items-until-done, unused-exports-checked]
-touches: [plugin/src/items/, plugin/src/pane/, plugin/src/transcript/, plugin/src/lint/reply.ts, plugin/src/protocol/, plugin/hooks/register.tsx, plugin/cli/, plugin/spec/kanban.yaml, plugin/spec/kanban.schema.yaml, plugin/spec/fragments/, plugin/spec/cases/, plugin/defaults/config.yaml, plugin/types/index.d.ts, plugin/test/, README.md, AGENTS.md]
+touches: [plugin/src/items/, plugin/src/pane/, plugin/src/transcript/, plugin/src/lint/reply.ts, plugin/src/protocol/, plugin/hooks/, plugin/cli/, plugin/spec/kanban.yaml, plugin/spec/kanban.schema.yaml, plugin/spec/fragments/, plugin/spec/cases/, plugin/defaults/config.yaml, plugin/types/index.d.ts, plugin/test/, README.md, AGENTS.md]
 ---
 
 # No reader takes an item from a reply's prose, and the list readers, the settlers, the roll-up and `kanban_options` are gone

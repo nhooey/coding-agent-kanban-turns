@@ -17,6 +17,7 @@ import {
   rollUpDraft,
   runsOf,
   tagOf,
+  unreadSettingsText,
   unreadText,
 } from "../../../src/items/roll-up.ts";
 import { lintReply } from "../../../src/harness/reply-lint.ts";
@@ -304,5 +305,17 @@ describe("unreadText", () => {
       "What earlier turns leave open could not be read: the transcript is gone.",
     );
     expect(unreadText("")).toBe("What earlier turns leave open could not be read.");
+  });
+});
+
+describe("unreadSettingsText", () => {
+  test("gives each of the settings' problems, in order, as why", () => {
+    expect(unreadSettingsText(["config.yaml: keys.next is not a string", "keys.help is unknown"])).toBe(
+      "What earlier turns leave open could not be read: config.yaml: keys.next is not a string; keys.help is unknown.",
+    );
+  });
+
+  test("says no why for no problem", () => {
+    expect(unreadSettingsText([])).toBe("What earlier turns leave open could not be read.");
   });
 });

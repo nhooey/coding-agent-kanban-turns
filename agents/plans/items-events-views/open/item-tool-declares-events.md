@@ -4,7 +4,7 @@ state: approved
 kind: implementation
 part-of: items-events-views
 needs: [item-event-reducer, task-list-matches-pending, hooks-split-by-concern]
-touches: [plugin/hooks/register.tsx, plugin/src/protocol/tools.ts, plugin/src/transcript/claude-code.ts, plugin/spec/kanban.yaml, plugin/spec/fragments/tool.md, plugin/src/protocol/instructions.ts, plugin/test/unit/protocol/, plugin/test/unit/transcript/, plugin/test/engine/tools.test.tsx]
+touches: [plugin/hooks/, plugin/src/protocol/tools.ts, plugin/src/transcript/claude-code.ts, plugin/spec/kanban.yaml, plugin/spec/fragments/tool.md, plugin/src/protocol/instructions.ts, plugin/test/unit/protocol/, plugin/test/unit/transcript/, plugin/test/engine/tools.test.tsx]
 ---
 
 # The agent declares items and their changes through one tool, which checks each event against the transition table and gives back the ids
