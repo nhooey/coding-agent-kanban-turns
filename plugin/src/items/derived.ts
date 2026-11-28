@@ -7,7 +7,7 @@
 
 import { NOTE, hasEffect } from "../protocol/item-model.ts";
 import type { SpecItem } from "../protocol/item-model.ts";
-import type { EventOf, ItemShape, Note } from "../../types/index.d.ts";
+import type { EventOf, ItemShape, ItemWords, Note } from "../../types/index.d.ts";
 import type { Board, Context } from "./board.ts";
 import { queued } from "./fold.ts";
 import { holds } from "./predicates.ts";
@@ -15,12 +15,13 @@ import { ARG } from "./shapes.ts";
 
 /**
  * What a derived field reads besides the board: the link targets' statuses;
- * the pending events, the draft's parse; the turn that's running and the
- * latest turn, by id; and the time, with how long a watch may be silent.
+ * the pending events and the person's pending words about items, the
+ * draft's parse; the turn that's running and the latest turn, by id; and
+ * the time, with how long a watch may be silent.
  */
 export type View<M extends ItemShape = SpecItem> = Context &
   Readonly<{
-    pending?: readonly EventOf<M>[];
+    pending?: readonly (EventOf<M> | ItemWords)[];
     running?: string;
     latest?: string;
     now?: number;

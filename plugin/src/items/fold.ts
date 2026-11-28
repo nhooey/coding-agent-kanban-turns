@@ -799,15 +799,18 @@ const recorded = (board: LBoard, event: LEvent, verdict: Verdict): LBoard =>
 /**
  * The person's words about an item stepped onto the board: decided by the
  * item's kind into the event they are, then judged as any event is; or
- * refused as given, as `item` where the log hasn't raised the item, and as
- * `verb` where its kind's words decide no event.
+ * refused as given, as `role` where their actor's class isn't the
+ * person's, as `item` where the log hasn't raised the item, and as `verb`
+ * where its kind's words decide no event.
  */
 const said = (model: L, board: LBoard, words: ItemWords, context: Context): LBoard => {
+  const person = classOf(words.by) === model.person;
   const item = itemAt(board.items, words.item);
-  const event = item === undefined ? undefined : eventOfWords(model, item.kind, words);
+  const event = !person || item === undefined ? undefined : eventOfWords(model, item.kind, words);
+  const reason: Reason = !person ? "role" : item === undefined ? "item" : "verb";
 
   return event === undefined
-    ? { ...board, refused: [...board.refused, { event: words, reason: item === undefined ? "item" : "verb" }] }
+    ? { ...board, refused: [...board.refused, { event: words, reason }] }
     : recorded(board, event, judged(model, board, event, context));
 };
 

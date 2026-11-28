@@ -314,6 +314,26 @@ describe("the person's words about an item", () => {
     expect([queued(MODEL, board, [words(2)]), project(MODEL, board, [words(2), words(5)]).items[1]?.state]).toEqual([[2], "closed"]);
     expect(project(MODEL, board, [words(5)]).refused).toEqual([{ event: words(5), reason: "item" }]);
   });
+
+  test("from an actor who isn't the person are refused as role, kept as given, on an item the actor owns too", () => {
+    const agents: ItemWords = { ...words(1), by: AGENT };
+    const board = folded([decision({ owner: AGENT }), agents]);
+
+    expect([board.refused, board.items[0]?.state]).toEqual([[{ event: agents, reason: "role" }], "open"]);
+  });
+
+  test("on a superseded question answer it at its head, where the two hold the same options", () => {
+    const board = folded([decision(), decision({ supersedes: [1] }), words(1)]);
+
+    expect([board.refused, board.items.map((item) => [item.state, item.resolution?.outcome])]).toEqual([
+      [],
+      [
+        ["closed", "superseded"],
+        ["closed", "answered"],
+      ],
+    ]);
+    expect(board.items[1]?.resolution?.payload).toEqual({ words: "Keep it simple" });
+  });
 });
 
 describe("a raise's links field", () => {

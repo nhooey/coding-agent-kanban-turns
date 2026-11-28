@@ -7,7 +7,7 @@ import { fold } from "../../../src/items/fold.ts";
 import type { Entry } from "../../../src/items/board.ts";
 import { inverseOf } from "../../../src/items/links.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
-import type { ItemShape } from "../../../types/index.d.ts";
+import type { ItemShape, ItemWords } from "../../../types/index.d.ts";
 import { AGENT, TURNS, decision, event, task } from "../../fixtures/events.ts";
 
 const MODEL = SPEC.item;
@@ -127,6 +127,13 @@ describe("queued", () => {
     expect(field([decision()], 1, "queued", { pending: [pick] })).toBe(true);
     expect(field([decision()], 1, "queued", { pending: [event("start", "user", { item: 1 })] })).toBe(false);
     expect(field([decision()], 1, "queued")).toBe(false);
+  });
+
+  test("holds of an item the person's pending words about it are accepted on, as the event its kind decides", () => {
+    const words: ItemWords = { item: 1, by: "user", in: SECOND, words: "Whichever builds" };
+
+    expect(field([decision()], 1, "queued", { pending: [words] })).toBe(true);
+    expect(field([decision()], 1, "queued", { pending: [{ ...words, item: 2 }] })).toBe(false);
   });
 });
 

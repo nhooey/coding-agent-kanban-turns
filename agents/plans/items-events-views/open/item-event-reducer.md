@@ -20,12 +20,13 @@ touches: [plugin/src/items/, plugin/src/protocol/item-model.ts, plugin/src/proto
   The golden cases and the CLI's stdin take the same field.
 - **The person's words about an item.**
   A turn's events and the log hold `ItemWords`, beside `EventOf` in `plugin/types/index.d.ts`: the person's words about an item, `12: words` in their own text, with no verb, as the item, the actor, the turn, the time where known, the words and the evidence.
-  What they are rests on the item's kind, which the text can't give, so the fold decides it: `eventOfWords(model, kind, words)` in `plugin/src/protocol/item-model.ts` reads the kind's `words`.
-  Where they say an answer, the words are the one event and outcome that answer the kind, the event on the item that closes it with an outcome argument and takes a payload, the outcome the kind's whose payload is an answer, the words its payload's words.
-  Where they say a note, the words are the one event a control of the form `words` fires on the kind, the words in its argument of type `words`.
-  No kind's or event's name is in the code, and the build step refuses a kind whose words decide no one event.
-  `step` decides the words by the item's kind, then judges the event they decide as any event: roles, conditions, payload; a pending one is decided and judged the same way.
-  The board's accepted events hold the event the words decided, so notes and the derived fields read it as any event; a refusal lists that event too, and the words as given where they decide none: refused as `item` where the log hasn't raised the item, as `verb` where its kind's words decide no event.
+  What they are rests on the item's kind, which the text can't give, so the fold decides it: `eventOfWords(model, kind, words)` in `plugin/src/protocol/item-model.ts` reads the kind's `words`, and judges each event and outcome for the person, the actor whose words they are.
+  Where they say an answer, the words are the one event and outcome that answer the kind for the person, the event on the item that closes it with an outcome argument and takes a payload, the outcome the kind's whose payload is an answer, the words its payload's words.
+  Where they say a note, the words are the one event a control of the form `words` fires on the kind that the person may fire, the words in its argument of type `words`.
+  No kind's or event's name is in the code, and the build step refuses a kind whose words decide no one event for the person: none, or more than one.
+  `step` decides the words by the item's kind, then judges the event they decide as any event: roles, conditions, payload; a pending one is decided and judged the same way, and the view's pending entries carry words as they carry events.
+  The board's accepted events hold the event the words decided, so notes and the derived fields read it as any event; a refusal lists that event too, and the words as given where they decide none: refused as `role` where their actor's class isn't the person's, as `item` where the log hasn't raised the item, as `verb` where its kind's words decide no event.
+  Words on a superseded question decide an answer, which goes on to its head as the person's event with a response does.
   A line that asks a question reaches the fold as a `note` already decided.
 - **One step.**
   `step(model, board, entry)` returns the board after a log entry.
@@ -33,6 +34,7 @@ touches: [plugin/src/items/, plugin/src/protocol/item-model.ts, plugin/src/proto
   A payload of the wrong shape takes in an event that would leave the open item it acts on without what its preset `requires`, whether it raises it, opens it again with a `reopen` or changes it, and a link's removal that would leave an open item it served, its own or its target, without it, a closed item never being checked; a `link` with no link, a `link` that would change nothing, a `link` that takes off a link of a relation that closes its target, as the removal can't open the target again, and a `note` with no words; a link to a target that opens as an item's, whatever its case and the space around it, but names no whole id, such as `item:01` or `Item:1`; and a `resolve` with no payload where its outcome takes one.
   The `raiser` role is held by the actor that raised the item and no other, matched exactly; a bare class names any actor of it only as an owner.
   Only an event's own links pass the link checks, so the build step refuses a `link-from` by a relation that closes its target or says who may link by it, and a `set` of the field of type `links`.
+  The fold trusts the fields it keeps itself, those its primitives read by name and the preset, so the build step refuses a `set` of any of them but `owner` and an `unset` of any but `resolution`, the two the transition table needs.
   An event's roles and conditions are judged before the outcome its item's kind lacks.
   A refused event leaves the items unchanged.
   The cycle check is pure and costs n log n in the items, as a growth test holds: it searches from each link the event adds, back toward that link's item, by a fold over a persistent stack and a persistent set of ordinals.
@@ -102,7 +104,7 @@ touches: [plugin/src/items/, plugin/src/protocol/item-model.ts, plugin/src/proto
 
 Checks:
 
-- the property tests above, in `plugin/test/unit/items/`, with `fast-check`, over logs whose actors include bare classes and whose entries include the person's words about items, and a test that the random logs reach each one's cases: accepted links, `cycle` refusals, accepted supersedes by the raiser and by the user, supersedes by another agent refused as `role`, among them one of an item a bare class raised, the person's words accepted and refused, a reassess withdrawing at its turn's end, and accepted pending events;
+- the property tests above, in `plugin/test/unit/items/`, with `fast-check`, over logs whose actors include bare classes and whose entries, and pending entries, include words about items, mostly the person's and now and then another actor's, and a test that the random logs reach each one's cases: accepted links, `cycle` refusals, accepted supersedes by the raiser and by the user, supersedes by another agent refused as `role`, among them one of an item a bare class raised, the person's words accepted and refused, a reassess withdrawing at its turn's end, and accepted pending events;
 - a test of `eventOfWords` on each kind of the spec's model and of the fixture's;
 - a unit test for each refusal, and for `headOf` over a chain and a fork;
 - a test that the cycle check's cost grows with the items, not with the paths through them;

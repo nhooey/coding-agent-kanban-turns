@@ -74,6 +74,87 @@ describe("the build step's item section", () => {
     );
   });
 
+  test("refuses a set or an unset of a field the fold keeps itself, but the set of the owner and the unset of the resolution", () => {
+    const { assign, reopen } = item.events;
+    const setting = (field: string) =>
+      problemsWith({
+        ...item,
+        events: { ...item.events, assign: { ...assign, args: { ...assign.args, [field]: "actor" }, effects: [{ set: field }] } },
+      });
+    const unsetting = (field: string) =>
+      problemsWith({ ...item, events: { ...item.events, reopen: { ...reopen, effects: [...reopen.effects, { unset: field }] } } });
+
+    expect(["raised-by", "kind", "preset", "id", "state"].map((field) => setting(field).filter((each) => each.includes("keeps itself")))).toEqual(
+      ["raised-by", "kind", "preset", "id", "state"].map((field) => [
+        inSpec(`the event assign sets ${field}, a field the fold keeps itself: of those, an event sets only owner`),
+      ]),
+    );
+    expect(["links", "owner", "kind", "raised-in"].map((field) => unsetting(field))).toEqual(
+      ["links", "owner", "kind", "raised-in"].map((field) => [
+        inSpec(`the event reopen unsets ${field}, a field the fold keeps itself: of those, an event unsets only resolution`),
+      ]),
+    );
+    expect([problemsWith(item), problemsWith(RENAMED_ITEM)]).toEqual([[], []]);
+  });
+
+  test("judges the person's words for the person: an outcome of an answer only an agent may give leaves one meaning", () => {
+    const { resolve: rule } = item.events;
+    const confirmed = {
+      ...item,
+      kinds: { ...item.kinds, question: { ...question, outcomes: [...question.outcomes, "confirmed"] } },
+      outcomes: { ...item.outcomes, confirmed: { payload: "answer" } },
+      events: {
+        ...item.events,
+        resolve: { ...rule, when: { outcome: [...(rule.when?.outcome ?? []), "confirmed"] } },
+      },
+    };
+
+    expect(problemsWith(confirmed)).toEqual([]);
+  });
+
+  test("refuses a question the person's words can't answer, where only an agent may answer it", () => {
+    const { resolve: rule } = item.events;
+
+    expect(
+      problemsWith({
+        ...item,
+        events: {
+          ...item.events,
+          resolve: {
+            ...rule,
+            by: rule.by.map((entry) =>
+              typeof entry !== "string" && entry.role === "user" ? { role: "user", when: { outcome: ["done", "dropped"] } } : entry,
+            ),
+          },
+        },
+      }),
+    ).toContain(inSpec("the kind question's words, answer, decide no one event that the person's words about a question could be"));
+  });
+
+  test("refuses a question the person's words answer two ways", () => {
+    const { resolve: rule } = item.events;
+
+    expect(
+      problemsWith({
+        ...item,
+        kinds: { ...item.kinds, question: { ...question, outcomes: [...question.outcomes, "confirmed"] } },
+        outcomes: { ...item.outcomes, confirmed: { payload: "answer" } },
+        events: {
+          ...item.events,
+          resolve: {
+            ...rule,
+            when: { outcome: [...(rule.when?.outcome ?? []), "confirmed"] },
+            by: rule.by.map((entry) =>
+              typeof entry !== "string" && entry.role === "user"
+                ? { role: "user", when: { outcome: [...(entry.when?.outcome ?? []), "confirmed"] } }
+                : entry,
+            ),
+          },
+        },
+      }),
+    ).toContain(inSpec("the kind question's words, answer, decide no one event that the person's words about a question could be"));
+  });
+
   test("refuses an event that sets the item's links field, which only a link effect adds, past its checks", () => {
     const { assign } = item.events;
 

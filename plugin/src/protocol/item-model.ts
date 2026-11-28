@@ -230,12 +230,19 @@ const argOfType = (rule: EventRule, type: string): string | undefined =>
 /** An event the person's words are, by its verb and its arguments. */
 type Decided = Readonly<{ verb: string; args: Readonly<Record<string, Json>> }>;
 
+/** Whether an event's condition, and some role entry's, allow the person to fire it with the facts, whatever role the person holds. */
+const forPerson = (model: ItemShape, rule: EventRule, facts: Facts): boolean => {
+  const theirs = { ...facts, actor: model.person };
+
+  return mayHold(rule.when, theirs) && rule.by.some((entry) => mayHold(whenOf(entry), theirs));
+};
+
 /**
- * Each event that answers an item of a kind with words, with its
- * arguments: one on the item that closes it with an outcome argument and
- * takes a payload, by each of the kind's outcomes whose payload is an
- * answer that the event's condition and some role's allow; the words its
- * payload's.
+ * Each event that answers an item of a kind with the person's words, with
+ * its arguments: one on the item that closes it with an outcome argument
+ * and takes a payload, by each of the kind's outcomes whose payload is an
+ * answer that the event's condition and some role's allow the person; the
+ * words its payload's.
  */
 const answersWith = (model: ItemShape, kind: string, shape: ItemKind, words: string): readonly Decided[] => {
   const outcomes = shape.outcomes.filter((outcome) => model.outcomes[outcome]?.payload === ANSWER_PAYLOAD);
@@ -247,31 +254,33 @@ const answersWith = (model: ItemShape, kind: string, shape: ItemKind, words: str
     return closing === undefined || payload === undefined || creates(rule) || !appliesTo(rule, kind, shape)
       ? []
       : outcomes
-          .filter(
-            (outcome) =>
-              mayHold(rule.when, { kind, outcome }) && rule.by.some((entry) => mayHold(whenOf(entry), { kind, outcome })),
-          )
+          .filter((outcome) => forPerson(model, rule, { kind, outcome }))
           .map((outcome) => ({ verb, args: { [closing]: outcome, [payload]: { words } } }));
   });
 };
 
-/** Each event a control of words fires on an item of a kind, with its arguments: the control's own, and the words in its event's argument of words. */
+/**
+ * Each event a control of words fires on an item of a kind that the
+ * person may fire, with its arguments: the control's own, and the words in
+ * its event's argument of words.
+ */
 const notesWith = (model: ItemShape, kind: string, shape: ItemKind, words: string): readonly Decided[] =>
   Object.values(model.controls).flatMap((control) => {
     const rule = control.form === WORDS_FORM ? model.events[control.event] : undefined;
     const arg = rule === undefined ? undefined : argOfType(rule, WORDS_ARG);
 
-    return rule === undefined || arg === undefined || !appliesTo(rule, kind, shape)
+    return rule === undefined || arg === undefined || !appliesTo(rule, kind, shape) || !forPerson(model, rule, { kind })
       ? []
       : [{ verb: control.event, args: { ...control.args, [arg]: words } }];
   });
 
 /**
  * The event the person's words about an item of a kind are, as the
- * kind's `words` say: where they're an answer, the one event and outcome
- * that answer the kind, the words its payload's words; where they're a
- * note, the one event a control of the form `words` fires on the kind,
- * the words in its argument of words. Undefined for a kind the model
+ * kind's `words` say, each judged for the person, whatever the entry's
+ * actor: where they're an answer, the one event and outcome that answer
+ * the kind, the words its payload's words; where they're a note, the one
+ * event a control of the form `words` fires on the kind, the words in its
+ * argument of words. Undefined for a kind the model
  * doesn't hold, or one whose words decide no one event, which the build
  * step refuses.
  */

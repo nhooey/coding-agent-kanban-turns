@@ -44,8 +44,9 @@ export type Accepted<M extends ItemShape = SpecItem> = Readonly<{
  * head, where the event was refused for it; `target` the item a link may
  * not be added to by the actor, for a link refused as `role`. The
  * person's words about an item are listed as the event they decide, and
- * as given where they decide none: on an item the log hasn't raised,
- * refused as `item`, or one whose kind's words decide no event, as `verb`.
+ * as given where they decide none: from an actor who isn't the person,
+ * refused as `role`; on an item the log hasn't raised, as `item`; or on
+ * one whose kind's words decide no event, as `verb`.
  */
 export type Refusal<M extends ItemShape = SpecItem> = Readonly<{
   event: EventOf<M> | ItemWords;

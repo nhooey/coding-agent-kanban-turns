@@ -147,12 +147,16 @@ const argsArb = (model: ItemShape, verb: string): fc.Arbitrary<Readonly<Record<s
 const byArb = (model: ItemShape): fc.Arbitrary<string> =>
   fc.oneof({ weight: 4, arbitrary: fc.constantFrom(...actorsOf(model)) }, { weight: 1, arbitrary: fc.constantFrom(...model.actors) });
 
-/** The person's random words about one of the first few items, undecided until the fold. */
+/**
+ * Random words about one of the first few items, undecided until the
+ * fold: mostly the person's, and now and then another actor's, which the
+ * fold refuses.
+ */
 export const wordsArb = (model: ItemShape): fc.Arbitrary<ItemWords> =>
   fc.record(
     {
       item: IDS,
-      by: fc.constant(model.person),
+      by: fc.oneof({ weight: 4, arbitrary: fc.constant(model.person) }, { weight: 1, arbitrary: byArb(model) }),
       in: fc.constantFrom(...TURNS),
       words: fc.constant("as I said"),
       evidence: fc.constant("prompt-1"),
@@ -185,6 +189,10 @@ export const eventArb = (model: ItemShape): fc.Arbitrary<EventOf<ItemShape>> =>
         { requiredKeys: ["verb", "by", "in", "args"] },
       ),
     );
+
+/** A random pending entry: mostly an event, now and then words about an item. */
+export const pendingArb = (model: ItemShape): fc.Arbitrary<EventOf<ItemShape> | ItemWords> =>
+  fc.oneof({ weight: 4, arbitrary: eventArb(model) }, { weight: 1, arbitrary: wordsArb(model) });
 
 /** A random entry: mostly events, now and then the person's words about an item, or a turn's end. */
 export const entryArb = (model: ItemShape): fc.Arbitrary<Entry<ItemShape>> =>

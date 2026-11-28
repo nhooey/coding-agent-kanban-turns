@@ -13,9 +13,9 @@ import type { Board, Entry } from "../../../src/items/board.ts";
 import { rolesOf } from "../../../src/items/actors.ts";
 import { FIELD_TYPE, fieldOfType } from "../../../src/items/shapes.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
-import type { EventOf, ItemOf, ItemShape } from "../../../types/index.d.ts";
+import type { EventOf, ItemOf, ItemShape, ItemWords } from "../../../types/index.d.ts";
 import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
-import { AGENT, actorsOf, event, eventArb, logArb, task } from "../../fixtures/events.ts";
+import { AGENT, actorsOf, event, eventArb, logArb, pendingArb, task } from "../../fixtures/events.ts";
 
 const MODELS: readonly Readonly<{ name: string; model: ItemShape }>[] = [
   { name: "the spec's", model: SPEC.item },
@@ -162,7 +162,7 @@ describe("the fold's invariants", () => {
 
       test("8. project equals the fold of the log with the pending events after it, and project of none is the fold", () => {
         fc.assert(
-          fc.property(logArb(model), fc.array(eventArb(model), { maxLength: 6 }), (log, pending) => {
+          fc.property(logArb(model), fc.array(pendingArb(model), { maxLength: 6 }), (log, pending) => {
             const board = fold(model, log);
 
             return (
@@ -176,7 +176,10 @@ describe("the fold's invariants", () => {
 
       test("9. the queued items are those an accepted pending event names, and with an event taken out, its item is as the fold alone has it", () => {
         /** Whether every item no accepted pending event names is as the fold alone has it. */
-        const unnamedUnchanged = (board: Board<ItemShape>, pending: readonly EventOf<ItemShape>[]): boolean => {
+        const unnamedUnchanged = (
+          board: Board<ItemShape>,
+          pending: readonly (EventOf<ItemShape> | ItemWords)[],
+        ): boolean => {
           const named = queued(model, board, pending);
           const projected = project(model, board, pending);
 
@@ -188,7 +191,7 @@ describe("the fold's invariants", () => {
         };
 
         fc.assert(
-          fc.property(logArb(model), fc.array(eventArb(model), { maxLength: 6 }), (log, pending) => {
+          fc.property(logArb(model), fc.array(pendingArb(model), { maxLength: 6 }), (log, pending) => {
             const board = fold(model, log);
             const projected = project(model, board, pending);
             const accepted = projected.accepted.slice(board.accepted.length);
@@ -364,22 +367,50 @@ describe("the fold's invariants", () => {
         ).toBe(true);
       });
 
+      // Each words entry of the random logs, by whether its actor is of the person's class, with the verdict `step` gave it.
+      const wordsVerdicts = logs.flatMap((log) =>
+        log.reduce<
+          Readonly<{
+            board: Board<ItemShape>;
+            verdicts: readonly Readonly<{ person: boolean; accepted: boolean; reason?: string }>[];
+          }>
+        >(
+          (sofar, entry) => {
+            const board = step(model, sofar.board, entry);
+            const accepted = board.accepted.length > sofar.board.accepted.length;
+
+            return {
+              board,
+              verdicts: isWords(entry)
+                ? [
+                    ...sofar.verdicts,
+                    {
+                      person: classOf(entry.by) === model.person,
+                      accepted,
+                      ...(accepted ? {} : { reason: board.refused.at(-1)?.reason }),
+                    },
+                  ]
+                : sofar.verdicts,
+            };
+          },
+          { board: emptyBoard<ItemShape>(), verdicts: [] },
+        ).verdicts,
+      );
+
       test("some of the person's words about an item are accepted, as the event the item's kind decides, and some refused", () => {
-        const verdicts = logs.flatMap((log) =>
-          log.reduce<Readonly<{ board: Board<ItemShape>; verdicts: readonly boolean[] }>>(
-            (sofar, entry) => {
-              const board = step(model, sofar.board, entry);
+        expect([
+          wordsVerdicts.some((verdict) => verdict.person && verdict.accepted),
+          wordsVerdicts.some((verdict) => verdict.person && !verdict.accepted),
+        ]).toEqual([true, true]);
+      });
 
-              return {
-                board,
-                verdicts: isWords(entry) ? [...sofar.verdicts, board.accepted.length > sofar.board.accepted.length] : sofar.verdicts,
-              };
-            },
-            { board: emptyBoard<ItemShape>(), verdicts: [] },
-          ).verdicts,
-        );
+      test("words about an item from an actor who isn't the person are each refused as role, and some are drawn", () => {
+        const others = wordsVerdicts.filter((verdict) => !verdict.person);
 
-        expect([verdicts.includes(true), verdicts.includes(false)]).toEqual([true, true]);
+        expect([others.length > 0, others.every((verdict) => !verdict.accepted && verdict.reason === "role")]).toEqual([
+          true,
+          true,
+        ]);
       });
 
       test("some supersedes are by the item's raiser and accepted, some by the person and accepted, and some by another agent and refused as role, naming the item", () => {

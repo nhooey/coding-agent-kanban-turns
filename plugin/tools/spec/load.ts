@@ -350,6 +350,18 @@ const RESPONSE_TYPE = "response";
 /** The field type of an item's links. */
 const LINKS_TYPE = "links";
 
+/**
+ * The fields the fold keeps itself, which an event's `set` or `unset` may
+ * change only as the transition table needs: the owner, which an assign
+ * sets, and the resolution, which a reopen unsets.
+ */
+const SETTABLE: readonly string[] = ["owner"];
+const UNSETTABLE: readonly string[] = ["resolution"];
+
+/** Whether a field is one the fold keeps itself: one its primitives read by name, or the preset, by its type. */
+const foldKeeps = (item: ItemShape, field: string): boolean =>
+  Object.hasOwn(PRIMITIVE_FIELDS, field) || item.fields[field] === PRESET_TYPE;
+
 /** The field type that holds text, whose default is any string. */
 const TEXT_TYPE = "text";
 
@@ -677,7 +689,9 @@ const linkProblems = (
 /**
  * What's wrong with an event's effects: a field it sets or unsets that the
  * item doesn't have, or sets from an argument it doesn't take, or the
- * response or the links, which no `set` edits; an outcome
+ * response or the links, which no `set` edits; a field the fold keeps
+ * itself that it sets, but the owner, or unsets, but the resolution, since
+ * the fold trusts each to hold what its own primitives gave it; an outcome
  * it closes with that the section doesn't define, or an argument it closes
  * with that isn't an outcome it takes; and each `link-to` and `link-from`'s
  * problems.
@@ -701,10 +715,23 @@ const effectProblems = (item: ItemShape, name: string, event: EventRule): readon
           ...(item.fields[effect.set] === LINKS_TYPE
             ? [`the event ${name} sets ${effect.set}, the item's links, which only a link effect adds, so that each passes its checks`]
             : []),
+          ...(foldKeeps(item, effect.set) &&
+          !SETTABLE.includes(effect.set) &&
+          item.fields[effect.set] !== RESPONSE_TYPE &&
+          item.fields[effect.set] !== LINKS_TYPE
+            ? [
+                `the event ${name} sets ${effect.set}, a field the fold keeps itself: of those, an event sets only ${inWords(SETTABLE)}`,
+              ]
+            : []),
         ]),
     ...(effect.unset === undefined || item.fields[effect.unset] !== undefined
       ? []
       : [`the event ${name} unsets ${effect.unset}, which isn't an item field`]),
+    ...(effect.unset === undefined || !foldKeeps(item, effect.unset) || UNSETTABLE.includes(effect.unset)
+      ? []
+      : [
+          `the event ${name} unsets ${effect.unset}, a field the fold keeps itself: of those, an event unsets only ${inWords(UNSETTABLE)}`,
+        ]),
     ...(effect.close === undefined || item.outcomes[effect.close] !== undefined
       ? []
       : [`the event ${name} closes with the outcome ${effect.close}, ${UNDEFINED}`]),
@@ -1057,7 +1084,9 @@ const transitionProblems = (item: ItemShape): readonly string[] => {
  * event moves an item into; an event naming a state, a kind, an outcome,
  * an actor, a field or an argument it doesn't have, asking for evidence it
  * takes no argument of, setting a response or the links, which no `set`
- * edits, having, as an event about the session, an effect but a `close`,
+ * edits, setting a field the fold keeps itself but the owner or unsetting
+ * one but the resolution, having, as an event about the session, an
+ * effect but a `close`,
  * which the fold applies to none, linking by a relation with no item
  * target, or giving other items links, unchecked, by a relation that
  * closes its target or says who may link by it, closing an item into no
