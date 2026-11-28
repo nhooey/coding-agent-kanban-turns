@@ -240,14 +240,20 @@ const forPerson = (model: ItemShape, rule: EventRule, facts: Facts): boolean => 
   return mayHold(rule.when, theirs) && rule.by.some((entry) => mayHold(whenOf(entry), theirs));
 };
 
+/** How an answer's payload reads the person's words: which letters they pick, or the words themselves. */
+export type AnswerReading = (words: string) => Readonly<{ letters: readonly string[] } | { words: string }>;
+
+/** The reading that leaves the person's words as words: the one the model alone gives, knowing no letters. */
+export const ANSWER_IN_WORDS: AnswerReading = (words) => ({ words });
+
 /**
  * Each event that answers an item of a kind with the person's words, with
  * its arguments: one on the item that closes it with an outcome argument
  * and takes a payload, by each of the kind's outcomes whose payload is an
- * answer that the event's condition and some role's allow the person; the
- * words its payload's.
+ * answer that the event's condition and some role's allow the person; its
+ * payload the words as `reading` reads them.
  */
-const answersWith = (model: ItemShape, kind: string, shape: ItemKind, words: string): readonly Decided[] => {
+const answersWith = (model: ItemShape, kind: string, shape: ItemKind, words: string, reading: AnswerReading): readonly Decided[] => {
   const outcomes = shape.outcomes.filter((outcome) => model.outcomes[outcome]?.payload === ANSWER_PAYLOAD);
 
   return Object.entries(model.events).flatMap(([verb, rule]) => {
@@ -258,7 +264,7 @@ const answersWith = (model: ItemShape, kind: string, shape: ItemKind, words: str
       ? []
       : outcomes
           .filter((outcome) => forPerson(model, rule, { kind, outcome }))
-          .map((outcome) => ({ verb, args: { [closing]: outcome, [payload]: { words } } }));
+          .map((outcome) => ({ verb, args: { [closing]: outcome, [payload]: reading(words) } }));
   });
 };
 
@@ -281,19 +287,27 @@ const notesWith = (model: ItemShape, kind: string, shape: ItemKind, words: strin
  * The event the person's words about an item of a kind are, as the
  * kind's `words` say, each judged for the person, whatever the entry's
  * actor: where they're an answer, the one event and outcome that answer
- * the kind, the words its payload's words; where they're a note, the one
- * event a control of the form `words` fires on the kind, the words in its
- * argument of words. Undefined for a kind the model
- * doesn't hold, or one whose words decide no one event, which the build
- * step refuses.
+ * the kind, its payload the words as `reading` reads them, words by
+ * default, and the letters of words that are exactly a pick by
+ * `answerOfWords` in picks.ts, which the fold passes; where they're a
+ * note, the one event a control of the form `words` fires on the kind,
+ * the words in its argument of words as they are, a bare letter too.
+ * Which event is decided by the model and the kind alone, whatever the
+ * reading. Undefined for a kind the model doesn't hold, or one whose words
+ * decide no one event, which the build step refuses.
  */
-export const eventOfWords = (model: ItemShape, kind: string, entry: ItemWords): EventOf | undefined => {
+export const eventOfWords = (
+  model: ItemShape,
+  kind: string,
+  entry: ItemWords,
+  reading: AnswerReading = ANSWER_IN_WORDS,
+): EventOf | undefined => {
   const shape = model.kinds[kind];
   const decided =
     shape === undefined
       ? []
       : shape.words === WORDS.answer
-        ? answersWith(model, kind, shape, entry.words)
+        ? answersWith(model, kind, shape, entry.words, reading)
         : shape.words === WORDS.note
           ? notesWith(model, kind, shape, entry.words)
           : [];

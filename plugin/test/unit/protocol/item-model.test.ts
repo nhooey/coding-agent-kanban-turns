@@ -2,6 +2,7 @@ import { describe, test } from "node:test";
 import { expect } from "expect";
 
 import {
+  ANSWER_IN_WORDS,
   answerRuleOf,
   argOfType,
   eventOfWords,
@@ -12,6 +13,7 @@ import {
   personRoles,
 } from "../../../src/protocol/item-model.ts";
 import type { Firing } from "../../../src/protocol/item-model.ts";
+import { answerOfWords } from "../../../src/protocol/picks.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import type { ItemWords } from "../../../types/index.d.ts";
 import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
@@ -35,6 +37,35 @@ describe("eventOfWords", () => {
       ["query", { verb: "settle", ...SAID, args: { outcome: "replied", payload: { words: "Keep it simple" } } }],
       ["alarm", { verb: "remark", ...SAID, args: { words: "Keep it simple" } }],
     ]);
+  });
+
+  test("by answerOfWords, words that are exactly a pick answer a question with its letters, and are a task's note as they are, a bare letter included", () => {
+    const picked = (words: string) => ({ ...WORDS, words });
+
+    expect(eventOfWords(MODEL, "question", picked("A, C"), answerOfWords)).toEqual({
+      verb: "resolve",
+      ...SAID,
+      args: { outcome: "answered", payload: { letters: ["A", "C"] } },
+    });
+    expect(eventOfWords(MODEL, "question", picked("{C,A}"), answerOfWords)?.args).toEqual({
+      outcome: "answered",
+      payload: { letters: ["A", "C"] },
+    });
+    expect(eventOfWords(MODEL, "question", picked("B"), answerOfWords)?.args).toEqual({ outcome: "answered", payload: { letters: ["B"] } });
+    expect(eventOfWords(MODEL, "question", picked("I think so"), answerOfWords)?.args).toEqual({
+      outcome: "answered",
+      payload: { words: "I think so" },
+    });
+    expect(eventOfWords(MODEL, "task", picked("A"), answerOfWords)).toEqual({ verb: "note", ...SAID, args: { words: "A" } });
+    expect(eventOfWords(MODEL, "task", picked("A, C"), answerOfWords)?.args).toEqual({ words: "A, C" });
+  });
+
+  test("with no reading, an answer's words stay words, and the event decided is the same", () => {
+    const picked = { ...WORDS, words: "A, C" };
+
+    expect(eventOfWords(MODEL, "question", picked)?.args).toEqual({ outcome: "answered", payload: { words: "A, C" } });
+    expect(eventOfWords(MODEL, "question", picked)?.verb).toBe(eventOfWords(MODEL, "question", picked, answerOfWords)?.verb);
+    expect(eventOfWords(MODEL, "question", picked, ANSWER_IN_WORDS)).toEqual(eventOfWords(MODEL, "question", picked));
   });
 
   test("decides nothing for a kind the model lacks, and keeps the time where the words give one", () => {

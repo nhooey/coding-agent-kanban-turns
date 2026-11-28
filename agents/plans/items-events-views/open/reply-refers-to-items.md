@@ -51,7 +51,7 @@ The third meets both, and by construction: prose that holds only an id has nothi
   The transcript so shows events where they happened, and the pane shows state.
 - **No list is cut out of a reply,** and no summary is matched to an item: an id names its item exactly, in any turn's reply.
 - **A number before a letter names one thing.**
-  Replies name items by ordinal, so `2.B` in the person's text is item 2's option B, by [the reference grammar](item-reference-grammar.md), and nothing else.
+  Replies name items by ordinal, so `2.B` in the person's text is item 2's option B, by [the reference grammar](../closed/item-reference-grammar.md), and nothing else.
   No reader takes it as option B of the turn before's Decide item 2, the numbered answer `answersOfLine` in `plugin/src/items/answer-lines.ts` reads beside it.
 - **The check at the turn's end.**
   With `lint.turn-end` on, the plugin reads the final response's references against the fold and finds:

@@ -9,8 +9,12 @@
 // tool takes it: it may leave out its `turn`, then the turn's own id, and
 // its `kind`, then radio; any `ref` and `list` it gives are dropped and
 // worked out afresh. An event may leave out its `in`, then the turn's own
-// id; its arguments are the fold's to judge. Anything else out of shape is
-// a problem, naming where it is, and no turns are read:
+// id; its arguments are the fold's to judge. A turn's `events` must carry
+// the person's entries too, their events and their words about an item
+// alike, as this path reads no references from a prompt or a message: an
+// ordinal reference the person typed, `12.B`, reaches the fold only as the
+// harness writes it among the events. Anything else out of shape is a
+// problem, naming where it is, and no turns are read:
 //
 // - a turn id the spec's reference grammar can't write, in a turn or an
 //   item, or one opening two turns, or an event `in` another turn;

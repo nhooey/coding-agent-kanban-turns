@@ -45,6 +45,19 @@ describe("reading a text", () => {
     expect(grew).toBeLessThan(LINEAR_GROWTH.most);
   });
 
+  // Words holding long runs of white space that don't end them, so a
+  // reader that trims them by a pattern tried at each place in a run grows
+  // with the square of it. Short runs, many times, so a quadratic reader
+  // still finishes.
+  const spaced = (n: number): string => `1: a${" ".repeat(n)}b, 2: c${"\t".repeat(n)}d`;
+
+  test("costs time linear in the white space inside a reference's words", () => {
+    const grew = growth((text: string) => eventsOf(text), spaced, 2000, { repeats: 1000, rounds: 5 });
+
+    expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
+    expect(grew).toBeLessThan(LINEAR_GROWTH.most);
+  });
+
   test("costs time linear in a text of fences", () => {
     const grew = growth((text: string) => eventsOf(text), fenced, 20000, { repeats: 4 });
 

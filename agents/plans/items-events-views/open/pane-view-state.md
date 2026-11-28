@@ -26,7 +26,7 @@ This node moves them in, in the shape the item model gives them.
   A node is the set of facet and value pairs on its path, `{owner: user, state: open}`, and that set, in no order, is its key.
   A reorder of the facets keeps the fold of every node whose filter still exists, and an item moving between nodes changes only their counts.
 - **The draft's text is the pending-event layer.**
-  What is queued is `eventsOf(draft)`, the prompt box's text parsed by [the grammar](item-reference-grammar.md)'s one parser, on every change to that text.
+  What is queued is `eventsOf(draft)`, the prompt box's text parsed by [the grammar](../closed/item-reference-grammar.md)'s one parser, on every change to that text.
   Nothing is stored on a click, and no second copy of the picks is kept: there is the text, and its parse.
 - **A press writes a line.**
   A control's press is an event to `step`, which returns one effect, fill the prompt with `withEvent(draft, event)`; the prompt's change comes back as the draft, and the parse of the new text is what's queued.

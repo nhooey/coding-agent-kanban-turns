@@ -69,7 +69,7 @@ touches: [plugin/src/pane/, plugin/hooks/, plugin/defaults/config.yaml, plugin/s
   The renderer looks each up by its name in a table whose keys are the spec's `special` entries, and has no other branch on what an item is.
 - **A pending event is drawn the same everywhere.**
   A control the draft picks, an option or any other, has its emoji turned to the chosen mark, `marks.chosen`, and the item's status clause says what is queued, `queued: B` or `queued: done`.
-  Both come from the parse of the draft's text, [the grammar](item-reference-grammar.md)'s `eventsOf`, and from nothing a press stored, so a line the person edits or deletes by hand changes the marks as a press does.
+  Both come from the parse of the draft's text, [the grammar](../closed/item-reference-grammar.md)'s `eventsOf`, and from nothing a press stored, so a line the person edits or deletes by hand changes the marks as a press does.
 - **Every drawing is live.**
   The renderer takes the item as the fold has it, so an old reply's row for an item since closed is dim and carries its resolution, `answered B`.
 - **The status clause** names what the item's links point at, with the target's live state: `blocked by #12`, `blocked by shell b3f1 (running 2m)`, `frees #14`, `PR open, checks passing`.

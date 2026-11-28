@@ -4,17 +4,23 @@
 // reader of a pick, the ordinal grammar's and a reply's references' alike,
 // reads and writes it here, so each rule lives in one place:
 //
-// - after a dot, a pick is `pickPattern`'s match, which `pickEnd` and
+// - after the ordinal grammar's dot, and a reply's reference's in its
+//   newer readers, a pick is `pickPattern`'s match, which `pickEnd` and
 //   PICK_PATTERN are: letters between braces, or a letter and each further
 //   letter after it, which follows the separator with no space and ends a
-//   word. `12.A,C` lists C; `12.A, 13 done`, `12.A, C` and `12.A,Carol`
-//   pick A, as the separator also parts two references on a line;
+//   word. `12.A,C` lists C. The pick in `12.A, 13 done` and `12.A, C` is
+//   A, as the separator also parts two references on a line, and an
+//   ordinal reference picks A in each; in `12.A,Carol` it is A too, but
+//   what follows it is neither the line's end nor such a separator, so the
+//   ordinal grammar reads that line as prose;
 // - letters listed outside braces, `A,C`, read as the same letters braced;
 //   one letter in braces, `{B}`, reads as the letter bare; letters out of
 //   order, or twice, `{C,A}`, read as the same pick: `pickOf`, by `asPick`;
-// - words that are exactly a pick are the pick, spaces round the separator
-//   and the braces allowed, `A, C`, `{A, C}`: `pickInWords`, the reading
-//   after a colon or a space, which PICK_TOKEN takes for it to judge.
+// - words that are exactly a pick, spaces round the separator and the
+//   braces allowed, `A, C`, `{A, C}`, are `pickInWords`'s: a reply's
+//   reference's letters after a colon or a space, and after a dot in the
+//   old readers, which PICK_TOKEN takes for it to judge; and the person's
+//   words, which `answerOfWords` reads as an answer's letters.
 
 import { SPEC } from "./spec.ts";
 import { escaped } from "../text/patterns.ts";
@@ -87,6 +93,18 @@ export const pickOf = (text: string, letters: LetterGrammar = LETTERS): readonly
  */
 export const pickInWords = (words: string, letters: LetterGrammar = LETTERS): readonly string[] | undefined =>
   picked(words.trim(), loosePattern(letters), letters);
+
+/**
+ * The answer the person's words give: the letters of words that are
+ * exactly a pick, as `pickInWords` reads them, `A, C`, `{A, C}`; else the
+ * words. The one place an answer in words becomes letters: the reading
+ * the fold passes `eventOfWords` for an item whose words are an answer.
+ */
+export const answerOfWords = (
+  words: string,
+  letters: LetterGrammar = LETTERS,
+): Readonly<{ letters: readonly string[] } | { words: string }> =>
+  ((picks) => (picks === undefined ? { words } : { letters: picks }))(pickInWords(words, letters));
 
 /**
  * Where the pick after a dot that opens at `at` in `line` ends, as

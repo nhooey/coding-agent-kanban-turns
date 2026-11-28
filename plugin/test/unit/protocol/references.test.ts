@@ -40,9 +40,9 @@ describe("eventsOf, each form", () => {
     expect(entries("12: I'd rather wait")).toEqual([{ item: 12, by: "user", words: "I'd rather wait" }]);
   });
 
-  test("12: words that are exactly a pick answer the item with it", () => {
-    expect(entries("12: B")).toEqual(entries("12.B"));
-    expect(entries("12: A, C")).toEqual(entries("12.{A,C}"));
+  test("12: words that are exactly a pick are the person's words too, which the fold decides by the item's kind", () => {
+    expect(entries("12: B")).toEqual([{ item: 12, by: "user", words: "B" }]);
+    expect(entries("12: A, C")).toEqual([{ item: 12, by: "user", words: "A, C" }]);
   });
 
   test("12 done and 12 skip resolve the item with their controls' outcomes", () => {

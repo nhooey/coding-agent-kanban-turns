@@ -699,8 +699,19 @@ describe("answersOfLine", () => {
     }
   });
 
-  test("after a dot, a comma that a space follows parts the letter from prose", () => {
-    expect(answersOfLine("Decide.2.A, C is wrong")).toEqual([{ turn: "", number: 2, letters: ["A"], note: "" }]);
+  test("after a dot, letters listed with spaces round the comma read as the letters too", () => {
+    for (const [line, turn] of [
+      ["Decide.2.A, C", ""],
+      ["9efb08a1.Decide.2.A, C", "9efb08a1"],
+      ["Decide.2.A ,C", ""],
+      ["Decide.2.A, C is wrong", ""],
+      ["2.A, C", ""],
+    ] as const) {
+      expect([line, answersOfLine(line)]).toEqual([line, [{ turn, number: 2, letters: ["A", "C"], note: "" }]]);
+    }
+  });
+
+  test("after a dot, a letter that a longer word follows is the letter alone", () => {
     expect(answersOfLine("Decide.2.A,Carol said")).toEqual([{ turn: "", number: 2, letters: ["A"], note: "" }]);
   });
 

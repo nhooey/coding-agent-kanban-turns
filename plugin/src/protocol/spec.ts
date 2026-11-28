@@ -794,10 +794,14 @@ export const SPEC = {
       ";",
       "/"
     ],
-    "fences": [
-      "```",
-      "~~~"
-    ]
+    "fences": {
+      "opens": [
+        "```",
+        "~~~"
+      ],
+      "indent": 3,
+      "inline-code": "`"
+    }
   },
   "frees": {
     "label": "Frees",

@@ -484,17 +484,22 @@ skill:
 #     space, in the item's option order, `12.{A,C}`. Letters listed outside
 #     braces, `12.A,C`, read as `12.{A,C}`, since a hand edit leaves a list
 #     so: after `after`, a further letter follows the separator with no
-#     space and ends a word, so `12.A, 13 done`, `12.A, C` and `12.A,Carol`
-#     pick A alone; one letter in braces, `12.{B}`, reads as `12.B`;
-#     letters in braces out of order, `12.{C,A}`, read as the same pick;
-#     words that are exactly a pick are the pick, `12: B`, `12: A, C`,
-#     spaces round the separator allowed there, as in a reply's reference
-#     after its colon;
+#     space and ends a word, a rule of the ordinal grammar alone, so
+#     `12.A, 13 done` and `12.A, C` pick A, the separator and what follows
+#     it being no part of the pick, and `12.A,Carol` is prose; one letter in
+#     braces, `12.{B}`, reads as `12.B`; letters in braces out of order,
+#     `12.{C,A}`, read as the same pick. Words that are exactly a pick,
+#     `12: B`, `12: A, C`, spaces round the separator allowed, are words,
+#     which the fold reads by the item's kind: as the pick where its words
+#     are an answer, and as a note of them, a bare letter too, where they're
+#     a note;
 #   word: what parts the ordinal from a control's word, `12 done`;
 #   note: what parts a reference from the person's words, `12: words`,
 #     `12.B: words`, `12 done: words`, followed by white space, so
-#     `12:30` is prose; the words run to the line's end, or to a separator
-#     a reference follows, and are words whatever they hold;
+#     `12:30` is prose; the words run to the line's end, or to the
+#     separator before the next reference on the line, which ends them;
+#     anything else they hold, a pick, a control's word, or a separator no
+#     reference follows, is words;
 #   context: what a reference's context stands between, after its letters
 #     or its word, `12.B (Which loader → Keep the small loader)`: what the
 #     draft writes so the prompt reads alone, and every reader skips. It
@@ -509,9 +514,19 @@ skill:
 #     space after it, `12.B, 13 done`. A reply's reference's text after its
 #     colon, the spaces after the colon aside, runs to the next reference of
 #     a list the pane draws, a separator before it aside;
-#   fences: what a line that opens or closes a fenced code block opens on,
-#     its indent aside; every line from one to the next is prose, and to
-#     the text's end where none closes it.
+#   fences: a fenced code block's, as CommonMark reads them; every line from
+#     the one that opens a block to the one that closes it is prose, and to
+#     the text's end where none closes it:
+#     opens: what a line opens a block on, `indent` spaces in at most; the
+#       whole run of its character there opens the block, 4 or more as
+#       well as 3, and an info string may follow it, `~~~ts`;
+#     indent: how many spaces a fence may stand in, 4 making a line code;
+#     inline-code: the character a run of which also quotes inline code, so
+#       a line opening on a fence of it whose info string holds it opens no
+#       block, `` ```x``` ``;
+#     a block closes on a line of its opening character alone, as many of
+#     it or more, white space after it and `indent` spaces before it at
+#     most.
 reference:
   turn-id:
     length: 8
@@ -531,7 +546,10 @@ reference:
   question: "?"
   turn-after: [of, from]
   separators: [",", ";", "/"]
-  fences: ["```", "~~~"]
+  fences:
+    opens: ["```", "~~~"]
+    indent: 3
+    inline-code: "`"
 
 # The line an item that blocks other work ends on, naming the items it
 # frees: `Frees: 0f311c94.Decide.2, 0f311c94.Review.1`. Each is an item's

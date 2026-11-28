@@ -21,7 +21,7 @@ An action the harness or a classifier refused the agent is the same case with on
   The line is `! <cmd>`, so it runs in the prompt's shell mode and its output lands in the conversation, where the agent reads it.
   The `raise` carries a field saying the command must run in another shell, which the instructions have the agent set only when it's truly needed, such as a command that needs a terminal of its own or outlives the session.
 - **The filled line is the queued event.**
-  The draft's parser, [the grammar](item-reference-grammar.md)'s, reads a line that is `!` and an open item's command, matched to that command exactly, as that item's queued `start`.
+  The draft's parser, [the grammar](../closed/item-reference-grammar.md)'s, reads a line that is `!` and an open item's command, matched to that command exactly, as that item's queued `start`.
   Submit cements it and deleting the line undoes it, as with any pick.
   A command the person edits by hand is no longer that item's start: it's a shell line of their own.
   No verb is added for it and no `special` entry: the control is a transition's, so [the end state](items-events-views.md)'s three special cases stay three.

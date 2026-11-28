@@ -3,7 +3,7 @@
 // letters it picks and its note. No `$`, no I/O. Both the transcript's
 // reading of a command and what settles a Decide item read answers here.
 
-import { PICK_PATTERN, PICK_TOKEN, pickInWords, pickOf } from "../protocol/picks.ts";
+import { PICK_TOKEN, pickInWords } from "../protocol/picks.ts";
 import { DECIDE, TURN_ID_CHAR, TURN_ID_PREFIX } from "../protocol/rules.ts";
 import { SPEC } from "../protocol/spec.ts";
 import { escaped } from "../text/patterns.ts";
@@ -25,18 +25,17 @@ export type LineAnswer = Readonly<{
 // space, `: B` or ` {A,C}`, only where they end the line or another
 // reference or `of <turn>` follows, so `Decide.2: A red one` is not option
 // A; or, after a colon, words, `Decide.2: I'd rather wait`, an answer in the
-// user's own words. The letters after a dot are taken as PICK_PATTERN
-// takes them, with no space round a comma, and `pickOf` reads them, so
-// `.A,C` picks both and `.A, C` picks A; after a colon or a space, and
-// before the turn named after them, as PICK_TOKEN takes them, spaces round
-// a comma allowed, and `pickInWords` reads them, so `: A, C` picks both.
-const DOTTED = `(?:${PICK_PATTERN})`;
+// user's own words. The letters, after a dot, a colon or a space, and
+// before the turn named after them, are taken as PICK_TOKEN takes them,
+// spaces round a comma allowed, and `pickInWords` reads them, so `.A, C`,
+// `.A ,C` and `: A, C` pick both, and `.A,Carol` picks A. Only the ordinal
+// grammar holds a dot's letters to no space round a comma.
 const LETTERS = `(?:${PICK_TOKEN})`;
 // The Decide list's name, as a reference writes it.
 const LIST = escaped(DECIDE.header);
 // The words that name an answer's turn after it: `of` or `from`.
 const OF = `(?:${SPEC.reference["turn-after"].map(escaped).join("|")})`;
-const AFTER_REF = String.raw`(?:\.(?<dot>${DOTTED})(?!\w)|(?::\s*|\s+)(?<spaced>${LETTERS})(?=\s*$|\s+${OF}\s|\s+(?:${TURN_ID_PREFIX}\.)?${LIST}\.)|:\s*(?=\S))`;
+const AFTER_REF = String.raw`(?:\.(?<dot>${LETTERS})(?!\w)|(?::\s*|\s+)(?<spaced>${LETTERS})(?=\s*$|\s+${OF}\s|\s+(?:${TURN_ID_PREFIX}\.)?${LIST}\.)|:\s*(?=\S))`;
 // `9efb08a1.Decide.2.B`, `9efb08a.Decide.2: {B,C}`, `9efb08a1.Decide.2: <words>`.
 const ANSWER_WITH_ID = new RegExp(
   String.raw`\b(${TURN_ID_PREFIX})\.${LIST}\.(\d+)${AFTER_REF}`,
@@ -91,12 +90,9 @@ const answerOfMatch = (
 const spacedLetters = (text: string | undefined): readonly string[] | undefined =>
   text === undefined ? undefined : (pickInWords(text) ?? []);
 
-/** The letters an AFTER_REF match picks, by the dot or after a colon or a space; none for words. */
-const lettersAfterRef = (m: RegExpMatchArray): readonly string[] | undefined => {
-  const dot = m.groups?.["dot"];
-
-  return dot === undefined ? spacedLetters(m.groups?.["spaced"]) : (pickOf(dot) ?? []);
-};
+/** The letters an AFTER_REF match picks, after the dot, a colon or a space; none for words. */
+const lettersAfterRef = (m: RegExpMatchArray): readonly string[] | undefined =>
+  spacedLetters(m.groups?.["dot"] ?? m.groups?.["spaced"]);
 
 const answerKey = (answer: LineAnswer): string =>
   `${answer.turn}\t${answer.number}`;

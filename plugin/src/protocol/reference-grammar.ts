@@ -21,12 +21,10 @@
 // the line's references. Each segment is read once, and each place in it
 // a bounded number of times, so reading a line costs time linear in it.
 
-import { pickEnd, pickInWords, pickOf, pickText } from "./picks.ts";
+import { pickEnd, pickOf, pickText } from "./picks.ts";
 import type { LetterGrammar } from "./picks.ts";
 import { SPEC } from "./spec.ts";
 import { escaped } from "../text/patterns.ts";
-import { bottomFirst, pushed } from "../text/stack.ts";
-import type { Stack } from "../text/stack.ts";
 
 /** The pieces of the spec's `reference` the grammar reads, and the punctuation a reference may end on. */
 export type Grammar = Readonly<{
@@ -37,7 +35,7 @@ export type Grammar = Readonly<{
   context: Readonly<{ open: string; close: string }>;
   question: string;
   separators: readonly string[];
-  fences: readonly string[];
+  fences: Readonly<{ opens: readonly string[]; indent: number; "inline-code": string }>;
   trailing: string;
 }>;
 
@@ -212,7 +210,8 @@ const endsThere = (read: Read | undefined): boolean => read !== undefined && "en
  * Every reference a line holds, in order: each segment read on its own,
  * up to the first that reads as none where the one before it ended its
  * reference; words run to the separator before the next reference, or the
- * line's end. Words that are exactly a pick are the pick, `12: A, C`.
+ * line's end, and are words whatever else they hold, a pick among it,
+ * `12: A, C`, which the fold reads by the item's kind.
  */
 export const referencesOfLine = (grammar: Grammar, words: readonly string[], line: string): readonly Reference[] => {
   const segments = segmentsOf(grammar, line);
@@ -226,38 +225,75 @@ export const referencesOfLine = (grammar: Grammar, words: readonly string[], lin
     const next = found[n + 1];
     const opens = segment.start + read.start;
     const until = next === undefined ? line.length : (segments[next.k - 1]?.end ?? line.length);
-    const said = "words" in read ? line.slice(segment.start + read.words, until).replace(/\s+$/u, "") : "";
-    const pick = "words" in read && read.said.letters === undefined && read.said.word === undefined ? pickInWords(said, grammar.letters) : undefined;
+    const said = "words" in read ? line.slice(segment.start + read.words, until).trimEnd() : "";
 
     return "end" in read
       ? { ...read.said, start: opens, end: segment.start + read.end }
-      : pick !== undefined
-        ? { ...read.said, letters: pick, start: opens, end: segment.start + read.words + said.length }
-        : { ...read.said, words: said, start: opens, end: segment.start + read.words + said.length };
+      : { ...read.said, words: said, start: opens, end: segment.start + read.words + said.length };
   });
 };
 
 /** A text's line: its text without a carriage return ending it, that return, and the references on it. */
 export type Line = Readonly<{ body: string; cr: string; references: readonly Reference[] }>;
 
-/** The fence a line opens or closes a fenced code block on, its indent aside; undefined for none. */
-const fenceOf = (grammar: Grammar, body: string): string | undefined =>
-  grammar.fences.find((fence) => body.trimStart().startsWith(fence));
+/** A fence that opened a code block: its character, and how many of it opened the block. */
+type Fence = Readonly<{ char: string; length: number }>;
 
-/** Whether a line closes the block `fence` opened: the fence's character, three or more, alone on it. */
-const closes = (fence: string, body: string): boolean =>
-  body.trim().startsWith(fence) && [...body.trim()].every((char) => char === fence[0]);
+/** How many of `char` a text opens with. */
+const runOf = (char: string, text: string): number => {
+  const end = [...text].findIndex((each) => each !== char);
 
-/** Which lines of a text a fenced code block holds, its fences among them, each line's in order; a block never closed runs to the text's end. */
+  return end < 0 ? text.length : end;
+};
+
+/** A line's text past its indent, where that is the fences' indent or less; undefined where it's more. */
+const pastIndent = (grammar: Grammar, body: string): string | undefined =>
+  runOf(" ", body) > grammar.fences.indent ? undefined : body.slice(runOf(" ", body));
+
+/**
+ * The fence a line opens a fenced code block on: the whole run of a
+ * fence's character it opens on, past an indent the fences allow; none
+ * where it opens on no fence, or on one of the inline code's character
+ * whose info string holds that character.
+ */
+const fenceOf = (grammar: Grammar, body: string): Fence | undefined => {
+  const text = pastIndent(grammar, body);
+  const char = text === undefined ? undefined : grammar.fences.opens.find((fence) => text.startsWith(fence))?.charAt(0);
+  const length = text === undefined || char === undefined ? 0 : runOf(char, text);
+
+  return text === undefined || char === undefined || (char === grammar.fences["inline-code"] && text.slice(length).includes(char))
+    ? undefined
+    : { char, length };
+};
+
+/** Whether a line closes the block `fence` opened: its character alone, as many or more, past an indent the fences allow, white space after it. */
+const closes = (grammar: Grammar, fence: Fence, body: string): boolean => {
+  const text = pastIndent(grammar, body);
+  const length = text === undefined ? 0 : runOf(fence.char, text);
+
+  return text !== undefined && length >= fence.length && text.slice(length).trim() === "";
+};
+
+/** A mark for a line a fenced code block holds, and one for a line none holds. */
+const FENCED = "f";
+const UNFENCED = "u";
+
+/**
+ * Which lines of a text a fenced code block holds, its fences among them,
+ * each line's in order; a block never closed runs to the text's end. Each
+ * line's mark is added to a string, which grows in constant time where an
+ * array would be copied.
+ */
 const fencedLines = (grammar: Grammar, bodies: readonly string[]): readonly boolean[] =>
-  bottomFirst(
-    bodies.reduce<Readonly<{ open: string | undefined; fenced: Stack<boolean> }>>(
+  Array.from(
+    bodies.reduce<Readonly<{ open: Fence | undefined; marks: string }>>(
       (sofar, body) =>
         sofar.open === undefined
-          ? { open: fenceOf(grammar, body), fenced: pushed(sofar.fenced, fenceOf(grammar, body) !== undefined) }
-          : { open: closes(sofar.open, body) ? undefined : sofar.open, fenced: pushed(sofar.fenced, true) },
-      { open: undefined, fenced: undefined },
-    ).fenced,
+          ? ((open) => ({ open, marks: sofar.marks + (open === undefined ? UNFENCED : FENCED) }))(fenceOf(grammar, body))
+          : { open: closes(grammar, sofar.open, body) ? undefined : sofar.open, marks: sofar.marks + FENCED },
+      { open: undefined, marks: "" },
+    ).marks,
+    (mark) => mark === FENCED,
   );
 
 /** A text's lines, each with the references `words` read on it, none on a line a fenced code block holds; a text ending its last line ends on an empty one. */

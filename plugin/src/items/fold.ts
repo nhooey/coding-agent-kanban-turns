@@ -27,6 +27,7 @@ import {
   someRole,
 } from "../protocol/item-model.ts";
 import type { SpecItem } from "../protocol/item-model.ts";
+import { answerOfWords } from "../protocol/picks.ts";
 import type {
   Effect,
   EventOf,
@@ -798,7 +799,9 @@ const recorded = (board: LBoard, event: LEvent, verdict: Verdict): LBoard =>
 
 /**
  * The person's words about an item stepped onto the board: decided by the
- * item's kind into the event they are, then judged as any event is; or
+ * item's kind into the event they are, an answer's words that are exactly
+ * a pick read as its letters by `answerOfWords`, then judged as any event
+ * is; or
  * refused as given, as `role` where their actor's class isn't the
  * person's, as `item` where the log hasn't raised the item, and as `verb`
  * where its kind's words decide no event.
@@ -806,7 +809,7 @@ const recorded = (board: LBoard, event: LEvent, verdict: Verdict): LBoard =>
 const said = (model: L, board: LBoard, words: ItemWords, context: Context): LBoard => {
   const person = classOf(words.by) === model.person;
   const item = itemAt(board.items, words.item);
-  const event = !person || item === undefined ? undefined : eventOfWords(model, item.kind, words);
+  const event = !person || item === undefined ? undefined : eventOfWords(model, item.kind, words, answerOfWords);
   const reason: Reason = !person ? "role" : item === undefined ? "item" : "verb";
 
   return event === undefined

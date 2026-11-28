@@ -69,11 +69,13 @@ describe("each form", () => {
 });
 
 describe("words that are exactly a pick", () => {
-  test("are the pick, with or without spaces round the comma, between braces or not", () => {
-    expect(said("12: B")).toEqual([{ ordinal: 12, letters: ["B"] }]);
-    expect(said("12: A,C")).toEqual([{ ordinal: 12, letters: ["A", "C"] }]);
-    expect(said("12: {A,C}")).toEqual([{ ordinal: 12, letters: ["A", "C"] }]);
-    expect(said("12: A, C")).toEqual([{ ordinal: 12, letters: ["A", "C"] }]);
+  test("are words, which the fold decides by the item's kind", () => {
+    expect(said("12: B")).toEqual([{ ordinal: 12, words: "B" }]);
+    expect(said("12: A, C")).toEqual([{ ordinal: 12, words: "A, C" }]);
+    expect(said("12: {A,C}, 13 done")).toEqual([
+      { ordinal: 12, words: "{A,C}" },
+      { ordinal: 13, word: "done" },
+    ]);
   });
 
   test("words that only open on a capital stay words", () => {
@@ -280,6 +282,27 @@ describe("readLines", () => {
 
   test("reads every line after a fence that never closes as prose", () => {
     expect(readLines(GRAMMAR, WORDS, "12 done\n```\n13 done\n14 done").map((line) => line.references.length)).toEqual([1, 0, 0, 0]);
+  });
+
+  /** The ordinals each line of a text gives. */
+  const ordinals = (lines: readonly string[]): readonly (readonly number[])[] =>
+    readLines(GRAMMAR, WORDS, lines.join("\n")).map((line) => line.references.map((ref) => ref.ordinal));
+
+  test("closes a fence only on a run of its own character at least as long as the one that opened it, white space after it alone", () => {
+    expect(ordinals(["````", "1 done", "```", "2 done", "````", "3 done"])).toEqual([[], [], [], [], [], [3]]);
+    expect(ordinals(["```", "1 done", "~~~", "2 done", "`````", "3 done"])).toEqual([[], [], [], [], [], [3]]);
+    expect(ordinals(["~~~", "1 done", "~~~ more", "2 done", "~~~  ", "3 done"])).toEqual([[], [], [], [], [], [3]]);
+  });
+
+  test("opens no fence on a line of inline code, whose backtick run's info string holds a backtick", () => {
+    expect(ordinals(["```code``` more", "1 done"])).toEqual([[], [1]]);
+    expect(ordinals(["~~~ a~b", "1 done", "~~~", "2 done"])).toEqual([[], [], [], [2]]);
+  });
+
+  test("opens and closes a fence indented by 3 spaces at most", () => {
+    expect(ordinals(["   ```", "1 done", "   ```", "2 done"])).toEqual([[], [], [], [2]]);
+    expect(ordinals(["    ```", "1 done"])).toEqual([[], [1]]);
+    expect(ordinals(["```", "1 done", "    ```", "2 done", "```", "3 done"])).toEqual([[], [], [], [], [], [3]]);
   });
 });
 

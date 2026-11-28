@@ -48,6 +48,14 @@ describe("withEvent", () => {
     expect(withEvent("13 done, 12.B\n", { ...done, item: 12 })).toBe("13 done\n12 done\n");
   });
 
+  test("takes the item's other references out, so the draft reads as the new one alone for it", () => {
+    const pickA = { ...answer, args: { outcome: "answered", payload: { letters: ["A"] } } };
+
+    expect(withEvent("12.B\n12.C, 13 done\n", pickA)).toBe("13 done\n12.A\n");
+    expect(withEvent("12.B, 14 skip\nmore\n12.C\n", pickA)).toBe("14 skip\nmore\n12.A\n");
+    expect(entries(withEvent("12.B\n12.C, 13 done\n", pickA)).filter((entry) => entry.item === 12)).toEqual([pickA]);
+  });
+
   test("leaves the draft as it is for an entry the grammar can't write", () => {
     expect(withEvent("x\n", { verb: "raise", by: "user", args: { summary: "Mine" } })).toBe("x\n");
     expect(withEvent("x\n", { ...inWords, args: { outcome: "answered", payload: { words: "  " } } })).toBe("x\n");
@@ -138,12 +146,19 @@ describe("referenceOf", () => {
     ).toBe("4.{A,C} (Which)");
   });
 
-  test("writes nothing for an entry that isn't the person's, names no item, or whose words would read as more or as a pick", () => {
+  test("writes nothing for an entry that isn't the person's, names no item, or whose words would read as more", () => {
     expect(referenceOf(MODEL, GRAMMAR, { verb: "resolve", item: 4, by: "agent:main", args: { outcome: "done" } })).toBeUndefined();
     expect(referenceOf(MODEL, GRAMMAR, { verb: "raise", by: "user", args: { summary: "x" } })).toBeUndefined();
     expect(referenceOf(MODEL, GRAMMAR, { verb: "note", item: 4, by: "user", args: { words: "fine, 5 done" } })).toBeUndefined();
-    expect(referenceOf(MODEL, GRAMMAR, { verb: "note", item: 4, by: "user", args: { words: "A, C" } })).toBeUndefined();
     expect(referenceOf(MODEL, GRAMMAR, { verb: "note", item: 4, by: "user", args: { words: "why?" } })).toBe("4: why?");
+  });
+
+  test("writes a task's note of words that are exactly a pick, and no answer in such words, which the fold reads as the letters", () => {
+    expect(referenceOf(MODEL, GRAMMAR, { verb: "note", item: 4, by: "user", args: { words: "A, C" } })).toBe("4: A, C");
+    expect(referenceOf(MODEL, GRAMMAR, { verb: "note", item: 4, by: "user", args: { words: "A" } }, { kind: "task" })).toBe("4: A");
+    expect(
+      referenceOf(MODEL, GRAMMAR, { verb: "resolve", item: 4, by: "user", args: { outcome: "answered", payload: { words: "B" } } }),
+    ).toBeUndefined();
   });
 });
 

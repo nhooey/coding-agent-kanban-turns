@@ -8,14 +8,15 @@
 // entry, compared by the item's kind where the caller gives it, and
 // otherwise as entries, the person's words alone standing for an answer in
 // words and a note alike, as the fold decides them by the kind. An entry
-// no reference states leaves the draft as it is. Where the item's last
-// reference stands alone on its line, the new one takes its place, keeping
-// the words typed there, or the letters or control's word, where one
-// reference states both.
+// no reference states leaves the draft as it is. A written entry leaves
+// the draft naming its item once: the item's other references come out,
+// and where its last stands alone on its line, the new one takes its
+// place, keeping the words typed there, or the letters or control's word,
+// where one reference states both.
 
 import type { EventOf, ItemShape, ItemWords, Json } from "../../types/index.d.ts";
 import { ARG_TYPE, WORDS_FORM, answerRuleOf, argOfType, eventOfWords } from "../protocol/item-model.ts";
-import { asPick } from "../protocol/picks.ts";
+import { answerOfWords, asPick } from "../protocol/picks.ts";
 import { GRAMMAR, asksQuestion, endsReference, readLines, referenceText, referencesOfLine } from "../protocol/reference-grammar.ts";
 import type { Grammar, Line, Reference, Said } from "../protocol/reference-grammar.ts";
 import { eventsIn, wordsOf } from "../protocol/references.ts";
@@ -84,9 +85,9 @@ const stated = (entry: Entry | EventOf | undefined): unknown =>
           ...(entry.args === undefined || Object.keys(entry.args).length === 0 ? {} : { args: entry.args }),
         };
 
-/** The event an entry is on an item of `kind`: the person's words decided as the fold decides them. */
+/** The event an entry is on an item of `kind`: the person's words decided as the fold decides them, by `answerOfWords`. */
 const decided = (model: ItemShape, kind: string, entry: Entry): unknown =>
-  stated(isWords(entry) ? eventOfWords(model, kind, { ...entry, in: "" }) : entry);
+  stated(isWords(entry) ? eventOfWords(model, kind, { ...entry, in: "" }, answerOfWords) : entry);
 
 /** The words an event gives in its argument `arg`, where they're text. */
 const textIn = (value: Json | undefined): string | undefined => (typeof value === "string" ? value : undefined);
@@ -249,28 +250,54 @@ const appended = (draft: string, text: string): string =>
   `${draft === "" || draft.endsWith("\n") ? draft : `${draft}\n`}${text}\n`;
 
 /**
+ * A text's lines with every reference to an item taken out but `kept`:
+ * each with the separator that parts it from the rest of its line, and a
+ * line left with nothing on it taken out whole.
+ */
+const withoutReferences = (grammar: Grammar, lines: readonly Line[], item: number, kept?: Reference): readonly Line[] =>
+  lines.flatMap((line) => {
+    const theirs = line.references.filter((reference) => reference.ordinal === item && reference !== kept);
+    const body = theirs.toReversed().reduce((sofar, reference) => withoutReference(grammar, sofar, reference), line.body);
+
+    return theirs.length === 0 ? [line] : body.trim() === "" ? [] : [{ ...line, body }];
+  });
+
+/** The item's last reference in a text's lines, with the line it stands on; undefined where none names the item. */
+const lastOf = (lines: readonly Line[], item: number | undefined): Readonly<{ row: number; line: Line; last: Reference }> | undefined => {
+  const row = lines.findLastIndex((line) => line.references.some((reference) => reference.ordinal === item));
+  const line = lines[row];
+  const last = line?.references.findLast((reference) => reference.ordinal === item);
+
+  return line === undefined || last === undefined ? undefined : { row, line, last };
+};
+
+/**
  * A draft with an entry's reference written in by a model's grammar,
- * normalised first: in place of the item's last reference where that
- * stands alone on its line, keeping what it says that the new one can
- * state beside its own, else at the draft's end on a line of its own, the
- * item's last reference taken off the line it shares. The draft as it is
- * where the grammar writes no reference for the entry. A fenced code
- * block's lines are left as they are.
+ * normalised first: every other reference to the item taken out, as
+ * `withoutItemIn` takes them, but its last, which the new one takes the
+ * place of where it stands alone on its line, keeping what it says that
+ * the new one can state beside its own; else the new one at the draft's
+ * end on a line of its own, the item's last reference taken off the line
+ * it shares. So the draft names the item once. The draft as it is where
+ * the grammar writes no reference for the entry. A fenced code block's
+ * lines are left as they are.
  */
 export const withEventIn = (model: ItemShape, grammar: Grammar, draft: string, entry: Entry, writing: Writing = {}): string => {
   const written = writtenOf(model, grammar, normalized(model, entry), writing);
-  const lines = readLines(grammar, wordsOf(model), draft);
-  const row = lines.findLastIndex((line) => line.references.some((reference) => reference.ordinal === entry.item));
-  const line = lines[row];
-  const last = line?.references.findLast((reference) => reference.ordinal === entry.item);
+  const read = readLines(grammar, wordsOf(model), draft);
+  const lines =
+    entry.item === undefined
+      ? read
+      : readLines(grammar, wordsOf(model), draftOf(withoutReferences(grammar, read, entry.item, lastOf(read, entry.item)?.last)));
+  const found = lastOf(lines, entry.item);
 
   return written === undefined
     ? draft
-    : line === undefined || last === undefined
-      ? appended(draft, written.text)
-      : isAlone(grammar, line.body, last)
-        ? draftOf(lines.with(row, { ...line, body: keptText(model, grammar, last, written.said) ?? written.text }))
-        : appended(draftOf(lines.with(row, { ...line, body: withoutReference(grammar, line.body, last) })), written.text);
+    : found === undefined
+      ? appended(draftOf(lines), written.text)
+      : isAlone(grammar, found.line.body, found.last)
+        ? draftOf(lines.with(found.row, { ...found.line, body: keptText(model, grammar, found.last, written.said) ?? written.text }))
+        : appended(draftOf(lines.with(found.row, { ...found.line, body: withoutReference(grammar, found.line.body, found.last) })), written.text);
 };
 
 /** A draft with an entry's reference written in by the spec's grammar, as `withEventIn` writes it. */
@@ -284,14 +311,7 @@ export const withEvent = (draft: string, entry: Entry, writing?: Writing): strin
  * and a fenced code block, are left as they are.
  */
 export const withoutItemIn = (model: ItemShape, grammar: Grammar, draft: string, item: number): string =>
-  draftOf(
-    readLines(grammar, wordsOf(model), draft).flatMap((line) => {
-      const theirs = line.references.filter((reference) => reference.ordinal === item);
-      const body = theirs.toReversed().reduce((sofar, reference) => withoutReference(grammar, sofar, reference), line.body);
-
-      return theirs.length === 0 ? [line] : body.trim() === "" ? [] : [{ ...line, body }];
-    }),
-  );
+  draftOf(withoutReferences(grammar, readLines(grammar, wordsOf(model), draft), item));
 
 /** A draft with every reference to an item taken out by the spec's grammar. */
 export const withoutItem = (draft: string, item: number): string => withoutItemIn(SPEC.item, GRAMMAR, draft, item);

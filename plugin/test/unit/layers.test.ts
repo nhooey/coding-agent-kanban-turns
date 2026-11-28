@@ -173,6 +173,57 @@ describe("the imports the dependency check doesn't see", () => {
   });
 });
 
+// The generated spec module, and the spec's compiler and loader, which
+// never load it at run time, so a spec is compiled against itself alone.
+// A rule of the dependency check can't say this, as its `reachable`
+// follows a type-only import too, and the compiler may import the
+// module's types.
+const GENERATED_SPEC = "src/protocol/spec.ts";
+const COMPILER = ["tools/spec/compile.ts", "tools/spec/load.ts"];
+
+/** Each module a cruise reads, with the modules it imports at run time: every import but a type-only one. */
+type Graph = ReadonlyMap<string, readonly string[]>;
+
+const runtimeGraph = (result: ICruiseResult): Graph =>
+  new Map(
+    result.modules.map((module) => [
+      module.source,
+      module.dependencies.filter((dependency) => !dependency.dependencyTypes.includes("type-only")).map((dependency) => dependency.resolved),
+    ]),
+  );
+
+/** Every module `from` loads at run time, `from` among them: the imports' closure. */
+const loaded = (graph: Graph, from: readonly string[]): ReadonlySet<string> => {
+  const next = [...new Set([...from, ...from.flatMap((module) => graph.get(module) ?? [])])];
+
+  return next.length === from.length ? new Set(next) : loaded(graph, next);
+};
+
+/** The run-time imports of the modules a cruise of `paths` from `baseDir` reads, under the dependency check's options. */
+const runtimeGraphOf = async (paths: readonly string[], baseDir: string): Promise<Graph> => {
+  const options = await extractDepcruiseOptions(RULES);
+  const { output } = await cruise([...paths], { ...options, baseDir });
+
+  return runtimeGraph(output as ICruiseResult);
+};
+
+describe("the spec's compiler", () => {
+  test("is told apart from a module that loads the generated spec module, through another or by its types alone", async () => {
+    const graph = await runtimeGraphOf(["tools"], FIXTURES);
+
+    expect(loaded(graph, ["tools/spec/compile.ts"]).has(GENERATED_SPEC)).toBe(false);
+    expect(loaded(graph, ["tools/spec/load.ts"]).has(GENERATED_SPEC)).toBe(false);
+    expect(loaded(graph, ["tools/spec/strict.ts"]).has(GENERATED_SPEC)).toBe(true);
+  });
+
+  test("and all it imports never load the generated spec module at run time", async () => {
+    const graph = await runtimeGraphOf(COMPILER, PLUGIN);
+
+    expect(COMPILER.every((module) => graph.has(module))).toBe(true);
+    expect([...loaded(graph, COMPILER)].filter((module) => module === GENERATED_SPEC)).toEqual([]);
+  });
+});
+
 describe("the core's folders", () => {
   test("are its layers and support folders, and no other", () => {
     expect(foldersIn(join(PLUGIN, "src"))).toEqual(LAYERS);

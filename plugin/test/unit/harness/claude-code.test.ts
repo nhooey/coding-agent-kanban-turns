@@ -568,6 +568,27 @@ describe("the person's events", () => {
     expect(notesOf(SPEC.item, board, 2)).toEqual([{ words: "rotated it", by: "user", in: SECOND }]);
   });
 
+  test("words that are exactly a pick answer a question with its letters, and are a note on a task, a bare letter included", () => {
+    const turns = turnsOf([human(FIRST, "go"), stoppedFor("end_turn", assistant("one")), human(SECOND, "1: B\n2: A")]);
+    const raised: readonly Entry<ItemShape>[] = [
+      {
+        verb: "raise",
+        by: "agent:main",
+        in: FIRST,
+        args: {
+          preset: "decision",
+          summary: "Which loader",
+          response: { picks: "one", options: [{ letter: "A", name: "Fast" }, { letter: "B", name: "Safe" }] },
+        },
+      },
+      { verb: "raise", by: "agent:main", in: FIRST, args: { kind: "task", owner: "agent:main", summary: "Rotate the key" } },
+    ];
+    const board = fold<ItemShape>(SPEC.item, [...raised, ...logOf(turns, undefined)]);
+
+    expect(board.items[0]).toMatchObject({ state: "closed", resolution: { outcome: "answered", payload: { letters: ["B"] } } });
+    expect(notesOf(SPEC.item, board, 2)).toEqual([{ words: "A", by: "user", in: SECOND }]);
+  });
+
   test("a message's events come after the prompt's, at the turn's end, the shape giving no place among the agent's", () => {
     const turns = turnsOf([human(FIRST, "1 done"), queued("2 done"), stoppedFor("end_turn", assistant("one"))]);
 

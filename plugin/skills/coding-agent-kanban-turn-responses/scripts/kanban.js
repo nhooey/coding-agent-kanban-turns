@@ -7462,10 +7462,14 @@ var SPEC = {
       ";",
       "/"
     ],
-    "fences": [
-      "```",
-      "~~~"
-    ]
+    "fences": {
+      "opens": [
+        "```",
+        "~~~"
+      ],
+      "indent": 3,
+      "inline-code": "`"
+    }
   },
   "frees": {
     "label": "Frees",
@@ -7860,8 +7864,8 @@ var characterValues = (spec) => Object.entries(spec.characters).map(([key, char]
   `codepoint.${key}`,
   codepoint(char)
 ]);
-var twice = (entries2) => {
-  const names = entries2.map(([name]) => name);
+var twice = (entries) => {
+  const names = entries.map(([name]) => name);
   return [...new Set(names.filter((name, n) => names.indexOf(name) !== n))];
 };
 var placeholderEntries = (spec, own) => [
@@ -7875,14 +7879,14 @@ var placeholderEntries = (spec, own) => [
   ...characterValues(spec),
   ...Object.entries(own)
 ];
-var valuesOf = (entries2) => {
-  const named2 = twice(entries2);
+var valuesOf = (entries) => {
+  const named2 = twice(entries);
   if (named2.length > 0) {
     throw new Error(
       `more than one value for ${named2.map((name) => `${OPEN}${name}${CLOSE}`).join(", ")}`
     );
   }
-  return Object.fromEntries(entries2);
+  return Object.fromEntries(entries);
 };
 var placeholderValues = (spec, own) => valuesOf(placeholderEntries(spec, own));
 var filled = (text, values) => {
@@ -8206,15 +8210,6 @@ var pickEnd = (line, at2, letters = LETTERS2) => {
 var PICK_PATTERN = pickPattern(LETTERS2);
 var PICK_TOKEN = loosePattern(LETTERS2);
 
-// src/text/stack.ts
-var pushed = (stack, top2) => ({ top: top2, below: stack });
-function* entries(stack) {
-  for (let node = stack; node !== void 0; node = node.below) {
-    yield node.top;
-  }
-}
-var bottomFirst2 = (stack) => [...entries(stack)].toReversed();
-
 // src/protocol/reference-grammar.ts
 var GRAMMAR = { ...SPEC.reference, trailing: SPEC.commands["trailing-punctuation"] };
 var pastSpace = (text, at2) => {
@@ -8289,18 +8284,34 @@ var referencesOfLine = (grammar, words, line) => {
     const next = found2[n + 1];
     const opens = segment.start + read.start;
     const until = next === void 0 ? line.length : segments[next.k - 1]?.end ?? line.length;
-    const said2 = "words" in read ? line.slice(segment.start + read.words, until).replace(/\s+$/u, "") : "";
-    const pick = "words" in read && read.said.letters === void 0 && read.said.word === void 0 ? pickInWords(said2, grammar.letters) : void 0;
-    return "end" in read ? { ...read.said, start: opens, end: segment.start + read.end } : pick !== void 0 ? { ...read.said, letters: pick, start: opens, end: segment.start + read.words + said2.length } : { ...read.said, words: said2, start: opens, end: segment.start + read.words + said2.length };
+    const said2 = "words" in read ? line.slice(segment.start + read.words, until).trimEnd() : "";
+    return "end" in read ? { ...read.said, start: opens, end: segment.start + read.end } : { ...read.said, words: said2, start: opens, end: segment.start + read.words + said2.length };
   });
 };
-var fenceOf = (grammar, body) => grammar.fences.find((fence) => body.trimStart().startsWith(fence));
-var closes = (fence, body) => body.trim().startsWith(fence) && [...body.trim()].every((char) => char === fence[0]);
-var fencedLines = (grammar, bodies) => bottomFirst2(
+var runOf = (char, text) => {
+  const end = [...text].findIndex((each) => each !== char);
+  return end < 0 ? text.length : end;
+};
+var pastIndent = (grammar, body) => runOf(" ", body) > grammar.fences.indent ? void 0 : body.slice(runOf(" ", body));
+var fenceOf = (grammar, body) => {
+  const text = pastIndent(grammar, body);
+  const char = text === void 0 ? void 0 : grammar.fences.opens.find((fence) => text.startsWith(fence))?.charAt(0);
+  const length = text === void 0 || char === void 0 ? 0 : runOf(char, text);
+  return text === void 0 || char === void 0 || char === grammar.fences["inline-code"] && text.slice(length).includes(char) ? void 0 : { char, length };
+};
+var closes = (grammar, fence, body) => {
+  const text = pastIndent(grammar, body);
+  const length = text === void 0 ? 0 : runOf(fence.char, text);
+  return text !== void 0 && length >= fence.length && text.slice(length).trim() === "";
+};
+var FENCED = "f";
+var UNFENCED = "u";
+var fencedLines = (grammar, bodies) => Array.from(
   bodies.reduce(
-    (sofar, body) => sofar.open === void 0 ? { open: fenceOf(grammar, body), fenced: pushed(sofar.fenced, fenceOf(grammar, body) !== void 0) } : { open: closes(sofar.open, body) ? void 0 : sofar.open, fenced: pushed(sofar.fenced, true) },
-    { open: void 0, fenced: void 0 }
-  ).fenced
+    (sofar, body) => sofar.open === void 0 ? ((open) => ({ open, marks: sofar.marks + (open === void 0 ? UNFENCED : FENCED) }))(fenceOf(grammar, body)) : { open: closes(grammar, sofar.open, body) ? void 0 : sofar.open, marks: sofar.marks + FENCED },
+    { open: void 0, marks: "" }
+  ).marks,
+  (mark) => mark === FENCED
 );
 var readLines = (grammar, words, text) => {
   const bodies = text.split("\n").map((line) => line.replace(/\r$/, ""));
@@ -8601,11 +8612,10 @@ var pullRequestsOf = (text) => [
 ].sort();
 
 // src/items/answer-lines.ts
-var DOTTED = `(?:${PICK_PATTERN})`;
 var LETTERS3 = `(?:${PICK_TOKEN})`;
 var LIST = escaped(DECIDE.header);
 var OF = `(?:${SPEC.reference["turn-after"].map(escaped).join("|")})`;
-var AFTER_REF = String.raw`(?:\.(?<dot>${DOTTED})(?!\w)|(?::\s*|\s+)(?<spaced>${LETTERS3})(?=\s*$|\s+${OF}\s|\s+(?:${TURN_ID_PREFIX}\.)?${LIST}\.)|:\s*(?=\S))`;
+var AFTER_REF = String.raw`(?:\.(?<dot>${LETTERS3})(?!\w)|(?::\s*|\s+)(?<spaced>${LETTERS3})(?=\s*$|\s+${OF}\s|\s+(?:${TURN_ID_PREFIX}\.)?${LIST}\.)|:\s*(?=\S))`;
 var ANSWER_WITH_ID = new RegExp(
   String.raw`\b(${TURN_ID_PREFIX})\.${LIST}\.(\d+)${AFTER_REF}`,
   "g"
@@ -8633,10 +8643,7 @@ var answerOfMatch = (line, m, found2) => {
   };
 };
 var spacedLetters = (text) => text === void 0 ? void 0 : pickInWords(text) ?? [];
-var lettersAfterRef = (m) => {
-  const dot = m.groups?.["dot"];
-  return dot === void 0 ? spacedLetters(m.groups?.["spaced"]) : pickOf(dot) ?? [];
-};
+var lettersAfterRef = (m) => spacedLetters(m.groups?.["dot"] ?? m.groups?.["spaced"]);
 var answerKey = (answer2) => `${answer2.turn}	${answer2.number}`;
 var asksQuestion2 = (line) => line.includes("?");
 var answersOfLine = (line) => {
@@ -8752,20 +8759,20 @@ var UNDERLINES = [
 ];
 var isTopicRule = (line) => isLineOf(CHARS["topic-underline"], line);
 var FENCE_CHARS = ["`", "~"];
-var runOf = (char, text) => {
+var runOf2 = (char, text) => {
   const end = [...text].findIndex((each) => each !== char);
   return end < 0 ? text.length : end;
 };
 var fenceOpening = (line) => {
   const body = line.trimStart();
   const char = FENCE_CHARS.find((each) => body.startsWith(each));
-  const length = char === void 0 ? 0 : runOf(char, body);
+  const length = char === void 0 ? 0 : runOf2(char, body);
   return char !== void 0 && length >= 3 && !(char === "`" && body.slice(length).includes("`")) ? { char, length } : void 0;
 };
 var isFenceLine = (line) => fenceOpening(line) !== void 0;
 var isFenceClosing = (fence, line) => {
   const body = line.trim();
-  return body.length >= fence.length && runOf(fence.char, body) === body.length;
+  return body.length >= fence.length && runOf2(fence.char, body) === body.length;
 };
 var ITEM = /^( {0,2}(?:[-*]|(\d+)([.)]))\s+)(.*)$/;
 var BARE = /^ {0,2}(\d+)[.)]\s*$/;

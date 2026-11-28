@@ -12,7 +12,6 @@ import {
   isOwn,
   isReassessLine,
   isReassessTurn,
-  personEventsOf,
   reassessStart,
   reassessStarts,
   textOfChunks,
@@ -80,7 +79,7 @@ describe("the person's events", () => {
   test("are read from the prompt, then each message the person sent, each in the turn and citing the evidence", () => {
     const turn = turnOf("e0000001", "1 done", { messages: [said("2 done"), said("3 done", "peer"), said("4 done", "this-plugin")] });
 
-    expect(personEventsOf(turn, "prompt-1")).toEqual([
+    expect(withPersonEvents(turn, "prompt-1").events).toEqual([
       done(1, "e0000001", "prompt-1"),
       done(2, "e0000001", "prompt-1"),
       done(4, "e0000001", "prompt-1"),
@@ -88,12 +87,12 @@ describe("the person's events", () => {
   });
 
   test("are none for a prompt that isn't the person's own, or holds only prose", () => {
-    expect(personEventsOf(turnOf("e0000001", "1 done", { owner: "other-plugin" }), "p")).toEqual([]);
-    expect(personEventsOf(turnOf("e0000001", "12 of the tests fail"), "p")).toEqual([]);
+    expect(withPersonEvents(turnOf("e0000001", "1 done", { owner: "other-plugin" }), "p").events).toBeUndefined();
+    expect(withPersonEvents(turnOf("e0000001", "12 of the tests fail"), "p").events).toBeUndefined();
   });
 
   test("leave the line naming the plugin out first", () => {
-    expect(personEventsOf(turnOf("e0000001", `${PLUGIN}:\n5 done`, { owner: "this-plugin" }), "p")).toEqual([
+    expect(withPersonEvents(turnOf("e0000001", `${PLUGIN}:\n5 done`, { owner: "this-plugin" }), "p").events).toEqual([
       done(5, "e0000001", "p"),
     ]);
   });
@@ -115,7 +114,7 @@ describe("the person's events", () => {
   });
 
   test("the person's words alone are one entry, undecided, citing the evidence", () => {
-    expect(personEventsOf(turnOf("e0000001", "12: fine"), "p")).toEqual([
+    expect(withPersonEvents(turnOf("e0000001", "12: fine"), "p").events).toEqual([
       { item: 12, by: "user", words: "fine", in: "e0000001", evidence: "p" },
     ]);
   });

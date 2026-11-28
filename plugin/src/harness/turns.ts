@@ -66,24 +66,17 @@ const entriesOf = (turn: Turn, texts: readonly Message[], evidence: string): rea
     .map(({ entry }) => ({ ...entry, in: turn.id, evidence }));
 
 /**
- * The person's entries a turn's own texts hold, its prompt's then each
- * message's they sent while it ran, in order: each an event, or their
- * words alone about an item, which the fold decides by the item's kind;
- * each `in` the turn and citing `evidence`, the record of the prompt that
- * opened it. An ordinal names an item of the session's log, so the first
- * turn's text counts as any other's. Whether each is legal is the fold's
- * to say.
- */
-export const personEventsOf = (turn: Turn, evidence: string): readonly (EventOf | ItemWords)[] =>
-  entriesOf(turn, textsOf(turn), evidence);
-
-/**
  * A turn with the person's entries its own texts hold among the events it
  * holds already, the agent's: its prompt's before them, as the prompt
- * opened the turn, and its messages' after them, as a turn's shape keeps
- * its messages apart from its events and gives no place among them, so a
- * message answers what the agent raised in the same turn. As it is where
- * they hold none.
+ * opened the turn, and those of each message the person sent while it ran
+ * after them, as a turn's shape keeps its messages apart from its events
+ * and gives no place among them, so a message answers what the agent
+ * raised in the same turn. Each entry is an event, or the person's words
+ * alone about an item, which the fold decides by the item's kind; each is
+ * `in` the turn and cites `evidence`, the record of the prompt that opened
+ * it. An ordinal names an item of the session's log, so the first turn's
+ * text counts as any other's, and whether each is legal is the fold's to
+ * say. As it is where they hold none.
  */
 export const withPersonEvents = (turn: Turn, evidence: string): Turn => {
   const events = [

@@ -6,7 +6,7 @@ import { describe, test } from "node:test";
 import { expect } from "expect";
 import fc from "fast-check";
 
-import { PICK_PATTERN, PICK_TOKEN, asPick, pickEnd, pickInWords, pickOf, pickText } from "../../../src/protocol/picks.ts";
+import { PICK_PATTERN, PICK_TOKEN, answerOfWords, asPick, pickEnd, pickInWords, pickOf, pickText } from "../../../src/protocol/picks.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 
 const LETTERS = SPEC.reference.letters;
@@ -129,6 +129,16 @@ describe("words that are exactly a pick are the pick", () => {
     for (const text of ["I think so", "A, Carol", "B?", "A or C", "", "b"]) {
       expect([text, pickInWords(text)]).toEqual([text, undefined]);
     }
+  });
+});
+
+describe("answerOfWords, the one place an answer in words becomes letters", () => {
+  test("is the letters of words that are exactly a pick, else the words", () => {
+    expect(answerOfWords("A, C")).toEqual({ letters: ["A", "C"] });
+    expect(answerOfWords(" B ")).toEqual({ letters: ["B"] });
+    expect(answerOfWords("{C, A}")).toEqual({ letters: ["A", "C"] });
+    expect(answerOfWords("A, Carol")).toEqual({ words: "A, Carol" });
+    expect(answerOfWords("I think so")).toEqual({ words: "I think so" });
   });
 });
 

@@ -517,13 +517,21 @@ properties:
         items: { type: string, pattern: "^[^\\sA-Za-z0-9.:]$" }
         minItems: 1
         uniqueItems: true
-      # Three or more of one punctuation character, as Markdown opens a
-      # fenced code block with.
       fences:
-        type: array
-        items: { type: string, pattern: "^([^\\sA-Za-z0-9])\\1{2,}$" }
-        minItems: 1
-        uniqueItems: true
+        type: object
+        additionalProperties: false
+        required: [opens, indent, inline-code]
+        properties:
+          # Three or more of one punctuation character, as Markdown opens a
+          # fenced code block with.
+          opens:
+            type: array
+            items: { type: string, pattern: "^([^\\sA-Za-z0-9])\\1{2,}$" }
+            minItems: 1
+            uniqueItems: true
+          indent: { type: integer, minimum: 0 }
+          # One punctuation character.
+          inline-code: { type: string, pattern: "^[^\\sA-Za-z0-9]$" }
       turn-id:
         type: object
         additionalProperties: false
