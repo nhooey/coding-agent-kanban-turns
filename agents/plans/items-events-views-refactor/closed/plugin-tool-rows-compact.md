@@ -1,6 +1,7 @@
 ---
 title: Every tool the plugin registers draws its call as one line, its name and a short summary of its result, by one rule
-state: approved
+state: implemented
+implemented-by: items-events-views-build
 kind: implementation
 part-of: items-events-views-refactor
 needs: [hooks-split-by-concern]

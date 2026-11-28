@@ -30,6 +30,7 @@ export const SETTINGS_SHAPE: Shape = {
     "settled-bar": "mark",
     collapsed: "mark",
     expanded: "mark",
+    "tool-summary": "mark",
     buttons: {
       next: "mark",
       previous: "mark",

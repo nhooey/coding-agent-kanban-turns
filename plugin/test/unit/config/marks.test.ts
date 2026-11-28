@@ -18,7 +18,7 @@ const user = (text: string) => ({ path: U, text });
 
 // The marks the pane drew before they were settings, but `sent`, which
 // ☑️ was until common terminals were found drawing it grey.
-const TODAY = {
+const PANE_MARKS = {
   sent: "✅",
   chosen: "✅",
   note: "✏️",
@@ -35,8 +35,15 @@ const TODAY = {
   },
 };
 
+// The transcript's mark, which the pane never drew: the one between a
+// tool's name and its summary on its call's compact row.
+const TRANSCRIPT_MARKS = { "tool-summary": "·" };
+
+// Every shipped mark.
+const TODAY = { ...PANE_MARKS, ...TRANSCRIPT_MARKS };
+
 describe("the shipped marks", () => {
-  test("are the glyphs the pane drew before they were settings", () => {
+  test("are the glyphs the pane drew before they were settings, and the transcript's tool-row mark", () => {
     const got = loaded(defaults, undefined);
     expect(got.problems).toEqual([]);
     expect(got.settings?.marks).toEqual(TODAY);

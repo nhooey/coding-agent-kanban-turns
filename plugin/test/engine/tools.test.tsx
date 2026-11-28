@@ -101,6 +101,7 @@ const DEFAULTS = JSON.stringify({
     "settled-bar": "▌",
     collapsed: "▸",
     expanded: "▾",
+    "tool-summary": "·",
     buttons: {
       next: "↓",
       previous: "↑",
@@ -481,6 +482,224 @@ test("with lint.turn-end off, the turn's end lints nothing", async ($, on) => {
   expect(resultOf(await $.tool.call({ tool: LINT, text: SHORT_UNDERLINE } as never))).toContain(
     "4: [underline-width]",
   );
+});
+
+/** A tool's input for each of the plugin's tools, by name: what a call of it in these tests hands over. */
+const INPUTS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+  kanban_options: { items: [ITEM] },
+  kanban_outstanding: {},
+  kanban_lint: { text: SHORT_UNDERLINE },
+};
+
+/** Every line of text a value holds, at any depth, longer than a word: what a row holding none of a call's input must not show. */
+const textsIn = (value: unknown): readonly string[] =>
+  typeof value === "string"
+    ? value
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.length > 8)
+    : typeof value === "object" && value !== null
+      ? Object.values(value).flatMap(textsIn)
+      : [];
+
+/** A call's row as the transcript draws it, compact and resolved. */
+const rowOf = (tool: string, input: unknown, output: unknown) => ({
+  tool_use_id: "toolu_9",
+  tool,
+  input,
+  isRunning: false,
+  isErrored: false,
+  isInterrupted: false,
+  output,
+});
+
+/** The engine beneath the plugin drawing its own row, and its own result line, as one Text each. */
+const engineRows = (on: On) =>
+  on("ui.render", ($, e) => {
+    const { Text } = $.ui.resolve(e);
+
+    return <Text>engine row</Text>;
+  });
+
+/** The settings read, as a `kanban_outstanding` call reads them before it answers. */
+const settingsRead = async ($: Engine) => {
+  await $.tool.call({ tool: OUTSTANDING } as never);
+};
+
+test("each tool the session registers draws its compact row as one line, its name and its result's summary, holding none of its input", async ($, on) => {
+  // gh answers that the Review item's pull request is open, so the merges are known.
+  const state = engine(on, {
+    gh: () => JSON.stringify({ data: { pr0: { pullRequest: { state: "OPEN" } } } }),
+  });
+  engineRows(on);
+  await $.session.start({ cwd: "/work", surface: "terminal", isInteractive: true });
+  await settingsRead($);
+  const rows = [];
+
+  for (const { name } of state.tools) {
+    const tool = `mcp__${PLUGIN}__${name}`;
+    const input = INPUTS[name] ?? {};
+    // The row's output is what the call resolved with, as the engine stores it.
+    const { result: output } = await $.tool.call({ tool, ...input } as never);
+    const row = await $.ui.mount({
+      plugin: PLUGIN,
+      surface: "terminal",
+      component: "ToolUse",
+      requestId: "toolu_9",
+      props: rowOf(tool, input, output),
+    });
+    const texts = await row.findAll({ type: "Text" });
+    rows.push(texts.map((found) => found.text).join("\n"));
+
+    expect(texts).toHaveLength(1);
+    expect(texts[0]?.props["wrap"]).toBe("truncate-end");
+    expect(await row.findAll({ type: "Button" })).toEqual([]);
+    expect(textsIn(input).filter((line) => texts[0]?.text.includes(line))).toEqual([]);
+    await row.unmount();
+  }
+
+  expect(rows).toEqual([
+    "kanban_options · 1 Decide item",
+    "kanban_outstanding · 3 open",
+    "kanban_lint · 1 finding",
+  ]);
+});
+
+/** A `kanban_lint` call's row, compact, resolved with what the call itself gives for SHORT_UNDERLINE. */
+const lintRow = async ($: Engine) => {
+  const { result } = await $.tool.call({ tool: LINT, ...INPUTS["kanban_lint"] } as never);
+
+  return rowOf(LINT, INPUTS["kanban_lint"], result);
+};
+
+/** A row mounted on the terminal, as the transcript draws it, with the texts it draws. */
+const mountedRow = async ($: Engine, props: ReturnType<typeof rowOf>) => {
+  const row = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: "terminal",
+    component: "ToolUse",
+    requestId: "toolu_9",
+    props,
+  });
+
+  return {
+    row,
+    drawn: async () => (await row.findAll({ type: "Text" })).map((found) => found.text),
+  };
+};
+
+test("a running call's row is the tool's name alone", async ($, on) => {
+  engine(on);
+  engineRows(on);
+  await settingsRead($);
+  const { row, drawn } = await mountedRow($, { ...rowOf(LINT, INPUTS["kanban_lint"], undefined), isRunning: true });
+
+  expect(await drawn()).toEqual(["kanban_lint"]);
+  await row.unmount();
+});
+
+test("a row drawn before the settings are read is the tool's name alone, its summary joining once they are", async ($, on) => {
+  engine(on);
+  engineRows(on);
+  const { row, drawn } = await mountedRow($, rowOf(LINT, INPUTS["kanban_lint"], "The lint finds nothing: the draft keeps every rule it checks."));
+
+  expect(await drawn()).toEqual(["kanban_lint"]);
+  await settingsRead($);
+  expect(await drawn()).toEqual(["kanban_lint · no findings"]);
+  await row.unmount();
+});
+
+test("a row drawn while the settings can't be used is the tool's name alone, never its input", async ($, on) => {
+  engine(on, { defaults: "counts: [" });
+  engineRows(on);
+  await settingsRead($);
+  const { row, drawn } = await mountedRow($, await lintRow($));
+
+  expect(await drawn()).toEqual(["kanban_lint"]);
+  await row.unmount();
+});
+
+test("a tool's row draws the engine's full row after an error, for an interrupted call and in ctrl+o", async ($, on) => {
+  engine(on);
+  engineRows(on);
+  await settingsRead($);
+  const props = await lintRow($);
+  const row = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: "terminal",
+    component: "ToolUse",
+    requestId: "toolu_9",
+    props,
+  });
+  const drawn = async () => (await row.findAll({ type: "Text" })).map((found) => found.text);
+
+  expect(await drawn()).toEqual(["kanban_lint · 1 finding"]);
+  await row.redraw({ ...props, isErrored: true });
+  expect(await drawn()).toEqual(["engine row"]);
+  await row.redraw({ ...props, isInterrupted: true });
+  expect(await drawn()).toEqual(["engine row"]);
+  await row.redraw({ ...props, isExpanded: true });
+  expect(await drawn()).toEqual(["engine row"]);
+  await row.unmount();
+});
+
+test("a tool registered with no row of its own draws the one line, its result's first line its summary", async ($, on) => {
+  // The fixture's tool, under the plugin's name, called through the engine
+  // and answered beneath the plugin, which has no hook of its own for it.
+  // The test kit's `$` raises no `tool.register`, so the fixture can't
+  // register it as the plugin under test does its own.
+  const tool = `mcp__${PLUGIN}__fixture_tool`;
+  engine(on);
+  engineRows(on);
+  on("tool.call", { tool } as never, () => ({ result: "Did\tit.\u001b[0m\r\nThe rest." }));
+  await settingsRead($);
+  const input = { text: "an input of its own" };
+  const { result } = await $.tool.call({ tool, ...input } as never);
+  const { row, drawn } = await mountedRow($, rowOf(tool, input, result));
+
+  expect(await drawn()).toEqual(["fixture_tool · Did it. [0m"]);
+  await row.unmount();
+});
+
+test("another plugin's tool, or a built-in one, draws the engine's row", async ($, on) => {
+  engine(on);
+  engineRows(on);
+  await settingsRead($);
+
+  for (const tool of ["Bash", "mcp__another-plugin__kanban_lint"]) {
+    const row = await $.ui.mount({
+      plugin: PLUGIN,
+      surface: "terminal",
+      component: "ToolUse",
+      requestId: "toolu_9",
+      props: rowOf(tool, {}, "ok"),
+    });
+
+    expect((await row.findAll({ type: "Text" })).map((found) => found.text)).toEqual(["engine row"]);
+    await row.unmount();
+  }
+});
+
+test("a tool's result line, drawn apart from its row, draws nothing but in ctrl+o or after an error", async ($, on) => {
+  engine(on);
+  engineRows(on);
+  await settingsRead($);
+  const props = { tool_use_id: "toolu_9", tool: LINT, output: "The lint finds nothing.", isErrored: false };
+  const result = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: "terminal",
+    component: "ToolResult",
+    requestId: "toolu_9",
+    props,
+  });
+  const drawn = async () => (await result.findAll({ type: "Text" })).map((found) => found.text);
+
+  expect(await drawn()).toEqual([]);
+  await result.redraw({ ...props, isExpanded: true });
+  expect(await drawn()).toEqual(["engine row"]);
+  await result.redraw({ ...props, isErrored: true });
+  expect(await drawn()).toEqual(["engine row"]);
+  await result.unmount();
 });
 
 test("the instructions name the tools, as the agent calls them", async ($, on) => {

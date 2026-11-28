@@ -138,6 +138,7 @@ const DEFAULTS = JSON.stringify({
     "settled-bar": "▌",
     collapsed: "▸",
     expanded: "▾",
+    "tool-summary": "·",
     buttons: {
       next: "↓",
       previous: "↑",
@@ -3778,64 +3779,39 @@ const TOOL_ROW = {
   isInterrupted: false,
 };
 
-const TOOL_RESULT = {
-  tool_use_id: "toolu_1",
-  tool: TOOL,
-  output: "Drew buttons for 3 Decide items under the final response",
-  isErrored: false,
-};
-
-test("the tool's result line shows only in ctrl+o or on an error", async ($, on) => {
-  on("ui.render", ($, e) => {
-    const { Text } = $.ui.resolve(e);
-
-    return <Text>result line</Text>;
-  });
-  const result = await $.ui.mount({
-    plugin: PLUGIN,
-    surface: "terminal",
-    component: "ToolResult",
-    requestId: "toolu_1",
-    props: TOOL_RESULT,
-  });
-
-  expect(
-    await result.find({ type: "Text", text: /result line/ }),
-  ).toBeUndefined();
-  await result.redraw({ ...TOOL_RESULT, isExpanded: true });
-  expect(
-    await result.find({ type: "Text", text: /result line/ }),
-  ).toBeDefined();
-  await result.redraw({ ...TOOL_RESULT, isErrored: true });
-  expect(
-    await result.find({ type: "Text", text: /result line/ }),
-  ).toBeDefined();
-  await result.unmount();
-});
-
-test("the tool's row draws nothing, its items going under the reply, but in ctrl+o", async ($, on) => {
+test("the tool's row is one line, its name and what it drew, its items going under the reply, but in ctrl+o", async ($, on) => {
   engine(on, () => ITEMS);
   on("ui.render", ($, e) => {
     const { Text } = $.ui.resolve(e);
 
     return <Text>engine row</Text>;
   });
-  await $.tool.call({ tool: TOOL, items: ITEMS } as never);
+  const { result } = await $.tool.call({ tool: TOOL, items: ITEMS } as never);
+  await $.turn.complete(replyDone("t0"));
+  const props = { ...TOOL_ROW, output: result };
   const row = await $.ui.mount({
     plugin: PLUGIN,
     surface: "terminal",
     component: "ToolUse",
     requestId: "toolu_1",
-    props: TOOL_ROW,
+    props,
   });
+  const reply = await $.ui.mount(REPLY);
 
-  expect(await row.find({ type: "Text", text: /engine row/ })).toBeUndefined();
+  expect((await row.findAll({ type: "Text" })).map((found) => found.text)).toEqual([
+    "kanban_options · 3 Decide items",
+  ]);
   expect(await titles(row)).toEqual([]);
-  await row.redraw({ ...TOOL_ROW, isExpanded: true });
+  expect(await titles(reply)).toEqual([
+    "🧠 Decide.1 · Which cache to keep",
+    "🧠 Decide.3 · Ship tonight?",
+  ]);
+  await row.redraw({ ...props, isExpanded: true });
   expect(await row.find({ type: "Text", text: /engine row/ })).toBeDefined();
-  await row.redraw({ ...TOOL_ROW, isInterrupted: true });
+  await row.redraw({ ...props, isInterrupted: true });
   expect(await row.find({ type: "Text", text: /engine row/ })).toBeDefined();
   await row.unmount();
+  await reply.unmount();
 });
 
 test("the context tells the agent about the plugin's tool, and keeps the rest", async ($, on) => {

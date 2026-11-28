@@ -50,7 +50,7 @@ const PIN = new RegExp(
 );
 
 /** The count line's opening, `📌 Outstanding:`. */
-const COUNT_LINE = `${ROLL_UP.glyph} ${ROLL_UP["count-label"]}:`;
+export const COUNT_LINE = `${ROLL_UP.glyph} ${ROLL_UP["count-label"]}:`;
 
 const CHARS = SPEC.characters;
 

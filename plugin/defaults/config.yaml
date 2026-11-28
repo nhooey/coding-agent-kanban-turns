@@ -127,6 +127,10 @@ marks:
   # What opens a toggle while what it folds is expanded, such as
   # `▾ Open (3)`.
   expanded: ▾
+  # What parts the two halves of a call's compact row in the transcript,
+  # for each of the plugin's tools: the tool's name and a short summary of
+  # its result, such as `kanban_lint · 2 findings`.
+  tool-summary: ·
   # The glyph each of the pane's buttons is drawn with, before its label,
   # and beside its key in the panel ? Keys opens; a keyed button's by the
   # name of its key in `keys`.

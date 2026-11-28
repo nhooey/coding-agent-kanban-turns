@@ -87,6 +87,13 @@ const IGNORED_TEXTS: Readonly<Record<Ignored["left"], (ignored: Ignored) => stri
     `Ignored ${ref}'s supersedes, ${values.join(", ")}, as no list, ${SUPERSEDES_FORM}; ${SUBJECT_FALLBACK}.`,
 };
 
+/** How the `kanban_options` tool's result opens, before the count. */
+export const DREW_LEAD = "Drew buttons for ";
+
+/** How many items the `kanban_options` tool's result says it drew buttons for, as the result opens: `Drew buttons for 3 Decide items`. */
+export const drewCountText = (count: number): string =>
+  `${DREW_LEAD}${count} ${DECIDE.header} items`;
+
 /**
  * The `kanban_options` tool's result: how many items it drew buttons for,
  * by reference, then, for each item whose `supersedes` held what itemsOf
@@ -97,7 +104,7 @@ export const drewText = (
   ignored: readonly Ignored[] = [],
 ): string =>
   [
-    `Drew buttons for ${items.length} ${DECIDE.header} items under the final response and in the ${PANE_NAME} pane: ${items
+    `${drewCountText(items.length)} under the final response and in the ${PANE_NAME} pane: ${items
       .map(refOf)
       .join(", ")}.`,
     ...ignored.map((each) => IGNORED_TEXTS[each.left](each)),
@@ -565,24 +572,3 @@ export const keyRows = (
 /** How wide the keys panel's key column is: its widest key, in cells, and the gap before what the key does. */
 export const keysColumnWidth = (rows: readonly KeyRow[]): number =>
   widestCells(rows.map((row) => row.key)) + LAYOUT.labelGap;
-
-/** What the engine says of a tool row or its result line. */
-export type ToolRow = Readonly<{
-  isExpanded: boolean;
-  isErrored: boolean;
-  /** Left out for a result line, which isn't interrupted apart from its call. */
-  isInterrupted?: boolean;
-  /** The items the call drew; left out for a result line. */
-  itemCount?: number;
-}>;
-
-/**
- * Whether the tool's row, or its result line, draws nothing, its items
- * going under the reply: not where it says more than they do, under ctrl+o,
- * after an error or an interruption, or for a call that drew no items.
- */
-export const isPlainToolRow = (row: ToolRow): boolean =>
-  !row.isExpanded &&
-  !row.isErrored &&
-  row.isInterrupted !== true &&
-  row.itemCount !== 0;

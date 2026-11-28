@@ -31,7 +31,7 @@ export type Shape = Kind | { readonly [key: string]: Shape };
 const HOTKEY = /^[a-z0-9]$/;
 
 /** What no mark may hold, since it would break the line the mark is drawn on: a control character, or a line or paragraph separator. */
-const UNDRAWABLE = /[\p{Cc}\u{2028}\u{2029}]/u;
+export const UNDRAWABLE = /[\p{Cc}\u{2028}\u{2029}]/u;
 
 /**
  * The type of every setting in a section, by the section's dotted key,

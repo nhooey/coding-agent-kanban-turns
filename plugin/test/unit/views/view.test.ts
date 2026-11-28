@@ -19,7 +19,6 @@ import {
   keyRows,
   keysColumnWidth,
   reassessGlyph,
-  isPlainToolRow,
   itemTitle,
   noItemsText,
   needsEnter,
@@ -311,27 +310,6 @@ describe("what an item's box says of where it stands", () => {
   test("nothing for an open item that supersedes none, whatever settlement it's handed", () => {
     expect(boxLines(false, superseded, [])).toEqual({ settled: "", links: [] });
     expect(supersedesLinks([])).toEqual([]);
-  });
-});
-
-describe("a plain tool row", () => {
-  const plain = { isExpanded: false, isErrored: false, isInterrupted: false, itemCount: 2 };
-
-  test("is a row that drew items with nothing more to say", () => {
-    expect(isPlainToolRow(plain)).toBe(true);
-  });
-
-  test("is not one under ctrl+o, errored, interrupted or with no items", () => {
-    expect(isPlainToolRow({ ...plain, isExpanded: true })).toBe(false);
-    expect(isPlainToolRow({ ...plain, isErrored: true })).toBe(false);
-    expect(isPlainToolRow({ ...plain, isInterrupted: true })).toBe(false);
-    expect(isPlainToolRow({ ...plain, itemCount: 0 })).toBe(false);
-  });
-
-  test("a result line, without an interruption or a count, is plain unless expanded or errored", () => {
-    expect(isPlainToolRow({ isExpanded: false, isErrored: false })).toBe(true);
-    expect(isPlainToolRow({ isExpanded: true, isErrored: false })).toBe(false);
-    expect(isPlainToolRow({ isExpanded: false, isErrored: true })).toBe(false);
   });
 });
 

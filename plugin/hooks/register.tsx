@@ -39,14 +39,13 @@ import { abovePromptDrawn } from "./prompt-line.tsx";
 import { replyDrawn } from "./reply.tsx";
 import { sessionStarted, turnStarted } from "./session.ts";
 import { promptChanged, promptEdited } from "./state.ts";
+import { toolResultDrawn, toolUseDrawn } from "./tool-rows.tsx";
 import {
   lintCalled,
   optionsCalled,
   optionsFailed,
   outstandingCalled,
   outstandingFailed,
-  toolResultDrawn,
-  toolUseDrawn,
 } from "./tools.tsx";
 
 export const register: Register = (on) => {

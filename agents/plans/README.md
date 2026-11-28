@@ -6,14 +6,13 @@
 
 None.
 
-## Ready (9)
+## Ready (8)
 
 - [The pane's header row and footer stay in sight while its items scroll](open/pane-controls-stay-visible.md) `pane-controls-stay-visible`
 - [One pure fold over the event log gives the session's items, and refuses an event the transition table doesn't allow](items-events-views/open/item-event-reducer.md) `item-event-reducer`, part of [Items are one type changed only by events, and every view is a pure function of them and the view state](items-events-views/open/items-events-views.md)
 - [The person's own text names an item by its ordinal, and one parser reads each reference, such as `12.B` or `12 done`, as one event](items-events-views/open/item-reference-grammar.md) `item-reference-grammar`, part of [Items are one type changed only by events, and every view is a pure function of them and the view state](items-events-views/open/items-events-views.md)
 - [Items are one type changed only by events, and every view is a pure function of them and the view state](items-events-views/open/items-events-views.md) `items-events-views`
 - [The plugin's code is one module per layer with imports one way, effects only in the hooks, and nothing kept for what came before or left unused](items-events-views-refactor/open/items-events-views-refactor.md) `items-events-views-refactor`
-- [Every tool the plugin registers draws its call as one line, its name and a short summary of its result, by one rule](items-events-views-refactor/open/plugin-tool-rows-compact.md) `plugin-tool-rows-compact`, part of [The plugin's code is one module per layer with imports one way, effects only in the hooks, and nothing kept for what came before or left unused](items-events-views-refactor/open/items-events-views-refactor.md)
 - [Every file and export is used, and a check fails the build on one that isn't](items-events-views-refactor/open/unused-exports-checked.md) `unused-exports-checked`, part of [The plugin's code is one module per layer with imports one way, effects only in the hooks, and nothing kept for what came before or left unused](items-events-views-refactor/open/items-events-views-refactor.md)
 - [The coding-agent-kanban-turn-responses skill is retired, and no repository or session installs it](plugin-sole-source/open/kanban-skill-retired.md) `kanban-skill-retired`, part of [The plugin is the only source of the kanban turn-response protocol, and carries a skill derived from it, built deterministically](plugin-sole-source/open/plugin-sole-source.md)
 - [The plugin is the only source of the kanban turn-response protocol, and carries a skill derived from it, built deterministically](plugin-sole-source/open/plugin-sole-source.md) `plugin-sole-source`
@@ -42,4 +41,4 @@ None.
 
 ## Closed
 
-56 in [closed/](closed/): 33 implemented, 1 rejected, 1 abandoned, 21 superseded.
+57 in [closed/](closed/): 34 implemented, 1 rejected, 1 abandoned, 21 superseded.

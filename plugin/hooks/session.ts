@@ -1,22 +1,10 @@
-// The session's start, which registers the plugin's commands and tools and
-// starts the pane's state afresh, and a main-loop turn's start, which
-// Submit waits out.
+// The session's start, which registers the plugin's commands and its
+// tools, each by its definition in the core, and starts the pane's state
+// afresh, and a main-loop turn's start, which Submit waits out.
 
 import type { Hook } from "claude-code";
 
-import {
-  INPUT_SCHEMA,
-  TOOL,
-  TOOL_DESCRIPTION,
-} from "../src/protocol/instructions.ts";
-import {
-  LINT_DESCRIPTION,
-  LINT_SCHEMA,
-  LINT_TOOL,
-  OUTSTANDING_DESCRIPTION,
-  OUTSTANDING_SCHEMA,
-  OUTSTANDING_TOOL,
-} from "../src/protocol/tools.ts";
+import { TOOLS } from "../src/views/tools.ts";
 import { PANE_NAME } from "../src/views/view.ts";
 import { dispatch, refresh } from "./effects.ts";
 import { updateFocused, updateHeld } from "./state.ts";
@@ -47,24 +35,18 @@ export const sessionStarted: Hook<"session.start"> = async ($, e, next) => {
     description:
       "List the kanban turns plugin's settings in effect, and the file each came from",
   });
-  await $.tool.register({
-    name: TOOL,
-    description: TOOL_DESCRIPTION,
-    isDeferred: false,
-    inputSchema: INPUT_SCHEMA,
-  });
-  await $.tool.register({
-    name: OUTSTANDING_TOOL,
-    description: OUTSTANDING_DESCRIPTION,
-    isDeferred: false,
-    inputSchema: OUTSTANDING_SCHEMA,
-  });
-  await $.tool.register({
-    name: LINT_TOOL,
-    description: LINT_DESCRIPTION,
-    isDeferred: false,
-    inputSchema: LINT_SCHEMA,
-  });
+  await TOOLS.reduce<Promise<unknown>>(
+    (registered, tool) =>
+      registered.then(() =>
+        $.tool.register({
+          name: tool.name,
+          description: tool.description,
+          isDeferred: false,
+          inputSchema: tool.inputSchema,
+        }),
+      ),
+    Promise.resolve(),
+  );
   const session = await $.session.id();
   await dispatch($, { type: "session-joined", session });
   void refresh($)

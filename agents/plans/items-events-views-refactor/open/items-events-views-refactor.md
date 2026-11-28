@@ -63,7 +63,7 @@ Each `needs` the ones before it that it builds on:
 2. [refactor-oracles-deleted](../closed/refactor-oracles-deleted.md): the tests' copies of replaced code go.
 3. [core-folders-are-layers](../closed/core-folders-are-layers.md), after both: the core's folders are the layers, and a check holds the imports one way.
 4. [hooks-split-by-concern](../closed/hooks-split-by-concern.md), after that: `register.tsx` is a module per concern.
-5. [plugin-tool-rows-compact](plugin-tool-rows-compact.md), after the split: every tool's call is drawn as one line, by one rule.
+5. [plugin-tool-rows-compact](../closed/plugin-tool-rows-compact.md), after the split: every tool's call is drawn as one line, by one rule.
 6. [unused-exports-checked](unused-exports-checked.md), last: a check fails the build on an unused file or export.
 
 The first two delete, so the moves that follow carry less; the layers come before the hooks' split, so a condition moved out of a hook lands in its layer; the tools' rows come after the split, so their rule lands in the tools' module; and the unused-exports check comes last, over the files as they then stand.

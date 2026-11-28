@@ -561,17 +561,21 @@ export const findingLine = (finding: Finding): string =>
   `${finding.line}: [${finding.rule}] ${RULES[finding.rule]}${finding.detail === undefined ? "" : `; ${finding.detail}`}`;
 
 /** How many findings there are, in words: `1 finding`, `3 findings`. */
-const countOf = (findings: readonly Finding[]): string =>
-  `${findings.length} finding${findings.length === 1 ? "" : "s"}`;
+export const countOf = (count: number): string =>
+  `${count} finding${count === 1 ? "" : "s"}`;
+
+/** What `kanban_lint` says of a draft that keeps every rule it checks. */
+export const CLEAN_DRAFT_TEXT = "The lint finds nothing: the draft keeps every rule it checks.";
+
+/** The first line of `kanban_lint`'s result for a draft with `count` findings, one line each under it. */
+export const findingsHeader = (count: number): string =>
+  `The lint finds ${countOf(count)}; fix each before sending the response:`;
 
 /** The `kanban_lint` tool's result for a draft: each finding, one line each, or that there are none. */
 export const draftLintText = (findings: readonly Finding[]): string =>
   findings.length === 0
-    ? "The lint finds nothing: the draft keeps every rule it checks."
-    : [
-        `The lint finds ${countOf(findings)}; fix each before sending the response:`,
-        ...findings.map(findingLine),
-      ].join("\n");
+    ? CLEAN_DRAFT_TEXT
+    : [findingsHeader(findings.length), ...findings.map(findingLine)].join("\n");
 
 /** The `kanban_lint` tool's result for its input: the draft's findings, or that no draft was given. */
 export const lintToolText = (input: unknown): string => {
@@ -585,7 +589,7 @@ export const replyLintText = (findings: readonly Finding[]): string =>
   findings.length === 0
     ? ""
     : [
-        `The reply lint finds ${countOf(findings)} in the last final response; keep these rules in the next one:`,
+        `The reply lint finds ${countOf(findings.length)} in the last final response; keep these rules in the next one:`,
         ...findings.map(findingLine),
       ].join("\n");
 

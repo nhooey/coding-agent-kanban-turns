@@ -258,6 +258,9 @@ export type Over = Readonly<{
 /** What the result says where GitHub didn't say which pull requests merged. */
 export const MERGES_UNKNOWN = `Which pull requests merged is unknown: \`gh\` didn't answer, so the count line and the draft keep every ${SPEC.lists.review.header} item whose pull request isn't already known merged; check those before printing them.`;
 
+/** What the result says in place of the count line where nothing is outstanding. */
+export const NOTHING_COUNTED = "Count line: none, since nothing is outstanding.";
+
 /**
  * The `kanban_outstanding` tool's result: the count line, the roll-up's
  * draft and the open Decide items' JSON, each under a line saying what it
@@ -274,7 +277,7 @@ export const outstandingText = (
   return [
     ...(isMergeKnown ? [] : [MERGES_UNKNOWN]),
     open.counts === ""
-      ? "Count line: none, since nothing is outstanding."
+      ? NOTHING_COUNTED
       : `Count line, for a reply between full roll-ups:\n${open.counts}`,
     draft === ""
       ? "Roll-up: none, since nothing is outstanding."

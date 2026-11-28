@@ -649,6 +649,7 @@ export type Settings = Readonly<{
     "settled-bar": string;
     collapsed: string;
     expanded: string;
+    "tool-summary": string;
     buttons: Readonly<{
       next: string;
       previous: string;

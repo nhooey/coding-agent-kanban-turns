@@ -3,13 +3,18 @@ import { expect } from "expect";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
+import * as INSTRUCTIONS_MODULE from "../../src/protocol/instructions.ts";
+import * as TOOLS_MODULE from "../../src/protocol/tools.ts";
+import { TOOLS } from "../../src/views/tools.ts";
 import { nodesIn, parsedModule } from "../fixtures/syntax.ts";
 import type { SyntaxNode } from "../fixtures/syntax.ts";
 
-// The hooks' folder, the module Claude Code loads from it, and the most
-// lines any of its modules holds.
+// The hooks' folder, the module Claude Code loads from it, the module that
+// holds the ToolUse and ToolResult hooks, and the most lines any of its
+// modules holds.
 const HOOKS = join(import.meta.dirname, "..", "..", "hooks");
 const REGISTER = join(HOOKS, "register.tsx");
+const TOOL_ROWS = join(HOOKS, "tool-rows.tsx");
 const MOST_LINES = 400;
 
 // The kinds of node that hold a function body: functions, and the methods
@@ -207,6 +212,80 @@ describe("register.tsx", () => {
       "ui.render{component=ToolResult} toolResultDrawn",
       "ui.render{component=ToolUse} toolUseDrawn",
     ]);
+  });
+});
+
+/** Whether a value is text that holds one of the plugin's tools' names. */
+const namesTool = (value: unknown): boolean =>
+  typeof value === "string" && TOOLS.some((tool) => value.includes(tool.name));
+
+/** The names the core's protocol modules export a tool's name by, or a text that holds one: `LINT_TOOL`, `TOOL_CALLED`, `NO_DRAFT`. */
+const TOOL_NAMERS: readonly string[] = [
+  ...Object.entries(TOOLS_MODULE),
+  ...Object.entries(INSTRUCTIONS_MODULE),
+]
+  .filter(([, value]) => namesTool(value))
+  .map(([name]) => name);
+
+/** The definitions' list, which a hook could pick one tool out of by its place or by `.find`. */
+const DEFINITIONS = "TOOLS";
+
+/**
+ * Every word a module's source writes: its identifiers, its strings, its
+ * templates' text, its regular expressions' patterns and its elements'
+ * text. A name split across a concatenation, `"kanban_" + "lint"`, is two
+ * words, so the scan doesn't see it; the imports' allowlist below keeps
+ * a hook from reaching a tool's name through another module.
+ */
+const wordsIn = (module: SyntaxNode): readonly string[] =>
+  nodesIn(module).flatMap((node) =>
+    node.type === "Identifier" || node.type === "StringLiteral" || node.type === "JSXText"
+      ? [text(node, "value") ?? ""]
+      : node.type === "TemplateElement"
+        ? [text(node, "raw") ?? ""]
+        : node.type === "RegExpLiteral"
+          ? [text(node, "pattern") ?? ""]
+          : [],
+  );
+
+/** A module's imports, each as its source and the names it binds, in order. */
+const importsOf = (module: SyntaxNode): readonly (readonly [string, readonly string[]])[] =>
+  fields(module, "body")
+    .filter((item) => item.type === "ImportDeclaration")
+    .map((item) => [
+      text(field(item, "source"), "value") ?? "",
+      fields(item, "specifiers").map((specifier) => text(field(specifier, "local"), "value") ?? ""),
+    ]);
+
+describe("tool-rows.tsx, the ToolUse and ToolResult hooks", () => {
+  test("names no tool, neither by its name, a name the core gives it, nor the definitions' list", () => {
+    expect(TOOL_NAMERS).toEqual(
+      expect.arrayContaining(["OPTIONS_TOOL", "LINT_TOOL", "OUTSTANDING_TOOL", "TOOL", "TOOL_CALLED", "LINT_CALLED"]),
+    );
+    expect(
+      wordsIn(parsedModule(readFileSync(TOOL_ROWS, "utf8"), true)).filter(
+        (word) => TOOL_NAMERS.includes(word) || namesTool(word) || word === DEFINITIONS,
+      ),
+    ).toEqual([]);
+  });
+
+  test("imports only the engine's types, the core's rule and the settings' read", () => {
+    expect(importsOf(parsedModule(readFileSync(TOOL_ROWS, "utf8"), true))).toEqual([
+      ["claude-code", ["EngineInterface", "MatchedHook"]],
+      ["../src/views/tools.ts", ["isPluginTool", "toolResultRow", "toolUseRow"]],
+      ["../src/views/tools.ts", ["ToolRowDrawing"]],
+      ["./state.ts", ["settingsNow"]],
+    ]);
+  });
+
+  test("holds the hooks register.tsx registers for ToolUse and ToolResult", () => {
+    const imports = fields(registerModule(), "body")
+      .filter((item) => item.type === "ImportDeclaration")
+      .filter((item) => text(field(item, "source"), "value") === "./tool-rows.tsx")
+      .flatMap((item) => fields(item, "specifiers"))
+      .map((specifier) => text(field(specifier, "local"), "value"));
+
+    expect(imports).toEqual(["toolResultDrawn", "toolUseDrawn"]);
   });
 });
 
