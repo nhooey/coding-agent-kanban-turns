@@ -4,7 +4,7 @@ state: approved
 kind: implementation
 part-of: items-events-views
 needs: [item-event-reducer, item-reference-grammar]
-touches: [plugin/src/pane/pane-state.ts, plugin/hooks/, plugin/defaults/config.yaml, plugin/types/index.d.ts, plugin/test/unit/pane/, plugin/test/engine/, plugin/test/oracle/, plugin/test/fixtures/]
+touches: [plugin/src/pane/pane-state.ts, plugin/src/items/draft-references.ts, plugin/hooks/, plugin/defaults/config.yaml, plugin/types/index.d.ts, plugin/test/unit/pane/, plugin/test/unit/items/, plugin/test/engine/, plugin/test/oracle/, plugin/test/fixtures/]
 ---
 
 # The view state, the facet order, the folded nodes, the draft and the focus, is part of the pane's one state, and only its step function moves it
@@ -29,8 +29,13 @@ This node moves them in, in the shape the item model gives them.
   What is queued is `eventsOf(draft)`, the prompt box's text parsed by [the grammar](../closed/item-reference-grammar.md)'s one parser, on every change to that text.
   Nothing is stored on a click, and no second copy of the picks is kept: there is the text, and its parse.
 - **A press writes a line.**
-  A control's press is an event to `step`, which returns one effect, fill the prompt with `withEvent(draft, event, { board })`, the board as the log has it beside it, so a press the fold would refuse on its item writes nothing; the prompt's change comes back as the draft, and the parse of the new text is what's queued.
-  A press on a row already picked takes its reference out with `withoutEvent(draft, entry, { board })`, the queued entry as the fold decides it on the item.
+  A control's press is an event to `step`, which returns one effect, fill the prompt with what the draft's writer gives for [the renderer](item-renderer-densities.md)'s press, the board as the log has it beside it; the prompt's change comes back as the draft, and the parse of the new text is what's queued.
+  - An event, or an answer asked for in words, is written with `pressed(draft, entry, { board })`: a press the fold would refuse on its item writes nothing, and the footer names the refusal's reason.
+  - A press on a row already picked takes it back: a control's or a note's with `withoutEvent(draft, entry, { board })` for each entry the row stands for, an option's with `withoutLetter(draft, item, letter, { board })`, and the answer in words' with `withoutAnswerWords(draft, item, { board })`.
+- **A take-back that fell short is said.**
+  A take-back fell short exactly where the pressed row is still chosen in the projection of the new draft, as a reference the writer can't take off its line leaves it.
+  The footer names the row and the references that stayed, as it names a refusal.
+  `withoutEvent` returns the draft and the references it left, as `withoutLetter` and `withoutAnswerWords` do; this node gives it that result.
 - **A hand edit counts as a press does.**
   The person may edit the draft in the prompt box, and the pane can't tell an edited line from a written one, nor needs to.
   A line changed by hand, `12.B` to `12.A`, changes the item's queued mark and its place in the tree at once; a line deleted returns its item to where the log has it, open and outstanding; a line typed by hand queues its item as a press would.
@@ -57,7 +62,7 @@ This node moves them in, in the shape the item model gives them.
 
 Checks:
 
-- `plugin/test/unit/views/pane-state.test.ts` drives `step` through: a control pressed and unpressed; a queued line changed by hand, deleted by hand and typed by hand; a Submit sent, then read; a Submit after a pick was deleted by hand, which sends no event for it; a Submit refused; a facet moved, with a folded node whose filter survives and one whose filter doesn't; the ring moving past a folded node;
+- `plugin/test/unit/views/pane-state.test.ts` drives `step` through: a control pressed and unpressed; a press the writer refuses, the footer naming its reason; a take-back that fell short, the footer naming the row and the references that stayed; a queued line changed by hand, deleted by hand and typed by hand; a Submit sent, then read; a Submit after a pick was deleted by hand, which sends no event for it; a Submit refused; a facet moved, with a folded node whose filter survives and one whose filter doesn't; the ring moving past a folded node;
 - a property test over random mixes of presses and edits to the draft's text that the queued marks always equal the accepted events of `eventsOf(draft)`, whatever produced the text, and that the projected items equal the fold of the log with those events after it;
 - a property test that the events Submit keeps as sent equal `eventsOf` of the text it sent, whatever was pressed before;
 - a property test over random event sequences that the view never names an item the log doesn't hold after the next read, that the sent events are empty once a read holds their prompt, and that a reorder changes no fold whose filter exists before and after;
