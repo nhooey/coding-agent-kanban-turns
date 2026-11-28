@@ -542,15 +542,15 @@ for (const surface of ["terminal", "desktop"] as const) {
     await ui.press({ key: "9efb08a1.Decide.1.B" });
     expect(state.box).toBe(`${HEADER}9efb08a1.Decide.1.B\n`);
 
-    // A checkbox item takes several letters, in option order; the line
-    // naming the plugin stays first, once.
+    // A checkbox item takes several letters, between braces in option
+    // order; the line naming the plugin stays first, once.
     await ui.press({ key: "9efb08a1.Decide.2.C" });
     await ui.press({ key: "9efb08a1.Decide.2.A" });
-    expect(state.box).toBe(`${HEADER}9efb08a1.Decide.1.B\n9efb08a1.Decide.2.A,C\n`);
+    expect(state.box).toBe(`${HEADER}9efb08a1.Decide.1.B\n9efb08a1.Decide.2.{A,C}\n`);
 
     // Another option replaces the item's reference.
     await ui.press({ key: "9efb08a1.Decide.1.A" });
-    expect(state.box).toBe(`${HEADER}9efb08a1.Decide.1.A\n9efb08a1.Decide.2.A,C\n`);
+    expect(state.box).toBe(`${HEADER}9efb08a1.Decide.1.A\n9efb08a1.Decide.2.{A,C}\n`);
 
     // A chosen option is marked ✅ and underlined, never highlighted.
     const drawn = JSON.stringify(await ui.drawn());
@@ -560,7 +560,7 @@ for (const surface of ["terminal", "desktop"] as const) {
 
     // A second click on the chosen option unchooses it.
     await ui.press({ key: "9efb08a1.Decide.1.A" });
-    expect(state.box).toBe(`${HEADER}9efb08a1.Decide.2.A,C\n`);
+    expect(state.box).toBe(`${HEADER}9efb08a1.Decide.2.{A,C}\n`);
 
     // Unpicking every answer takes the line naming the plugin out too.
     await ui.press({ key: "9efb08a1.Decide.2.A" });
@@ -1011,7 +1011,7 @@ test("a pick under the ring moves a radio item to Queued at once; a checkbox ite
   await ui.press({ key: "9efb08a1.Decide.2.C" });
   expect((await titles(ui))[0]).toBe("🧠 Decide.2 · Cleanups to start");
   expect((await ui.find({ type: "Button", key: "open" }))?.text).toBe("▾ Open (2)");
-  expect(state.box).toBe(`${HEADER}9efb08a1.Decide.1.A\n9efb08a1.Decide.2.A,C\n`);
+  expect(state.box).toBe(`${HEADER}9efb08a1.Decide.1.A\n9efb08a1.Decide.2.{A,C}\n`);
 
   // Once the ring leaves it, it moves to Queued.
   await ringOn("9efb08a1.Decide.3.Y");

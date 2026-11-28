@@ -213,18 +213,21 @@ export const mayLink = (model: ItemShape, rel: string, roles: readonly string[])
 /** What a kind's `words` say the person's bare words about its item are: an answer to it, or a note on it. */
 const WORDS = { answer: "answer", note: "note" } as const;
 
+/** What a kind's bare words are when they answer its items, rather than note on them. */
+export const ANSWER_WORDS = WORDS.answer;
+
 /** The payload of an outcome that answers a question with letters, words or both. */
-const ANSWER_PAYLOAD = "answer";
+export const ANSWER_PAYLOAD = "answer";
 
 /** The form of a control the person fires by their bare words after an item's id. */
-const WORDS_FORM = "words";
+export const WORDS_FORM = "words";
 
 /** The argument types the person's words go into: an answer's payload, or words. */
 const PAYLOAD_ARG = "payload";
 const WORDS_ARG = "words";
 
 /** An event rule's argument of a type, by its name. */
-const argOfType = (rule: EventRule, type: string): string | undefined =>
+export const argOfType = (rule: EventRule, type: string): string | undefined =>
   Object.entries(rule.args ?? {}).find(([, each]) => each === type)?.[0];
 
 /** An event the person's words are, by its verb and its arguments. */
@@ -357,6 +360,60 @@ export const mayFire = (item: ItemShape, verb: string, firing: Firing): boolean 
     allowedBy(event, firing.roles, factsOf(event, firing))
   );
 };
+
+/** The argument types an event takes its outcome, an answer's payload and the person's words by. */
+export const ARG_TYPE = { outcome: "outcome", payload: PAYLOAD_ARG, words: WORDS_ARG } as const;
+
+/** Whether the person may raise an item: an event that creates one lets the `user` or `any` role fire it as the person. */
+const personRaises = (item: ItemShape): boolean =>
+  Object.values(item.events).some(
+    (event) =>
+      creates(event) &&
+      event.by.some(
+        (entry) =>
+          (roleOf(entry) === ROLE.user || roleOf(entry) === ROLE.any) &&
+          mayHold(whenOf(entry), { actor: item.person }),
+      ),
+  );
+
+/**
+ * The roles the person may hold: always the user, any actor and an item's
+ * owner; its raiser where the person may raise an item; and never an
+ * observer, whose watch only the harness, a poll or a peer reports through.
+ */
+export const personRoles = (item: ItemShape): readonly string[] => [
+  ROLE.user,
+  ROLE.any,
+  ROLE.owner,
+  ...(personRaises(item) ? [ROLE.raiser] : []),
+];
+
+/** Whether the person may fire an event on the facts: its condition allows the person, and a role the person holds allows it too. */
+export const personMay = (item: ItemShape, event: EventRule, facts: Facts): boolean =>
+  allowedBy(event, personRoles(item), { ...facts, actor: item.person });
+
+/**
+ * The person's answer to a question: the event about one item that closes
+ * it with its outcome argument's outcome, and the outcome of an answer's
+ * payload the person may close it with, with the arguments it takes the
+ * outcome and the answer by; undefined where the model has none.
+ */
+export type AnswerRule = Readonly<{ verb: string; outcome: string; outcomeArg: string; payloadArg: string }>;
+
+/** The model's answer rule, the first event and outcome that make one. */
+export const answerRuleOf = (item: ItemShape): AnswerRule | undefined =>
+  Object.entries(item.events)
+    .flatMap(([verb, event]): readonly AnswerRule[] => {
+      const outcomeArg = closingArg(event);
+      const payloadArg = argOfType(event, ARG_TYPE.payload);
+
+      return isSession(event) || creates(event) || outcomeArg === undefined || payloadArg === undefined
+        ? []
+        : Object.entries(item.outcomes)
+            .filter(([outcome, { payload }]) => payload === ANSWER_PAYLOAD && personMay(item, event, { outcome }))
+            .map(([outcome]) => ({ verb, outcome, outcomeArg, payloadArg }));
+    })
+    .at(0);
 
 /**
  * Why an event's guards refuse a firing, none where they let it through:

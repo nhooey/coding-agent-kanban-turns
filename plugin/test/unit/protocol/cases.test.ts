@@ -341,6 +341,37 @@ describe("turnsOfCase", () => {
       reportNames: ["watch"],
     });
   });
+
+  test("gives a turn the person's events, citing the turn: its prompt's before the events the case gives it, its messages' after them", () => {
+    const [first] = turnsOfCase(
+      withFirstTurn((turn) => ({
+        ...turn,
+        prompt: "1.B",
+        messages: [
+          { owner: "user", text: "2 done" },
+          { owner: "peer", text: "3 done" },
+        ],
+        events: [{ verb: "note", by: "agent:main", item: 1, args: { words: "on it" } }],
+      })),
+    );
+
+    expect(first?.events).toEqual([
+      {
+        verb: "resolve",
+        item: 1,
+        by: "user",
+        in: "9efb08a1",
+        args: { outcome: "answered", payload: { letters: ["B"] } },
+        evidence: "9efb08a1",
+      },
+      { verb: "note", by: "agent:main", item: 1, in: "9efb08a1", args: { words: "on it" } },
+      { verb: "resolve", item: 2, by: "user", in: "9efb08a1", args: { outcome: "done" }, evidence: "9efb08a1" },
+    ]);
+  });
+
+  test("gives no events to a turn whose own text holds no reference and whose case gives none", () => {
+    expect(turnsOfCase(withFirstTurn((turn) => turn))[0]?.events).toBeUndefined();
+  });
 });
 
 describe("outcomeOf", () => {

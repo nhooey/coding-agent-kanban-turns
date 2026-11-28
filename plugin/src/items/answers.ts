@@ -10,8 +10,8 @@ import { refOf } from "../protocol/options-input.ts";
 import { saidOf, saidText } from "./said.ts";
 import { referencesOfLine } from "./word-answers.ts";
 import type { LineReference } from "./word-answers.ts";
+import { pickInWords, pickOf, pickText } from "../protocol/picks.ts";
 import {
-  LETTER,
   REASSESS,
   feedbackOf,
   paneListOf,
@@ -40,26 +40,19 @@ export type Answer = Readonly<{
   note: string;
 }>;
 
-// A note that is only letters, `…Decide.2: B`, is the letters written the other way.
-const LETTERS_ONLY = new RegExp(
-  String.raw`^(${LETTER}(?:\s*,\s*${LETTER})*)\s*$`,
-);
+/**
+ * What a Decide answer picks and says: its letters, by a dot, `pickOf`'s,
+ * or as a note that is only a pick, `…Decide.2: A, C`, the letters written
+ * the other way, `pickInWords`'s; and its note, which is any other note.
+ */
+const decided = (dotted: string | undefined, said: string): Pick<Answer, "letters" | "word" | "note"> => {
+  const picked = dotted === undefined ? pickInWords(said) : pickOf(dotted);
 
-const lettersIn = (joined: string): readonly string[] =>
-  joined === "" ? [] : joined.split(",");
-
-/** What a Decide answer picks and says: its letters, by a dot or as a note of letters alone, and its note. */
-const decided = (
-  dotted: string | undefined,
-  said: string,
-): Pick<Answer, "letters" | "word" | "note"> => {
-  const asLetters = dotted === undefined ? LETTERS_ONLY.exec(said) : null;
-
-  return {
-    letters: lettersIn(dotted ?? asLetters?.[1]?.replace(/\s/g, "") ?? ""),
-    word: "",
-    note: asLetters ? "" : said,
-  };
+  return dotted !== undefined
+    ? { letters: picked ?? [], word: "", note: said }
+    : picked !== undefined
+      ? { letters: picked, word: "", note: "" }
+      : { letters: [], word: "", note: said };
 };
 
 /** How an answer reads what it picks and says, by its list's header, the letters after its reference and the text after its colon. */
@@ -203,7 +196,7 @@ const written = (
 ): string => {
   const said = saidText({ word, note });
 
-  return `${refOf(item)}${letters.length > 0 ? `.${letters.join(",")}` : ""}${said ? `: ${said}` : ""}`;
+  return `${refOf(item)}${letters.length > 0 ? `.${pickText(letters)}` : ""}${said ? `: ${said}` : ""}`;
 };
 
 const inOptionOrder = (

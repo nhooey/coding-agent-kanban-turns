@@ -13,6 +13,9 @@ import { parseYaml } from "../../../src/config/config.ts";
 import { answersOfLine } from "../../../src/items/answer-lines.ts";
 import type { LineAnswer } from "../../../src/items/answer-lines.ts";
 import { DECIDE, SECTION_NAMES } from "../../../src/protocol/rules.ts";
+import { GRAMMAR, referencesOfLine } from "../../../src/protocol/reference-grammar.ts";
+import type { Reference } from "../../../src/protocol/reference-grammar.ts";
+import { CONTROL_WORDS } from "../../../src/protocol/references.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import { PLUGIN } from "../../../src/protocol/instructions.ts";
 import {
@@ -349,6 +352,31 @@ describe("the golden cases cover", () => {
       expect(OWN_LINES.some((line) => holds(line, answersOfLine(line)))).toBe(true);
     });
   }
+
+  const READ = OWN_LINES.flatMap((line) => referencesOfLine(GRAMMAR, CONTROL_WORDS, line));
+  const ORDINAL_FORMS: readonly Readonly<{ form: string; holds: (ref: Reference) => boolean }>[] = [
+    { form: "one letter", holds: (ref) => ref.letters?.length === 1 && ref.words === undefined },
+    { form: "several letters between braces", holds: (ref) => (ref.letters?.length ?? 0) > 1 },
+    { form: "letters and words", holds: (ref) => ref.letters !== undefined && ref.words !== undefined },
+    { form: "words alone", holds: (ref) => ref.letters === undefined && ref.word === undefined && ref.words !== undefined },
+    { form: "a control's word and words", holds: (ref) => ref.word !== undefined && ref.words !== undefined },
+    { form: "a context", holds: (ref) => ref.context !== undefined },
+  ];
+
+  for (const { form, holds } of ORDINAL_FORMS) {
+    test(`the ordinal reference form: ${form}`, () => {
+      expect(READ.some(holds)).toBe(true);
+    });
+  }
+
+  test("every control's word, after an ordinal", () => {
+    expect(CONTROL_WORDS.length).toBeGreaterThan(0);
+    expect(CONTROL_WORDS.filter((word) => !READ.some((ref) => ref.word === word))).toEqual([]);
+  });
+
+  test("two ordinal references on a line", () => {
+    expect(OWN_LINES.some((line) => referencesOfLine(GRAMMAR, CONTROL_WORDS, line).length > 1)).toBe(true);
+  });
 
   test("every lint rule, in some reply's findings", () => {
     const schema = parseYaml(schemaText);

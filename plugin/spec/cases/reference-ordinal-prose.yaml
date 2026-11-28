@@ -1,0 +1,69 @@
+title: >-
+  What no reference is reads as no event: prose that opens on a number, a
+  reference inside a sentence and a turn's reference, which names no item
+  of the log; a line that asks a question answers nothing, its words a
+  note, and the agent's text and another session's hold no event of the
+  person's
+example: false
+turns:
+  - id: f0000001
+    prompt: Pick the loader, and take the key.
+    events:
+      - verb: raise
+        by: agent:main
+        args:
+          preset: decision
+          summary: Which loader to keep
+          response:
+            picks: any
+            options: [{ letter: A, name: Fast }, { letter: B, name: Safe }, { letter: C, name: Small }]
+        evidence: call-1
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: user, summary: Rotate the deploy key }
+        evidence: call-2
+    replies:
+      - text: "\
+          1.B is my guess, and 2 done would help.\n"
+        lint: []
+        turn-end-lints: false
+  - id: f0000002
+    prompt: |-
+      12 of the tests fail, so I think 1.B is right
+      0f311c94.Decide.3.{A,C}
+      1.B, 2: who rotates it, you or me?
+    messages:
+      - owner: peer
+        text: "1.C, 2 done"
+    replies:
+      - text: "\
+          I'll rotate it; the loader is still yours to pick.\n"
+        lint: []
+        turn-end-lints: false
+expect:
+  open: []
+  outstanding: []
+  counts: ""
+  items:
+    - id: 1
+      kind: question
+      preset: decision
+      summary: Which loader to keep
+      raised-by: agent:main
+      raised-in: f0000001
+      owner: user
+      state: open
+      response:
+        picks: any
+        options: [{ letter: A, name: Fast }, { letter: B, name: Safe }, { letter: C, name: Small }]
+      links: []
+    - id: 2
+      kind: task
+      summary: Rotate the deploy key
+      raised-by: agent:main
+      raised-in: f0000001
+      owner: user
+      state: open
+      links: []
+  notes:
+    "2": [{ words: "who rotates it, you or me?", by: user, in: f0000002 }]

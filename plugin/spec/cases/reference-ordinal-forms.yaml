@@ -1,0 +1,182 @@
+title: >-
+  The person names an item by its ordinal in their own text, and each form
+  is one event: letters answer a question, one bare and several in braces,
+  out of order the same pick, with words after them as the answer's note; a
+  control's word resolves, hands over, starts, withdraws or reopens an
+  item, words after it its note; words alone are a note on a task; a
+  context in parentheses is skipped, and several references share a line,
+  parted by separators
+example: false
+turns:
+  - id: e0000001
+    prompt: Pick the loader and the caches, and take the chores.
+    events:
+      - verb: raise
+        by: agent:main
+        args:
+          preset: decision
+          summary: Which loader to keep
+          response:
+            picks: one
+            options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+        evidence: call-1
+      - verb: raise
+        by: agent:main
+        args:
+          preset: decision
+          summary: Which caches to keep
+          response:
+            picks: any
+            options: [{ letter: A, name: Disk }, { letter: B, name: Memory }, { letter: C, name: Neither }]
+        evidence: call-2
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: user, summary: Rotate the deploy key }
+        evidence: call-3
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: user, summary: Restart the worker }
+        evidence: call-4
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: user, summary: Tidy the README }
+        evidence: call-5
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: user, summary: Write the release notes }
+        evidence: call-6
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: user, summary: Read the worker's logs }
+        evidence: call-7
+      - verb: raise
+        by: agent:main
+        args:
+          preset: decision
+          summary: Which day to ship
+          response:
+            picks: one
+            options: [{ letter: A, name: Friday }, { letter: B, name: Monday }]
+        evidence: call-8
+    replies:
+      - text: "\
+          Three questions and five chores are yours.\n"
+        lint: []
+        turn-end-lints: false
+  - id: e0000002
+    prompt: |-
+      1.B: and drop the fast one, 2.{C,A} (Which caches to keep → Disk and Neither)
+      3 done: rotated it yesterday; 4 skip
+      5 to agent
+    messages:
+      - owner: user
+        text: "6: the draft is in the wiki"
+    replies:
+      - text: "\
+          The safe loader and two caches stay; the README is mine now.\n"
+        lint: []
+        turn-end-lints: false
+  - id: e0000003
+    prompt: |-
+      3 reopen
+      7 start
+      8 withdraw: we ship when it's ready
+    replies:
+      - text: "\
+          The key is yours again.\n"
+        lint: []
+        turn-end-lints: false
+expect:
+  open: []
+  outstanding: []
+  counts: ""
+  items:
+    - id: 1
+      kind: question
+      preset: decision
+      summary: Which loader to keep
+      raised-by: agent:main
+      raised-in: e0000001
+      owner: user
+      state: closed
+      response:
+        picks: one
+        options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+      resolution:
+        outcome: answered
+        payload: { letters: [B], words: and drop the fast one }
+        by: user
+        in: e0000002
+        evidence: e0000002
+      links: []
+    - id: 2
+      kind: question
+      preset: decision
+      summary: Which caches to keep
+      raised-by: agent:main
+      raised-in: e0000001
+      owner: user
+      state: closed
+      response:
+        picks: any
+        options: [{ letter: A, name: Disk }, { letter: B, name: Memory }, { letter: C, name: Neither }]
+      resolution: { outcome: answered, payload: { letters: [A, C] }, by: user, in: e0000002, evidence: e0000002 }
+      links: []
+    - id: 3
+      kind: task
+      summary: Rotate the deploy key
+      raised-by: agent:main
+      raised-in: e0000001
+      owner: user
+      state: open
+      links: []
+    - id: 4
+      kind: task
+      summary: Restart the worker
+      raised-by: agent:main
+      raised-in: e0000001
+      owner: user
+      state: closed
+      resolution: { outcome: dropped, by: user, in: e0000002, evidence: e0000002 }
+      links: []
+    - id: 5
+      kind: task
+      summary: Tidy the README
+      raised-by: agent:main
+      raised-in: e0000001
+      owner: agent
+      state: open
+      links: []
+    - id: 6
+      kind: task
+      summary: Write the release notes
+      raised-by: agent:main
+      raised-in: e0000001
+      owner: user
+      state: open
+      links: []
+    - id: 7
+      kind: task
+      summary: Read the worker's logs
+      raised-by: agent:main
+      raised-in: e0000001
+      owner: user
+      state: active
+      links: []
+    - id: 8
+      kind: question
+      preset: decision
+      summary: Which day to ship
+      raised-by: agent:main
+      raised-in: e0000001
+      owner: user
+      state: closed
+      response:
+        picks: one
+        options: [{ letter: A, name: Friday }, { letter: B, name: Monday }]
+      resolution: { outcome: withdrawn, by: user, in: e0000003, evidence: e0000003 }
+      links: []
+  notes:
+    "3": [{ words: rotated it yesterday, by: user, in: e0000002 }]
+    "6": [{ words: the draft is in the wiki, by: user, in: e0000002 }]
+    "8": [{ words: "we ship when it's ready", by: user, in: e0000003 }]

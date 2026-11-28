@@ -14,6 +14,23 @@ export const isObject = (value: unknown): value is Fields =>
 export const field = (value: unknown, key: string): unknown =>
   isObject(value) ? value[key] : undefined;
 
+/** A value as JSON writes it, each object's keys sorted, so two values alike but for their keys' order write alike. */
+const canonical = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(canonical)
+    : isObject(value)
+      ? Object.fromEntries(
+          Object.entries(value)
+            .filter(([, each]) => each !== undefined)
+            .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+            .map(([key, each]) => [key, canonical(each)]),
+        )
+      : value;
+
+/** Whether two values are the same as JSON, whatever order their objects' keys are in. */
+export const sameJson = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+
 /** The value JSON text holds; `undefined` where the text is no JSON. */
 export const parsedJson = (text: string): unknown => {
   try {

@@ -1,7 +1,20 @@
 import { describe, test } from "node:test";
 import { expect } from "expect";
 
-import { field, isObject, parsedJson } from "../../../src/json/fields.ts";
+import { field, isObject, parsedJson, sameJson } from "../../../src/json/fields.ts";
+
+describe("sameJson", () => {
+  test("holds of values alike as JSON, whatever order their objects' keys are in, at any depth", () => {
+    expect(sameJson({ a: 1, b: { c: [1, { d: 2, e: 3 }] } }, { b: { c: [1, { e: 3, d: 2 }] }, a: 1 })).toBe(true);
+    expect(sameJson({ a: 1, b: undefined }, { a: 1 })).toBe(true);
+  });
+
+  test("doesn't hold of values that differ, an array's order among them", () => {
+    expect(sameJson({ a: 1 }, { a: 2 })).toBe(false);
+    expect(sameJson([1, 2], [2, 1])).toBe(false);
+    expect(sameJson({ a: 1 }, { a: 1, b: 2 })).toBe(false);
+  });
+});
 
 describe("isObject", () => {
   test("holds for an object with fields, or none", () => {

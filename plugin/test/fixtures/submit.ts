@@ -50,7 +50,7 @@ export const BOXES = {
   blank: "  \n",
   header: HEADER,
   first: `${HEADER}9efb08a1.Decide.1.B\n`,
-  both: `${HEADER}9efb08a1.Decide.1.A\n9efb08a1.Decide.2.A,C\n`,
+  both: `${HEADER}9efb08a1.Decide.1.A\n9efb08a1.Decide.2.{A,C}\n`,
   stray: `${HEADER}cafecafe.Decide.9.A\n9efb08a1.Decide.2.C\n`,
   mention: "Look at @notes.md\n",
   words: "Ship it",

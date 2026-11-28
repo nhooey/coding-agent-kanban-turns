@@ -29,7 +29,11 @@ import { PLUGIN } from "../../../src/protocol/instructions.ts";
 import { itemsOf } from "../../../src/protocol/options-input.ts";
 import { openDecideItems, settlementsOf } from "../../../src/items/outstanding.ts";
 import { reassessStart } from "../../../src/harness/turns.ts";
-import type { Turn } from "../../../types/index.d.ts";
+import { notesOf } from "../../../src/items/derived.ts";
+import { fold, logOf } from "../../../src/items/fold.ts";
+import { SPEC } from "../../../src/protocol/spec.ts";
+import type { ItemShape, Turn } from "../../../types/index.d.ts";
+import type { Entry } from "../../../src/items/board.ts";
 import {
   apiError,
   assistant,
@@ -486,6 +490,94 @@ describe("turnsOf", () => {
       assistant("two"),
     ]);
     expect(turns.map((t) => [t.id, t.replies])).toEqual([[FIRST, ["one", "two"]]]);
+  });
+});
+
+describe("the person's events", () => {
+  const answered = (item: number, letters: readonly string[], evidence: string, turn: string) => ({
+    verb: "resolve",
+    item,
+    by: "user",
+    in: turn,
+    args: { outcome: "answered", payload: { letters } },
+    evidence,
+  });
+
+  test("a turn's events hold the references of its prompt, then of the messages the person sent while it ran, each citing the prompt's id", () => {
+    const turns = turnsOf([
+      human(FIRST, "go"),
+      stoppedFor("end_turn", assistant("one")),
+      human(SECOND, "1.B, 2.{A,C}"),
+      queued("3 done"),
+      stoppedFor("end_turn", assistant("two")),
+    ]);
+    const evidence = `${SECOND}-0000-4000-8000-000000000000`;
+
+    expect(turns[0]?.events).toBeUndefined();
+    expect(turns[1]?.events).toEqual([
+      answered(1, ["B"], evidence, SECOND),
+      answered(2, ["A", "C"], evidence, SECOND),
+      { verb: "resolve", item: 3, by: "user", in: SECOND, args: { outcome: "done" }, evidence },
+    ]);
+  });
+
+  test("this plugin's Submit is the person's own text, the line naming the plugin left out first", () => {
+    const turns = turnsOf([submitted(FIRST, `${PLUGIN}:\n4.A`), pluginPrompt(SECOND, `${PLUGIN}:\n5 skip`)]);
+
+    expect(turns.map((turn) => turn.events?.map((event) => event.item))).toEqual([[4], [5]]);
+  });
+
+  test("another plugin's prompt, a peer's, a task's notification, a schedule's and a peer's message hold no event of the person's", () => {
+    const turns = turnsOf([
+      otherPluginPrompt(FIRST, "1.B"),
+      peer(SECOND, "2.B"),
+      notification(THIRD, "3.B"),
+      scheduled("cccc3333", "4.B"),
+      human("dddd4444", "go"),
+      queued("5.B", "peer"),
+      queued("6.B", "task-notification"),
+    ]);
+
+    expect(turns.map((turn) => turn.events)).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  });
+
+  test("a prompt of prose holds no event", () => {
+    expect(turnsOf([human(FIRST, "12 of the tests fail, so 0f311c94.Decide.3.A,C")])[0]?.events).toBeUndefined();
+  });
+
+  test("the person's words alone are one entry, which the fold decides by the item's kind: an answer to a question, a note on a task", () => {
+    const turns = turnsOf([human(FIRST, "go"), stoppedFor("end_turn", assistant("one")), human(SECOND, "1: fine\n2: rotated it")]);
+    const evidence = `${SECOND}-0000-4000-8000-000000000000`;
+    const raised: readonly Entry<ItemShape>[] = [
+      {
+        verb: "raise",
+        by: "agent:main",
+        in: FIRST,
+        args: { preset: "decision", summary: "Which loader", response: { picks: "one", options: [{ letter: "A", name: "Fast" }] } },
+      },
+      { verb: "raise", by: "agent:main", in: FIRST, args: { kind: "task", owner: "agent:main", summary: "Rotate the key" } },
+    ];
+    const board = fold<ItemShape>(SPEC.item, [...raised, ...logOf(turns, undefined)]);
+
+    expect(turns[1]?.events).toEqual([
+      { item: 1, by: "user", words: "fine", in: SECOND, evidence },
+      { item: 2, by: "user", words: "rotated it", in: SECOND, evidence },
+    ]);
+    expect(board.items[0]).toMatchObject({ state: "closed", resolution: { outcome: "answered", payload: { words: "fine" }, by: "user" } });
+    expect(board.items[1]).toMatchObject({ state: "open" });
+    expect(notesOf(SPEC.item, board, 2)).toEqual([{ words: "rotated it", by: "user", in: SECOND }]);
+  });
+
+  test("a message's events come after the prompt's, at the turn's end, the shape giving no place among the agent's", () => {
+    const turns = turnsOf([human(FIRST, "1 done"), queued("2 done"), stoppedFor("end_turn", assistant("one"))]);
+
+    expect(turns[0]?.events?.map((event) => event.item)).toEqual([1, 2]);
+  });
+
+  test("a prompt the file repeats gives its events once", () => {
+    const turns = turnsOf([human(FIRST, "1.B"), stoppedFor("end_turn", assistant("one")), human(FIRST, "1.B")]);
+
+    expect(turns[0]?.events?.map((event) => event.item)).toEqual([1]);
   });
 });
 

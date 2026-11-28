@@ -12,9 +12,9 @@ import { asksQuestion } from "./answer-lines.ts";
 import { isSameTurn } from "./items.ts";
 import { saidOf } from "./said.ts";
 import type { Said } from "./said.ts";
+import { PICK_PATTERN } from "../protocol/picks.ts";
 import {
   DECIDE,
-  LETTER,
   PANE_LISTS,
   TURN_ID_PREFIX,
   paneListOf,
@@ -43,11 +43,11 @@ export type LineReference = Readonly<{
 }>;
 
 // A reference: its turn's id or a prefix of one, or none, the list's
-// header, the number, a capital or several joined by commas after a dot,
+// header, the number, its letters after a dot as PICK_PATTERN takes them,
 // then a colon and the spaces after it, or not. Not part of a longer word
 // or reference.
 const REFERENCE = new RegExp(
-  String.raw`(?<![\w.])(?:(${TURN_ID_PREFIX})\.)?(${PANE_LISTS.map((list) => escaped(list.header)).join("|")})\.(\d+)(?:\.(${LETTER}(?:,${LETTER})*)(?!\w))?(:[ \t]*)?`,
+  String.raw`(?<![\w.])(?:(${TURN_ID_PREFIX})\.)?(${PANE_LISTS.map((list) => escaped(list.header)).join("|")})\.(\d+)(?:\.(${PICK_PATTERN})(?!\w))?(:[ \t]*)?`,
   "g",
 );
 

@@ -89,6 +89,19 @@ definitions:
     items: { $ref: "#/definitions/item-name" }
     minItems: 1
     uniqueItems: true
+  # One punctuation character of the reference grammar: no letter, digit or
+  # space, so none is read as part of an ordinal, a letter or a word.
+  mark:
+    type: string
+    pattern: "^[^\\sA-Za-z0-9]$"
+  # The two marks something stands between, `(` and `)`.
+  pair:
+    type: object
+    additionalProperties: false
+    required: [open, close]
+    properties:
+      open: { $ref: "#/definitions/mark" }
+      close: { $ref: "#/definitions/mark" }
   # What a control's word may be: lowercase words, `to agent`.
   phrase:
     type: string
@@ -478,8 +491,22 @@ properties:
   reference:
     type: object
     additionalProperties: false
-    required: [turn-id, letters, turn-after, separators]
+    required: [turn-id, ordinal, letters, word, note, context, question, turn-after, separators, fences]
     properties:
+      ordinal:
+        type: object
+        additionalProperties: false
+        required: [digits]
+        properties:
+          # Two or more digits, the first zero, each once.
+          digits:
+            type: string
+            pattern: ^[0-9]{2,}$
+      # A space, so a control's word reads as words after the ordinal.
+      word: { const: " " }
+      note: { $ref: "#/definitions/mark" }
+      question: { $ref: "#/definitions/mark" }
+      context: { $ref: "#/definitions/pair" }
       turn-after:
         type: array
         items: { $ref: "#/definitions/word" }
@@ -488,6 +515,13 @@ properties:
       separators:
         type: array
         items: { type: string, pattern: "^[^\\sA-Za-z0-9.:]$" }
+        minItems: 1
+        uniqueItems: true
+      # Three or more of one punctuation character, as Markdown opens a
+      # fenced code block with.
+      fences:
+        type: array
+        items: { type: string, pattern: "^([^\\sA-Za-z0-9])\\1{2,}$" }
         minItems: 1
         uniqueItems: true
       turn-id:
@@ -503,10 +537,13 @@ properties:
       letters:
         type: object
         additionalProperties: false
-        required: [first, last]
+        required: [first, last, after, braces, separator]
         properties:
           first: { $ref: "#/definitions/letter" }
           last: { $ref: "#/definitions/letter" }
+          after: { $ref: "#/definitions/mark" }
+          braces: { $ref: "#/definitions/pair" }
+          separator: { $ref: "#/definitions/mark" }
   frees:
     type: object
     additionalProperties: false

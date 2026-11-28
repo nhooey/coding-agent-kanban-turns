@@ -23,12 +23,12 @@ import type { OwnValues, ProseSpec } from "../../src/protocol/prose.ts";
 import { isObject } from "../../src/json/fields.ts";
 import { inWords } from "../../src/text/words.ts";
 import {
+  ANSWER_PAYLOAD,
+  ANSWER_WORDS,
   CLOSED,
   CONDITION_TESTS,
   EVIDENCE_ARG,
   ITEM_TARGET,
-  ROLE,
-  allowedBy,
   appliesTo,
   closesItem,
   closingArg,
@@ -39,10 +39,9 @@ import {
   isResponse,
   isSession,
   mayHold,
-  roleOf,
+  personMay,
   whenOf,
 } from "../../src/protocol/item-model.ts";
-import type { Facts } from "../../src/protocol/item-model.ts";
 import type {
   EventRule,
   ItemKind,
@@ -87,7 +86,18 @@ export type SpecShape = Readonly<{
   }>;
   reference: Readonly<{
     "turn-id": Readonly<{ length: number; shortest: number }>;
-    letters: Readonly<{ first: string; last: string }>;
+    ordinal: Readonly<{ digits: string }>;
+    letters: Readonly<{
+      first: string;
+      last: string;
+      after: string;
+      braces: Readonly<{ open: string; close: string }>;
+      separator: string;
+    }>;
+    note: string;
+    context: Readonly<{ open: string; close: string }>;
+    question: string;
+    separators: readonly string[];
   }>;
   subject: Readonly<{
     alphabet: string;
@@ -300,22 +310,77 @@ export const optionsProblems = (spec: SpecShape): readonly string[] =>
 export const commandsProblems = (spec: SpecShape): readonly string[] =>
   clashingCommands(spec);
 
-/** What's inconsistent in the spec's reference: a turn id's shortest prefix longer than the id, and a letter range that runs backwards. */
+/** An ordinal's digits given more than once, or opening on no zero. */
+const ordinalProblems = (spec: SpecShape): readonly string[] => {
+  const { digits } = spec.reference.ordinal;
+
+  return [
+    ...repeated([...digits]).map((digit) => `the ordinal's digit ${digit} is given more than once`),
+    ...(digits.startsWith("0") ? [] : [`the ordinal's digits open on ${digits[0] ?? "nothing"}, not 0`]),
+  ];
+};
+
+/**
+ * The reference grammar's marks, by what each is, but the separators: what
+ * parts letters from the ordinal, the braces, what parts letters in them,
+ * what parts words from a reference, the context's marks and a question's.
+ */
+const marksOf = (spec: SpecShape): readonly Readonly<{ what: string; mark: string }>[] => {
+  const { letters, note, context, question } = spec.reference;
+
+  return [
+    { what: "the letters' after", mark: letters.after },
+    { what: "the letters' opening brace", mark: letters.braces.open },
+    { what: "the letters' closing brace", mark: letters.braces.close },
+    { what: "the letters' separator", mark: letters.separator },
+    { what: "the note", mark: note },
+    { what: "the context's opening", mark: context.open },
+    { what: "the context's closing", mark: context.close },
+    { what: "the question", mark: question },
+  ];
+};
+
+/**
+ * Each mark of the reference grammar that two of its pieces share, so one
+ * can't be read apart from the other, and each separator that is one of
+ * them, but the letters' separator, which letters listed outside braces
+ * share with the separators and are prose for.
+ */
+const markProblems = (spec: SpecShape): readonly string[] => {
+  const marks = marksOf(spec);
+
+  return [
+    ...repeated(marks.map((each) => each.mark)).map(
+      (mark) =>
+        `the mark ${JSON.stringify(mark)} is ${marks
+          .filter((each) => each.mark === mark)
+          .map((each) => each.what)
+          .join(" and ")}`,
+    ),
+    ...spec.reference.separators.flatMap((separator) =>
+      marks
+        .filter((each) => each.mark === separator && each.mark !== spec.reference.letters.separator)
+        .map((each) => `the separator ${JSON.stringify(separator)} is ${each.what} too`),
+    ),
+  ];
+};
+
+/**
+ * What's inconsistent in the spec's reference: a turn id's shortest prefix
+ * longer than the id, a letter range that runs backwards, an ordinal's
+ * digits repeated or opening on no zero, and a mark two pieces share.
+ */
 export const referenceProblems = (spec: SpecShape): readonly string[] => [
   ...turnIdProblems(spec),
   ...letterProblems(spec),
+  ...ordinalProblems(spec),
+  ...markProblems(spec),
 ];
 
 // The item section's primitives, beyond those src/protocol/item-model.ts
 // shares with the fold: all the code knows of what the section names. Each
 // name the section gives is compared only with another the section gives,
 // never with one written here.
-
-/** The payload of a question's answer, whose options `special.options` draws, one control each. */
-const ANSWER_PAYLOAD = "answer";
-
-/** What a kind's bare words are when they answer its items, rather than note on them. */
-const ANSWER_WORDS = "answer";
 
 /** The argument types a control on a question's answer gives the answer itself by, fixed. */
 const ANSWER_ARGS = ["payload", "words"] as const;
@@ -398,34 +463,6 @@ const PREDICATE_NAMES: Readonly<
 /** The kinds, by name, an event may fire on an item of. */
 const kindsOf = (item: ItemShape, event: EventRule): readonly (readonly [string, ItemKind])[] =>
   Object.entries(item.kinds).filter(([name, kind]) => appliesTo(event, name, kind));
-
-/** Whether the person may raise an item: an event that creates one lets the `user` or `any` role fire it as the person. */
-const personRaises = (item: ItemShape): boolean =>
-  Object.values(item.events).some(
-    (event) =>
-      creates(event) &&
-      event.by.some(
-        (entry) =>
-          (roleOf(entry) === ROLE.user || roleOf(entry) === ROLE.any) &&
-          mayHold(whenOf(entry), { actor: item.person }),
-      ),
-  );
-
-/**
- * The roles the person may hold: always the user, any actor and an item's
- * owner; its raiser where the person may raise an item; and never an
- * observer, whose watch only the harness, a poll or a peer reports through.
- */
-const personRoles = (item: ItemShape): readonly string[] => [
-  ROLE.user,
-  ROLE.any,
-  ROLE.owner,
-  ...(personRaises(item) ? [ROLE.raiser] : []),
-];
-
-/** Whether the person may fire an event on the facts: its condition allows the person, and a role the person holds allows it too. */
-const personMay = (item: ItemShape, event: EventRule, facts: Facts): boolean =>
-  allowedBy(event, personRoles(item), { ...facts, actor: item.person });
 
 /** A transition: an event, with the outcome it closes the item with where it closes with an argument's. */
 type Transition = Readonly<{ event: string; outcome: string | undefined }>;

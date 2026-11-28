@@ -123,7 +123,9 @@ describe("building and replacing references in the draft", () => {
   });
 
   test("the letters a draft picks are read back", () => {
+    expect(lettersFor("9efb08a1.Decide.2.{A,C}", checkbox)).toEqual(["A", "C"]);
     expect(lettersFor("9efb08a1.Decide.2.A,C", checkbox)).toEqual(["A", "C"]);
+    expect(lettersFor("9efb08a1.Decide.2.C,A", checkbox)).toEqual(["A", "C"]);
     expect(lettersFor("nothing here", checkbox)).toEqual([]);
   });
 });
@@ -232,8 +234,12 @@ describe("notes and answers in words", () => {
   });
 
   test("letters alone after the colon are the letters written the other way", () => {
+    expect(lettersFor("9efb08a1.Decide.2: {A,C}", checkbox)).toEqual(["A", "C"]);
+    expect(noteFor("9efb08a1.Decide.2: {A,C}", checkbox)).toBe("");
     expect(lettersFor("9efb08a1.Decide.2: A, C", checkbox)).toEqual(["A", "C"]);
     expect(noteFor("9efb08a1.Decide.2: A, C", checkbox)).toBe("");
+    expect(isAnswered("9efb08a1.Decide.2: A, C", checkbox)).toBe(true);
+    expect(lettersFor("9efb08a1.Decide.2: {A, C}", checkbox)).toEqual(["A", "C"]);
   });
 
   test("another letter keeps the note, and a click after a note starts a new line", () => {
@@ -343,11 +349,11 @@ describe("checkbox items", () => {
   test("a second letter joins the first, in option order", () => {
     const once = choose("", checkbox, "C");
     expect(once).toBe("9efb08a1.Decide.2.C\n");
-    expect(choose(once, checkbox, "A")).toBe("9efb08a1.Decide.2.A,C\n");
+    expect(choose(once, checkbox, "A")).toBe("9efb08a1.Decide.2.{A,C}\n");
   });
 
-  test("a letter clicked again is taken out", () => {
-    expect(choose("9efb08a1.Decide.2.A,C", checkbox, "A")).toBe(
+  test("a letter clicked again is taken out, and one left is written bare", () => {
+    expect(choose("9efb08a1.Decide.2.{A,C}", checkbox, "A")).toBe(
       "9efb08a1.Decide.2.C",
     );
   });

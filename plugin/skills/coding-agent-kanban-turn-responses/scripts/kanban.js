@@ -7433,10 +7433,26 @@ var SPEC = {
       "shortest": 6,
       "alphabet": "0123456789abcdef"
     },
+    "ordinal": {
+      "digits": "0123456789"
+    },
     "letters": {
       "first": "A",
-      "last": "Z"
+      "last": "Z",
+      "after": ".",
+      "braces": {
+        "open": "{",
+        "close": "}"
+      },
+      "separator": ","
     },
+    "word": " ",
+    "note": ":",
+    "context": {
+      "open": "(",
+      "close": ")"
+    },
+    "question": "?",
     "turn-after": [
       "of",
       "from"
@@ -7445,6 +7461,10 @@ var SPEC = {
       ",",
       ";",
       "/"
+    ],
+    "fences": [
+      "```",
+      "~~~"
     ]
   },
   "frees": {
@@ -7840,8 +7860,8 @@ var characterValues = (spec) => Object.entries(spec.characters).map(([key, char]
   `codepoint.${key}`,
   codepoint(char)
 ]);
-var twice = (entries) => {
-  const names = entries.map(([name]) => name);
+var twice = (entries2) => {
+  const names = entries2.map(([name]) => name);
   return [...new Set(names.filter((name, n) => names.indexOf(name) !== n))];
 };
 var placeholderEntries = (spec, own) => [
@@ -7855,14 +7875,14 @@ var placeholderEntries = (spec, own) => [
   ...characterValues(spec),
   ...Object.entries(own)
 ];
-var valuesOf = (entries) => {
-  const named2 = twice(entries);
+var valuesOf = (entries2) => {
+  const named2 = twice(entries2);
   if (named2.length > 0) {
     throw new Error(
       `more than one value for ${named2.map((name) => `${OPEN}${name}${CLOSE}`).join(", ")}`
     );
   }
-  return Object.fromEntries(entries);
+  return Object.fromEntries(entries2);
 };
 var placeholderValues = (spec, own) => valuesOf(placeholderEntries(spec, own));
 var filled = (text, values) => {
@@ -8107,6 +8127,317 @@ var BRANCH = new RegExp(
 var branchSpans = (text) => [...text.matchAll(SPAN)].map((m) => m[1] ?? "").filter((span) => BRANCH.test(span));
 var reportNamesItem = (summary, names, report) => names.some((name) => namesWord(name, summary)) || branchSpans(summary).some((branch) => namesWord(branch, report));
 
+// src/protocol/item-model.ts
+var ROLE = {
+  any: "any",
+  owner: "owner",
+  raiser: "raiser",
+  user: "user",
+  observer: "observer"
+};
+var SESSION = "session";
+var CREATE = "create";
+var CONDITION_TESTS = ["kind", "outcome", "actor"];
+var roleOf = (entry) => typeof entry === "string" ? entry : entry.role;
+var whenOf = (entry) => typeof entry === "string" ? void 0 : entry.when;
+var mayHold = (condition, facts) => CONDITION_TESTS.every((test) => {
+  const values = condition?.[test];
+  const fact = facts[test];
+  return values === void 0 || fact === void 0 || values.includes(fact);
+}) && (condition?.evidence !== true || facts.evidence !== false) && (condition?.["has-default"] !== true || facts.hasDefault !== false);
+var effectObjects = (event) => (event.effects ?? []).flatMap((effect) => typeof effect === "string" ? [] : [effect]);
+var effectValues = (event, key) => effectObjects(event).flatMap((effect) => {
+  const value = effect[key];
+  return value === void 0 ? [] : [value];
+});
+var hasEffect = (event, primitive) => (event.effects ?? []).includes(primitive);
+var creates = (event) => hasEffect(event, CREATE);
+var closingArg = (event) => effectValues(event, "close-with")[0];
+var isSession = (event) => event.scope === SESSION;
+var allowedBy = (event, roles, facts) => mayHold(event.when, facts) && event.by.some((entry) => roles.includes(roleOf(entry)) && mayHold(whenOf(entry), facts));
+var WORDS = { answer: "answer", note: "note" };
+var ANSWER_WORDS = WORDS.answer;
+var ANSWER_PAYLOAD = "answer";
+var WORDS_FORM = "words";
+var PAYLOAD_ARG = "payload";
+var WORDS_ARG = "words";
+var argOfType = (rule, type) => Object.entries(rule.args ?? {}).find(([, each]) => each === type)?.[0];
+var ARG_TYPE = { outcome: "outcome", payload: PAYLOAD_ARG, words: WORDS_ARG };
+var personRaises = (item) => Object.values(item.events).some(
+  (event) => creates(event) && event.by.some(
+    (entry) => (roleOf(entry) === ROLE.user || roleOf(entry) === ROLE.any) && mayHold(whenOf(entry), { actor: item.person })
+  )
+);
+var personRoles = (item) => [
+  ROLE.user,
+  ROLE.any,
+  ROLE.owner,
+  ...personRaises(item) ? [ROLE.raiser] : []
+];
+var personMay = (item, event, facts) => allowedBy(event, personRoles(item), { ...facts, actor: item.person });
+var answerRuleOf = (item) => Object.entries(item.events).flatMap(([verb, event]) => {
+  const outcomeArg = closingArg(event);
+  const payloadArg = argOfType(event, ARG_TYPE.payload);
+  return isSession(event) || creates(event) || outcomeArg === void 0 || payloadArg === void 0 ? [] : Object.entries(item.outcomes).filter(([outcome, { payload }]) => payload === ANSWER_PAYLOAD && personMay(item, event, { outcome })).map(([outcome]) => ({ verb, outcome, outcomeArg, payloadArg }));
+}).at(0);
+
+// src/protocol/picks.ts
+var LETTERS2 = SPEC.reference.letters;
+var letterClass = (letters) => `[${escaped(letters.first)}-${escaped(letters.last)}]`;
+var asPick = (picked2) => [...new Set(picked2)].toSorted();
+var pickPattern = (letters = LETTERS2) => {
+  const letter = letterClass(letters);
+  const separator = escaped(letters.separator);
+  return `${escaped(letters.braces.open)}${letter}(?:${separator}${letter})*${escaped(letters.braces.close)}|${letter}(?:${separator}${letter}(?!\\w))*`;
+};
+var loosePattern = (letters) => {
+  const letter = letterClass(letters);
+  const separator = String.raw`\s*${escaped(letters.separator)}\s*`;
+  return String.raw`${escaped(letters.braces.open)}\s*${letter}(?:${separator}${letter})*\s*${escaped(letters.braces.close)}|${letter}(?:${separator}${letter})*`;
+};
+var lettersIn = (text, letters) => text.match(new RegExp(letterClass(letters), "g")) ?? [];
+var picked = (text, pattern, letters) => new RegExp(`^(?:${pattern})$`, "u").test(text) ? asPick(lettersIn(text, letters)) : void 0;
+var pickOf = (text, letters = LETTERS2) => picked(text, `${pickPattern(letters)}|${letterClass(letters)}(?:${escaped(letters.separator)}${letterClass(letters)})*`, letters);
+var pickInWords = (words, letters = LETTERS2) => picked(words.trim(), loosePattern(letters), letters);
+var pickEnd = (line, at2, letters = LETTERS2) => {
+  const match = new RegExp(`^(?:${pickPattern(letters)})`).exec(line.slice(at2));
+  return match === null ? void 0 : at2 + match[0].length;
+};
+var PICK_PATTERN = pickPattern(LETTERS2);
+var PICK_TOKEN = loosePattern(LETTERS2);
+
+// src/text/stack.ts
+var pushed = (stack, top2) => ({ top: top2, below: stack });
+function* entries(stack) {
+  for (let node = stack; node !== void 0; node = node.below) {
+    yield node.top;
+  }
+}
+var bottomFirst2 = (stack) => [...entries(stack)].toReversed();
+
+// src/protocol/reference-grammar.ts
+var GRAMMAR = { ...SPEC.reference, trailing: SPEC.commands["trailing-punctuation"] };
+var pastSpace = (text, at2) => {
+  const found2 = text.slice(at2).search(/\S/u);
+  return found2 < 0 ? text.length : at2 + found2;
+};
+var endsReference = (grammar, line, at2, end) => new RegExp(`^(?:\\s|${[...grammar.trailing].map(escaped).join("|")})*$`, "u").test(line.slice(at2, end));
+var ordinalAt = (grammar, text, at2) => {
+  const { digits } = grammar.ordinal;
+  const written2 = new RegExp(`^(?:${[...digits].map(escaped).join("|")})+`, "u").exec(text.slice(at2))?.[0] ?? "";
+  const ordinal = [...written2].reduce((sofar, digit) => sofar * digits.length + digits.indexOf(digit), 0);
+  return written2 === "" || written2.startsWith(digits[0] ?? "") || !Number.isSafeInteger(ordinal) ? void 0 : { ordinal, end: at2 + written2.length };
+};
+var endsWord = (text, at2) => !/^[\p{L}\p{N}_]/u.test(text.slice(at2, at2 + 1));
+var wordAt = (words, text, at2) => words.filter((word) => text.slice(at2, at2 + word.length).toLowerCase() === word && endsWord(text, at2 + word.length)).toSorted((a, b) => b.length - a.length)[0];
+var lettersAt = (grammar, text, at2) => {
+  const { after } = grammar.letters;
+  const end = text.startsWith(after, at2) ? pickEnd(text, at2 + after.length, grammar.letters) : void 0;
+  const letters = end === void 0 ? void 0 : pickOf(text.slice(at2 + after.length, end), grammar.letters);
+  return !text.startsWith(after, at2) ? { end: at2 } : end === void 0 || letters === void 0 ? void 0 : { letters, end };
+};
+var controlAt = (grammar, words, text, at2) => {
+  const from = text.startsWith(grammar.word, at2) ? pastSpace(text, at2) : at2;
+  const word = from === at2 ? void 0 : wordAt(words, text, from);
+  return word === void 0 ? { end: at2 } : { word, end: from + word.length };
+};
+var contextAt = (grammar, text, at2) => {
+  const { open, close } = grammar.context;
+  const from = pastSpace(text, at2);
+  const closes2 = text.indexOf(close, from + open.length);
+  const inside = closes2 < 0 ? "" : text.slice(from + open.length, closes2);
+  return !text.startsWith(open, from) ? { end: at2 } : closes2 < 0 || inside.includes(open) ? void 0 : { context: inside, end: closes2 + close.length };
+};
+var noteAt = (grammar, text, at2) => {
+  const after = at2 + grammar.note.length;
+  return text.startsWith(grammar.note, at2) && /^(?:\s|$)/u.test(text.slice(after, after + 1)) ? pastSpace(text, after) : void 0;
+};
+var readSegment = (grammar, words, text) => {
+  const start = pastSpace(text, 0);
+  const ordinal = ordinalAt(grammar, text, start);
+  const picked2 = ordinal === void 0 ? void 0 : lettersAt(grammar, text, ordinal.end);
+  const control = picked2 === void 0 ? void 0 : picked2.letters === void 0 ? controlAt(grammar, words, text, picked2.end) : { end: picked2.end };
+  const context = control === void 0 ? void 0 : contextAt(grammar, text, control.end);
+  const said2 = ordinal === void 0 || picked2 === void 0 || control === void 0 || context === void 0 ? void 0 : {
+    ordinal: ordinal.ordinal,
+    ...picked2.letters === void 0 ? {} : { letters: picked2.letters },
+    ...control.word === void 0 ? {} : { word: control.word },
+    ...context.context === void 0 ? {} : { context: context.context }
+  };
+  const noted = context === void 0 ? void 0 : noteAt(grammar, text, context.end);
+  return said2 === void 0 || context === void 0 ? void 0 : noted !== void 0 && noted < text.length ? { said: said2, start, words: noted } : (said2.letters !== void 0 || said2.word !== void 0) && endsReference(grammar, text, context.end, text.length) ? { said: said2, start, end: context.end } : void 0;
+};
+var cutPattern = (grammar) => {
+  const { open, close } = grammar.context;
+  return new RegExp(
+    `${escaped(open)}(?:(?!${escaped(open)}|${escaped(close)})[^])*${escaped(close)}|(?:${grammar.separators.map(escaped).join("|")})(?=\\s)`,
+    "gu"
+  );
+};
+var segmentsOf = (grammar, line) => {
+  const cuts = [...line.matchAll(cutPattern(grammar))].filter((match) => !match[0].startsWith(grammar.context.open));
+  const ends = [...cuts.map((cut) => cut.index), line.length];
+  return [0, ...cuts.map((cut) => cut.index + cut[0].length)].map((start, k) => ({ start, end: ends[k] ?? line.length }));
+};
+var endsThere = (read) => read !== void 0 && "end" in read;
+var referencesOfLine = (grammar, words, line) => {
+  const segments = segmentsOf(grammar, line);
+  const reads = segments.map((segment) => readSegment(grammar, words, line.slice(segment.start, segment.end)));
+  const broken = reads.findIndex((read, k) => read === void 0 && (k === 0 || endsThere(reads[k - 1])));
+  const found2 = reads.slice(0, broken < 0 ? reads.length : broken).flatMap((read, k) => read === void 0 ? [] : [{ read, segment: segments[k] ?? { start: 0, end: 0 }, k }]);
+  return found2.map(({ read, segment }, n) => {
+    const next = found2[n + 1];
+    const opens = segment.start + read.start;
+    const until = next === void 0 ? line.length : segments[next.k - 1]?.end ?? line.length;
+    const said2 = "words" in read ? line.slice(segment.start + read.words, until).replace(/\s+$/u, "") : "";
+    const pick = "words" in read && read.said.letters === void 0 && read.said.word === void 0 ? pickInWords(said2, grammar.letters) : void 0;
+    return "end" in read ? { ...read.said, start: opens, end: segment.start + read.end } : pick !== void 0 ? { ...read.said, letters: pick, start: opens, end: segment.start + read.words + said2.length } : { ...read.said, words: said2, start: opens, end: segment.start + read.words + said2.length };
+  });
+};
+var fenceOf = (grammar, body) => grammar.fences.find((fence) => body.trimStart().startsWith(fence));
+var closes = (fence, body) => body.trim().startsWith(fence) && [...body.trim()].every((char) => char === fence[0]);
+var fencedLines = (grammar, bodies) => bottomFirst2(
+  bodies.reduce(
+    (sofar, body) => sofar.open === void 0 ? { open: fenceOf(grammar, body), fenced: pushed(sofar.fenced, fenceOf(grammar, body) !== void 0) } : { open: closes(sofar.open, body) ? void 0 : sofar.open, fenced: pushed(sofar.fenced, true) },
+    { open: void 0, fenced: void 0 }
+  ).fenced
+);
+var readLines = (grammar, words, text) => {
+  const bodies = text.split("\n").map((line) => line.replace(/\r$/, ""));
+  const fenced = fencedLines(grammar, bodies);
+  const rows = text.split("\n");
+  return bodies.map((body, n) => ({
+    body,
+    cr: (rows[n] ?? "").slice(body.length),
+    references: fenced[n] === true ? [] : referencesOfLine(grammar, words, body)
+  }));
+};
+var asksQuestion = (grammar, line, references) => [
+  ...references.map((reference, n) => line.slice(n === 0 ? 0 : references[n - 1]?.end ?? 0, reference.start)),
+  line.slice(references.at(-1)?.end ?? 0),
+  ...references.map((reference) => reference.words ?? "")
+].some((text) => text.includes(grammar.question));
+
+// src/protocol/references.ts
+var wordsOf = (model) => [
+  ...new Set(Object.values(model.controls).flatMap((control) => control.word === void 0 ? [] : [control.word]))
+];
+var CONTROL_WORDS = wordsOf(SPEC.item);
+var wordsControlOf = (model) => Object.values(model.controls).find((control) => control.form === WORDS_FORM);
+var personEvent = (model, verb, item, args) => ({ verb, item, by: model.person, ...Object.keys(args).length === 0 ? {} : { args } });
+var controlEvent = (model, control, item, words) => {
+  const rule = model.events[control.event];
+  const wordsArg = rule === void 0 ? void 0 : argOfType(rule, ARG_TYPE.words);
+  return rule === void 0 || words !== void 0 && wordsArg === void 0 ? void 0 : personEvent(model, control.event, item, {
+    ...control.args ?? {},
+    ...words === void 0 || wordsArg === void 0 ? {} : { [wordsArg]: words }
+  });
+};
+var answerEvent = (model, item, payload) => {
+  const rule = answerRuleOf(model);
+  return rule === void 0 ? void 0 : personEvent(model, rule.verb, item, { [rule.outcomeArg]: rule.outcome, [rule.payloadArg]: payload });
+};
+var entryOf = (model, reference, question) => {
+  const { ordinal: item, letters, word, words } = reference;
+  const note = wordsControlOf(model);
+  const control = Object.values(model.controls).find((each) => each.word !== void 0 && each.word === word);
+  return question ? words === void 0 || note === void 0 ? void 0 : controlEvent(model, note, item, words) : letters !== void 0 ? answerEvent(model, item, words === void 0 ? { letters } : { letters, words }) : control !== void 0 ? controlEvent(model, control, item, words) : words === void 0 ? void 0 : { item, by: model.person, words };
+};
+var eventsIn = (model, grammar, text) => readLines(grammar, wordsOf(model), text).flatMap((line, at2) => {
+  const question = asksQuestion(grammar, line.body, line.references);
+  return line.references.flatMap((reference) => {
+    const entry = entryOf(model, reference, question);
+    return entry === void 0 ? [] : [{ entry, line: at2 }];
+  });
+});
+var eventsOf = (text) => eventsIn(SPEC.item, GRAMMAR, text);
+
+// src/harness/turns.ts
+var isOwn = (owner) => owner === "user" || owner === "this-plugin";
+var DRAFT_HEADER = new RegExp(
+  String.raw`^${escaped(PLUGIN)}(?:@[\w.-]+)?:\r?\n`
+);
+var withoutDraftHeader = (text) => text.replace(DRAFT_HEADER, "");
+var textsOf = (turn) => [
+  turn.prompt,
+  ...turn.messages
+];
+var ownLinesOf = (turns) => turns.flatMap(
+  (turn, n) => n === 0 ? [] : textsOf(turn).filter((message) => isOwn(message.owner)).flatMap((message) => withoutDraftHeader(message.text).split("\n")).map((line) => ({ line, at: n - 1, sent: turn.id }))
+);
+var entriesOf = (turn, texts, evidence) => texts.filter((message) => isOwn(message.owner)).flatMap((message) => eventsOf(withoutDraftHeader(message.text))).map(({ entry }) => ({ ...entry, in: turn.id, evidence }));
+var withPersonEvents = (turn, evidence) => {
+  const events = [
+    ...entriesOf(turn, [turn.prompt], evidence),
+    ...turn.events ?? [],
+    ...entriesOf(turn, turn.messages, evidence)
+  ];
+  return events.length === 0 ? turn : { ...turn, events };
+};
+var UTF8 = new TextDecoder();
+var NOT_DECODED = { text: "", carry: new Uint8Array() };
+var COMMANDS = Object.fromEntries(
+  Object.entries(SPEC.commands.names).map(([command, { synonyms }]) => [
+    command,
+    [command, ...synonyms]
+  ])
+);
+var SKILL_COMMANDS = [
+  .../* @__PURE__ */ new Set([
+    ...SPEC.commands["skill-commands"],
+    SPEC.skill.name,
+    `${PLUGIN}:${SPEC.skill.name}`
+  ])
+];
+var PREFIX_RUNS = SPEC.commands["unique-prefix-runs"];
+var TRAILING = new RegExp(
+  `${classOf(SPEC.commands["trailing-punctuation"])}+$`
+);
+var commandNamed = (word) => {
+  const lowered = word.toLowerCase();
+  const found2 = Object.entries(COMMANDS).filter(
+    ([, names]) => lowered !== "" && names.some(
+      (name) => PREFIX_RUNS ? name.startsWith(lowered) : name === lowered
+    )
+  ).map(([command]) => command);
+  return found2.length === 1 ? found2[0] : void 0;
+};
+var between = (text, opening, closing2) => {
+  const at2 = text.indexOf(opening);
+  return at2 < 0 ? void 0 : text.slice(at2 + opening.length).split(closing2)[0];
+};
+var commandWords = (prompt) => {
+  const name = between(prompt, "<command-name>", "</command-name>");
+  const words = prompt.split(/\s+/).filter((word) => word !== "");
+  const first = words[0] ?? "";
+  return name !== void 0 ? SKILL_COMMANDS.includes(name.trim().replace(/^\//, "")) ? (between(prompt, "<command-args>", "</command-args>") ?? "").split(/\s+/).filter((word) => word !== "") : [] : first.startsWith("/") && SKILL_COMMANDS.includes(first.slice(1)) ? words.slice(1) : words;
+};
+var commandOfWord = (word) => {
+  const bare = word.trim().replace(TRAILING, "");
+  return new RegExp("^\\p{L}+$", "u").test(bare) ? commandNamed(bare) : void 0;
+};
+var runsFromLastLine = (command) => Object.entries(SPEC.commands.names).some(
+  ([name, spec]) => name === command && spec["from-last-line"]
+);
+var lastLineCommand = (text) => {
+  const command = commandOfWord(
+    text.split("\n").filter((line) => line.trim() !== "").at(-1) ?? ""
+  );
+  return command !== void 0 && runsFromLastLine(command) ? command : void 0;
+};
+var commandOf = (prompt) => {
+  const text = withoutDraftHeader(prompt);
+  return commandOfWord(commandWords(text)[0] ?? "") ?? lastLineCommand(text);
+};
+var reassessStart = (turns) => Math.max(turns.findLastIndex(isReassessTurn), 0);
+var isReassessTurn = (turn) => isOwn(turn.prompt.owner) && commandOf(turn.prompt.text) === REASSESS;
+var reassessStarts = (turns) => {
+  const reassesses = turns.map(isReassessTurn);
+  return reassesses.map(
+    (_, at2) => Math.max(reassesses.lastIndexOf(true, at2), 0)
+  );
+};
+
 // src/harness/claude-code.ts
 var ORIGIN_OWNERS = /* @__PURE__ */ new Map([
   ["human", "user"],
@@ -8230,14 +8561,17 @@ var mergeRepeats = (turns) => {
     const repeats = turns.filter((other) => other.promptId === promptId);
     const last = repeats.findLast((other) => other.answered !== void 0);
     const answered = last?.answered;
-    return {
-      ...unanswered(turn),
-      ...last?.turn.answeredAt === void 0 ? {} : { answeredAt: last.turn.answeredAt },
-      replies: repeats.flatMap((other) => other.turn.replies),
-      decide: repeats.flatMap((other) => other.turn.decide),
-      messages: repeats.flatMap((other) => other.turn.messages),
-      ...answered === true ? {} : { unanswered: true }
-    };
+    return withPersonEvents(
+      {
+        ...unanswered(turn),
+        ...last?.turn.answeredAt === void 0 ? {} : { answeredAt: last.turn.answeredAt },
+        replies: repeats.flatMap((other) => other.turn.replies),
+        decide: repeats.flatMap((other) => other.turn.decide),
+        messages: repeats.flatMap((other) => other.turn.messages),
+        ...answered === true ? {} : { unanswered: true }
+      },
+      promptId
+    );
   });
 };
 var turnsOf = (records) => mergeRepeats(records.reduce(step, []));
@@ -8267,23 +8601,24 @@ var pullRequestsOf = (text) => [
 ].sort();
 
 // src/items/answer-lines.ts
-var LETTERS2 = String.raw`${LETTER}(?:\s*,\s*${LETTER})*`;
+var DOTTED = `(?:${PICK_PATTERN})`;
+var LETTERS3 = `(?:${PICK_TOKEN})`;
 var LIST = escaped(DECIDE.header);
 var OF = `(?:${SPEC.reference["turn-after"].map(escaped).join("|")})`;
-var AFTER_REF = String.raw`(?:\.(?<dot>${LETTERS2})(?!\w)|(?::\s*|\s+)(?<spaced>${LETTERS2})(?=\s*$|\s+${OF}\s|\s+(?:${TURN_ID_PREFIX}\.)?${LIST}\.)|:\s*(?=\S))`;
+var AFTER_REF = String.raw`(?:\.(?<dot>${DOTTED})(?!\w)|(?::\s*|\s+)(?<spaced>${LETTERS3})(?=\s*$|\s+${OF}\s|\s+(?:${TURN_ID_PREFIX}\.)?${LIST}\.)|:\s*(?=\S))`;
 var ANSWER_WITH_ID = new RegExp(
   String.raw`\b(${TURN_ID_PREFIX})\.${LIST}\.(\d+)${AFTER_REF}`,
   "g"
 );
 var ANSWER_ID_AFTER = new RegExp(
-  String.raw`\b${LIST}\.(\d+)(?:\.|:\s*|\s+)(${LETTERS2})\s+${OF}\s+(${TURN_ID_PREFIX})\b`,
+  String.raw`\b${LIST}\.(\d+)(?:\.|:\s*|\s+)(${LETTERS3})\s+${OF}\s+(${TURN_ID_PREFIX})\b`,
   "g"
 );
 var ANSWER_BARE = new RegExp(
-  String.raw`(?<!${TURN_ID_CHAR}\.)\b${LIST}\.(\d+)(?!(?:\.|:\s*|\s+)${LETTERS2}\s+${OF}\s+${TURN_ID_PREFIX}\b)${AFTER_REF}(?!\s+${OF}\s)`,
+  String.raw`(?<!${TURN_ID_CHAR}\.)\b${LIST}\.(\d+)(?!(?:\.|:\s*|\s+)${LETTERS3}\s+${OF}\s+${TURN_ID_PREFIX}\b)${AFTER_REF}(?!\s+${OF}\s)`,
   "g"
 );
-var NUMBERED = String.raw`(\d+)[.:]\s*(${LETTERS2})`;
+var NUMBERED = String.raw`(\d+)[.:]\s*(${LETTERS3})`;
 var ANSWER_NUMBER = new RegExp(NUMBERED, "g");
 var ANSWER_NUMBERS_LINE = new RegExp(
   String.raw`^\s*${NUMBERED}(?:\s*[/;,]\s*${NUMBERED})*\s*$`
@@ -8293,15 +8628,19 @@ var answerOfMatch = (line, m, found2) => {
   return {
     turn: found2.turn ?? "",
     number: Number(found2.number),
-    letters: found2.letters === void 0 ? [] : found2.letters.replace(/\s/g, "").split(","),
+    letters: found2.letters ?? [],
     note: (found2.letters === void 0 ? rest : /^:\s*(.*)$/.exec(rest)?.[1] ?? "").trim()
   };
 };
-var lettersAfterRef = (m) => m.groups?.["dot"] ?? m.groups?.["spaced"];
+var spacedLetters = (text) => text === void 0 ? void 0 : pickInWords(text) ?? [];
+var lettersAfterRef = (m) => {
+  const dot = m.groups?.["dot"];
+  return dot === void 0 ? spacedLetters(m.groups?.["spaced"]) : pickOf(dot) ?? [];
+};
 var answerKey = (answer2) => `${answer2.turn}	${answer2.number}`;
-var asksQuestion = (line) => line.includes("?");
+var asksQuestion2 = (line) => line.includes("?");
 var answersOfLine = (line) => {
-  const found2 = asksQuestion(line) ? [] : [
+  const found2 = asksQuestion2(line) ? [] : [
     ...[...line.matchAll(ANSWER_WITH_ID)].map(
       (m) => answerOfMatch(line, m, {
         turn: m[1],
@@ -8310,13 +8649,13 @@ var answersOfLine = (line) => {
       })
     ),
     ...[...line.matchAll(ANSWER_ID_AFTER)].map(
-      (m) => answerOfMatch(line, m, { turn: m[3], number: m[1], letters: m[2] })
+      (m) => answerOfMatch(line, m, { turn: m[3], number: m[1], letters: spacedLetters(m[2]) })
     ),
     ...[...line.matchAll(ANSWER_BARE)].map(
       (m) => answerOfMatch(line, m, { number: m[1], letters: lettersAfterRef(m) })
     ),
     ...ANSWER_NUMBERS_LINE.test(line) ? [...line.matchAll(ANSWER_NUMBER)].map(
-      (m) => answerOfMatch(line, m, { number: m[1], letters: m[2] })
+      (m) => answerOfMatch(line, m, { number: m[1], letters: spacedLetters(m[2]) })
     ) : []
   ];
   return found2.filter(
@@ -8357,13 +8696,13 @@ var saidOf = (text, words) => {
 
 // src/items/word-answers.ts
 var REFERENCE = new RegExp(
-  String.raw`(?<![\w.])(?:(${TURN_ID_PREFIX})\.)?(${PANE_LISTS.map((list) => escaped(list.header)).join("|")})\.(\d+)(?:\.(${LETTER}(?:,${LETTER})*)(?!\w))?(:[ \t]*)?`,
+  String.raw`(?<![\w.])(?:(${TURN_ID_PREFIX})\.)?(${PANE_LISTS.map((list) => escaped(list.header)).join("|")})\.(\d+)(?:\.(${PICK_PATTERN})(?!\w))?(:[ \t]*)?`,
   "g"
 );
 var TRAILING_PARTS = new RegExp(
   String.raw`(?:\s|${SPEC.reference.separators.map(escaped).join("|")})+$`
 );
-var referencesOfLine = (line) => {
+var referencesOfLine2 = (line) => {
   const found2 = [...line.matchAll(REFERENCE)];
   return found2.map((m, n) => {
     const start = m.index ?? 0;
@@ -8381,12 +8720,12 @@ var referencesOfLine = (line) => {
     };
   });
 };
-var wordsOf = (header) => {
+var wordsOf2 = (header) => {
   const list = paneListOf(header);
   return list === void 0 ? [] : settlingWordsOf(list);
 };
-var wordAnswersOfLine = (line) => asksQuestion(line) ? [] : referencesOfLine(line).flatMap((ref) => {
-  const words = wordsOf(ref.list);
+var wordAnswersOfLine = (line) => asksQuestion2(line) ? [] : referencesOfLine2(line).flatMap((ref) => {
+  const words = wordsOf2(ref.list);
   return ref.said === void 0 || words.length === 0 ? [] : [{ turn: ref.turn, list: ref.list, number: ref.number, ...saidOf(ref.said, words) }];
 });
 var wordAnsweredIn = (lines) => lines.flatMap(
@@ -8395,83 +8734,6 @@ var wordAnsweredIn = (lines) => lines.flatMap(
 var latestWord = (answers2, list, id, at2, number) => answers2.findLast(
   (answer2) => answer2.word !== "" && answer2.list === list && answer2.number === number && (answer2.turn === "" ? answer2.at === at2 : isSameTurn(answer2.turn, id))
 );
-
-// src/harness/turns.ts
-var isOwn = (owner) => owner === "user" || owner === "this-plugin";
-var DRAFT_HEADER = new RegExp(
-  String.raw`^${escaped(PLUGIN)}(?:@[\w.-]+)?:\r?\n`
-);
-var withoutDraftHeader = (text) => text.replace(DRAFT_HEADER, "");
-var textsOf = (turn) => [
-  turn.prompt,
-  ...turn.messages
-];
-var ownLinesOf = (turns) => turns.flatMap(
-  (turn, n) => n === 0 ? [] : textsOf(turn).filter((message) => isOwn(message.owner)).flatMap((message) => withoutDraftHeader(message.text).split("\n")).map((line) => ({ line, at: n - 1, sent: turn.id }))
-);
-var UTF8 = new TextDecoder();
-var NOT_DECODED = { text: "", carry: new Uint8Array() };
-var COMMANDS = Object.fromEntries(
-  Object.entries(SPEC.commands.names).map(([command, { synonyms }]) => [
-    command,
-    [command, ...synonyms]
-  ])
-);
-var SKILL_COMMANDS = [
-  .../* @__PURE__ */ new Set([
-    ...SPEC.commands["skill-commands"],
-    SPEC.skill.name,
-    `${PLUGIN}:${SPEC.skill.name}`
-  ])
-];
-var PREFIX_RUNS = SPEC.commands["unique-prefix-runs"];
-var TRAILING = new RegExp(
-  `${classOf(SPEC.commands["trailing-punctuation"])}+$`
-);
-var commandNamed = (word) => {
-  const lowered = word.toLowerCase();
-  const found2 = Object.entries(COMMANDS).filter(
-    ([, names]) => lowered !== "" && names.some(
-      (name) => PREFIX_RUNS ? name.startsWith(lowered) : name === lowered
-    )
-  ).map(([command]) => command);
-  return found2.length === 1 ? found2[0] : void 0;
-};
-var between = (text, opening, closing2) => {
-  const at2 = text.indexOf(opening);
-  return at2 < 0 ? void 0 : text.slice(at2 + opening.length).split(closing2)[0];
-};
-var commandWords = (prompt) => {
-  const name = between(prompt, "<command-name>", "</command-name>");
-  const words = prompt.split(/\s+/).filter((word) => word !== "");
-  const first = words[0] ?? "";
-  return name !== void 0 ? SKILL_COMMANDS.includes(name.trim().replace(/^\//, "")) ? (between(prompt, "<command-args>", "</command-args>") ?? "").split(/\s+/).filter((word) => word !== "") : [] : first.startsWith("/") && SKILL_COMMANDS.includes(first.slice(1)) ? words.slice(1) : words;
-};
-var commandOfWord = (word) => {
-  const bare = word.trim().replace(TRAILING, "");
-  return new RegExp("^\\p{L}+$", "u").test(bare) ? commandNamed(bare) : void 0;
-};
-var runsFromLastLine = (command) => Object.entries(SPEC.commands.names).some(
-  ([name, spec]) => name === command && spec["from-last-line"]
-);
-var lastLineCommand = (text) => {
-  const command = commandOfWord(
-    text.split("\n").filter((line) => line.trim() !== "").at(-1) ?? ""
-  );
-  return command !== void 0 && runsFromLastLine(command) ? command : void 0;
-};
-var commandOf = (prompt) => {
-  const text = withoutDraftHeader(prompt);
-  return commandOfWord(commandWords(text)[0] ?? "") ?? lastLineCommand(text);
-};
-var reassessStart = (turns) => Math.max(turns.findLastIndex(isReassessTurn), 0);
-var isReassessTurn = (turn) => isOwn(turn.prompt.owner) && commandOf(turn.prompt.text) === REASSESS;
-var reassessStarts = (turns) => {
-  const reassesses = turns.map(isReassessTurn);
-  return reassesses.map(
-    (_, at2) => Math.max(reassesses.lastIndexOf(true, at2), 0)
-  );
-};
 
 // src/harness/reply.ts
 var HEADER = new RegExp(

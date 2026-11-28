@@ -28,7 +28,9 @@
 // length. Its replies are the text blocks of the assistant records up to
 // the next prompt, and its Decide items those of the `kanban_options`
 // inputs among their tool uses. A message sent while it ran is a `queued_command`
-// attachment: the user's, a peer's or a task's. A prompt record the file
+// attachment: the user's, a peer's or a task's. Its events are the
+// person's, read from its prompt and the messages they sent while it ran,
+// each citing the prompt's whole `promptId`. A prompt record the file
 // repeats, as a continuation does, folds its replies into the first.
 //
 // A turn has a final response where its last assistant record ended it
@@ -51,6 +53,7 @@
 import { itemsOf } from "../protocol/options-input.ts";
 import { PLUGIN, TOOL_CALLED } from "../protocol/instructions.ts";
 import { elements } from "./reports.ts";
+import { withPersonEvents } from "./turns.ts";
 import { field, isObject, parsedJson } from "../json/fields.ts";
 import type { Fields } from "../json/fields.ts";
 import { SPEC } from "../protocol/spec.ts";
@@ -346,14 +349,17 @@ const mergeRepeats = (turns: readonly Opened[]): readonly Turn[] => {
       const last = repeats.findLast((other) => other.answered !== undefined);
       const answered = last?.answered;
 
-      return {
-        ...unanswered(turn),
-        ...(last?.turn.answeredAt === undefined ? {} : { answeredAt: last.turn.answeredAt }),
-        replies: repeats.flatMap((other) => other.turn.replies),
-        decide: repeats.flatMap((other) => other.turn.decide),
-        messages: repeats.flatMap((other) => other.turn.messages),
-        ...(answered === true ? {} : { unanswered: true }),
-      };
+      return withPersonEvents(
+        {
+          ...unanswered(turn),
+          ...(last?.turn.answeredAt === undefined ? {} : { answeredAt: last.turn.answeredAt }),
+          replies: repeats.flatMap((other) => other.turn.replies),
+          decide: repeats.flatMap((other) => other.turn.decide),
+          messages: repeats.flatMap((other) => other.turn.messages),
+          ...(answered === true ? {} : { unanswered: true }),
+        },
+        promptId,
+      );
     });
 };
 

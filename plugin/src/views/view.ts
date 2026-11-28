@@ -23,6 +23,7 @@ import {
 } from "../items/items.ts";
 import { refOf } from "../protocol/options-input.ts";
 import type { Ignored } from "../protocol/options-input.ts";
+import { pickText } from "../protocol/picks.ts";
 import {
   DECIDE,
   DONE,
@@ -286,9 +287,9 @@ export const optionLead = (
 ): string =>
   `${padToCells(optionMark(item, letter, is, marks), markCells(item, marks))} ${letter}. `;
 
-/** An answer's letters, then its note after ` · ` or in their place. */
+/** An answer's letters, one bare and several between braces, then its note after ` · ` or in their place. */
 const lettersAndNote = (letters: readonly string[], note: string): string =>
-  [letters.join(","), note]
+  [pickText(letters), note]
     .filter((part) => part !== "")
     .join(LAYOUT.divider);
 

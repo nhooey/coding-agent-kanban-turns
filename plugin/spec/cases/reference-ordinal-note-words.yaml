@@ -1,0 +1,40 @@
+title: >-
+  The person's words alone after a task's ordinal are one entry, and the
+  fold decides them by the item's kind: a note on the task, which stays
+  open
+example: false
+turns:
+  - id: f3000001
+    prompt: Migrate the cache.
+    events:
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: agent:main, summary: Migrate the cache }
+        evidence: call-1
+    replies:
+      - text: "\
+          The migration is under way.\n"
+        lint: []
+        turn-end-lints: false
+  - id: f3000002
+    prompt: "1: use the staging box first"
+    replies:
+      - text: "\
+          The staging box goes first.\n"
+        lint: []
+        turn-end-lints: false
+expect:
+  open: []
+  outstanding: []
+  counts: ""
+  items:
+    - id: 1
+      kind: task
+      summary: Migrate the cache
+      raised-by: agent:main
+      raised-in: f3000001
+      owner: agent:main
+      state: open
+      links: []
+  notes:
+    "1": [{ words: use the staging box first, by: user, in: f3000002 }]

@@ -12,10 +12,12 @@ import {
   isOwn,
   isReassessLine,
   isReassessTurn,
+  personEventsOf,
   reassessStart,
   reassessStarts,
   textOfChunks,
   wholeEnd,
+  withPersonEvents,
   withoutDraftHeader,
 } from "../../../src/harness/turns.ts";
 import { PLUGIN } from "../../../src/protocol/instructions.ts";
@@ -23,7 +25,7 @@ import { SPEC } from "../../../src/protocol/spec.ts";
 import type { Owner } from "../../../types/index.d.ts";
 import { LINEAR_GROWTH, growth } from "../../fixtures/growth.ts";
 import { sectionsOf } from "../../fixtures/sections.ts";
-import { turnOf } from "../../fixtures/turns.ts";
+import { said, turnOf } from "../../fixtures/turns.ts";
 
 /** The user's turns, one a prompt, each its place as its id. */
 const prompted = (...prompts: readonly string[]) =>
@@ -62,6 +64,60 @@ describe("the line naming the plugin", () => {
     ]) {
       expect(withoutDraftHeader(text)).toBe(text);
     }
+  });
+});
+
+describe("the person's events", () => {
+  const done = (item: number, turn: string, evidence: string) => ({
+    verb: "resolve",
+    item,
+    by: "user",
+    args: { outcome: "done" },
+    in: turn,
+    evidence,
+  });
+
+  test("are read from the prompt, then each message the person sent, each in the turn and citing the evidence", () => {
+    const turn = turnOf("e0000001", "1 done", { messages: [said("2 done"), said("3 done", "peer"), said("4 done", "this-plugin")] });
+
+    expect(personEventsOf(turn, "prompt-1")).toEqual([
+      done(1, "e0000001", "prompt-1"),
+      done(2, "e0000001", "prompt-1"),
+      done(4, "e0000001", "prompt-1"),
+    ]);
+  });
+
+  test("are none for a prompt that isn't the person's own, or holds only prose", () => {
+    expect(personEventsOf(turnOf("e0000001", "1 done", { owner: "other-plugin" }), "p")).toEqual([]);
+    expect(personEventsOf(turnOf("e0000001", "12 of the tests fail"), "p")).toEqual([]);
+  });
+
+  test("leave the line naming the plugin out first", () => {
+    expect(personEventsOf(turnOf("e0000001", `${PLUGIN}:\n5 done`, { owner: "this-plugin" }), "p")).toEqual([
+      done(5, "e0000001", "p"),
+    ]);
+  });
+
+  test("the prompt's go before the agent's events of the turn, and the messages' after them, and a turn with none is left as it is", () => {
+    const agents = { verb: "note", item: 1, by: "agent:main", in: "e0000001", args: { words: "on it" } };
+    const turn = turnOf("e0000001", "1 done", { events: [agents], messages: [said("2 done")] });
+    const prose = turnOf("e0000001", "go");
+
+    expect(withPersonEvents(turn, "p").events).toEqual([done(1, "e0000001", "p"), agents, done(2, "e0000001", "p")]);
+    expect(withPersonEvents(prose, "p")).toBe(prose);
+  });
+
+  test("a message answering an item the agent raised in the same turn comes after the raise", () => {
+    const raise = { verb: "raise", by: "agent:main", in: "e0000001", args: { kind: "task", summary: "Rotate the key" } };
+    const turn = turnOf("e0000001", "go", { events: [raise], messages: [said("9 done")] });
+
+    expect(withPersonEvents(turn, "p").events).toEqual([raise, done(9, "e0000001", "p")]);
+  });
+
+  test("the person's words alone are one entry, undecided, citing the evidence", () => {
+    expect(personEventsOf(turnOf("e0000001", "12: fine"), "p")).toEqual([
+      { item: 12, by: "user", words: "fine", in: "e0000001", evidence: "p" },
+    ]);
   });
 });
 

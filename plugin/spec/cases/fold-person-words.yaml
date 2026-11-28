@@ -27,7 +27,7 @@ turns:
         lint: []
         turn-end-lints: false
   - id: f0000002
-    prompt: "1: use the staging box first. 2: whichever builds. 3: and the docs."
+    prompt: Use the staging box first, whichever loader builds, and the docs.
     events:
       - item: 1
         by: user

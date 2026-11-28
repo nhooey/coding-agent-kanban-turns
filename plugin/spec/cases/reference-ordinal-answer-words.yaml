@@ -1,0 +1,48 @@
+title: >-
+  The person's words alone after a question's ordinal are one entry, and
+  the fold decides them by the item's kind: an answer in words, which
+  closes the question as answered
+example: false
+turns:
+  - id: f2000001
+    prompt: Ask me about the loader.
+    events:
+      - verb: raise
+        by: agent:main
+        args:
+          preset: decision
+          summary: Which loader to keep
+          response:
+            picks: one
+            options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+        evidence: call-1
+    replies:
+      - text: "\
+          The loader is yours to choose.\n"
+        lint: []
+        turn-end-lints: false
+  - id: f2000002
+    prompt: "1: whichever builds"
+    replies:
+      - text: "\
+          Whichever builds, then.\n"
+        lint: []
+        turn-end-lints: false
+expect:
+  open: []
+  outstanding: []
+  counts: ""
+  items:
+    - id: 1
+      kind: question
+      preset: decision
+      summary: Which loader to keep
+      raised-by: agent:main
+      raised-in: f2000001
+      owner: user
+      state: closed
+      response:
+        picks: one
+        options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+      resolution: { outcome: answered, payload: { words: whichever builds }, by: user, in: f2000002, evidence: f2000002 }
+      links: []

@@ -206,7 +206,8 @@ lists:
 #     for each transition the person may fire, but a question's answer,
 #     whose options `special.options` draws: the `event` it fires, with
 #     its `args`, fixed, and what the person types for it: a `word`,
-#     `12: done`; `form: words`, the person's words after the id as the
+#     `12 done`, its words after it, `12 done: words`, where its event
+#     takes words; `form: words`, the person's words after the id as the
 #     kind's `words` reads a note, alone on a kind whose words are a note,
 #     `12: words`, and as a question on one whose words are an answer; or
 #     a `command`, by its names. A control on a question's answer gives
@@ -460,28 +461,77 @@ commands:
 skill:
   name: coding-agent-kanban-turn-responses
 
-# An item's reference, `<turn>.<List>.<n>[.<letters>][: note]`, the list
-# being a list's header.
+# An item's reference in the person's own text: its ordinal, then what the
+# person does to it, `12.B`, `12.{A,C}`, `12.B: words`, `12: words`,
+# `12 done`, `12 to agent`. A reference stands at the start of a line, or
+# after a separator that follows a reference and is followed by white
+# space, `12.B, 13 done`; a separator in prose opens none. One without
+# words ends at the line's end or such a separator, the white space and
+# the punctuation a command's word may end on,
+# `commands.trailing-punctuation`, before it aside, `12 done.`; anything
+# else is prose, and is read as no event. A line inside a fenced code block
+# is prose. An item's reference in a reply's lists is
+# `<turn>.<List>.<n>[.<letters>][: note]`, the list being a list's header,
+# its letters written as an ordinal reference's are.
 #   turn-id: the turn's id: `length` characters of `alphabet`, the first of
 #     the prompt's id; a prefix of `shortest` characters or more names the
 #     turn too;
+#   ordinal: an item's id, a run of `digits`, the first of them zero, which
+#     never opens it, `12`, never `012`;
 #   letters: the range an option's capital letter is in, `first` to `last`;
+#     `after` parts them from the ordinal, `12.B`; one letter is written
+#     bare, and 2 or more between `braces`, parted by `separator` with no
+#     space, in the item's option order, `12.{A,C}`. Letters listed outside
+#     braces, `12.A,C`, read as `12.{A,C}`, since a hand edit leaves a list
+#     so: after `after`, a further letter follows the separator with no
+#     space and ends a word, so `12.A, 13 done`, `12.A, C` and `12.A,Carol`
+#     pick A alone; one letter in braces, `12.{B}`, reads as `12.B`;
+#     letters in braces out of order, `12.{C,A}`, read as the same pick;
+#     words that are exactly a pick are the pick, `12: B`, `12: A, C`,
+#     spaces round the separator allowed there, as in a reply's reference
+#     after its colon;
+#   word: what parts the ordinal from a control's word, `12 done`;
+#   note: what parts a reference from the person's words, `12: words`,
+#     `12.B: words`, `12 done: words`, followed by white space, so
+#     `12:30` is prose; the words run to the line's end, or to a separator
+#     a reference follows, and are words whatever they hold;
+#   context: what a reference's context stands between, after its letters
+#     or its word, `12.B (Which loader → Keep the small loader)`: what the
+#     draft writes so the prompt reads alone, and every reader skips. It
+#     holds neither mark, so it closes at the first closing one; a
+#     separator between the two parts nothing;
+#   question: what a line that asks a question holds; such a line answers
+#     nothing, so each reference on it with words is a note of them, and
+#     one with none is no event;
 #   turn-after: the words that name an answer's turn after it, `Decide.2: B
 #     of 9efb08a1`;
-#   separators: what may part one answer from the next on a line, spaces
-#     around it, `Todo.1: done, Decide.2: B`. An answer's text after its
-#     reference's colon, the spaces after the colon aside, runs to the next
-#     reference of a list the pane draws, a separator before it aside.
+#   separators: what may part one reference from the next on a line, white
+#     space after it, `12.B, 13 done`. A reply's reference's text after its
+#     colon, the spaces after the colon aside, runs to the next reference of
+#     a list the pane draws, a separator before it aside;
+#   fences: what a line that opens or closes a fenced code block opens on,
+#     its indent aside; every line from one to the next is prose, and to
+#     the text's end where none closes it.
 reference:
   turn-id:
     length: 8
     shortest: 6
     alphabet: "0123456789abcdef"
+  ordinal:
+    digits: "0123456789"
   letters:
     first: A
     last: Z
+    after: "."
+    braces: { open: "{", close: "}" }
+    separator: ","
+  word: " "
+  note: ":"
+  context: { open: "(", close: ")" }
+  question: "?"
   turn-after: [of, from]
   separators: [",", ";", "/"]
+  fences: ["```", "~~~"]
 
 # The line an item that blocks other work ends on, naming the items it
 # frees: `Frees: 0f311c94.Decide.2, 0f311c94.Review.1`. Each is an item's

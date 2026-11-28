@@ -36,7 +36,7 @@ import { isKanbanReply, lintReply } from "../../src/harness/reply-lint.ts";
 import type { Rule } from "../../src/harness/reply-lint.ts";
 import { isOptionLetter as isLetter, isTurnId } from "../../src/protocol/rules.ts";
 import { SPEC } from "../../src/protocol/spec.ts";
-import { commandOf, isOwn } from "../../src/harness/turns.ts";
+import { commandOf, isOwn, withPersonEvents } from "../../src/harness/turns.ts";
 import type { Reason } from "../../src/items/board.ts";
 import { notesOf } from "../../src/items/derived.ts";
 import { fold, logOf } from "../../src/items/fold.ts";
@@ -321,27 +321,34 @@ const messageFor = (
 ): Message => ({ owner, text, reportNames });
 
 /**
- * The neutral turns a case's transcript is: each Decide item given its
- * turn, as the `kanban_options` call that raised it names it, and each
- * event too; a turn's events and its `unanswered` left out where it gives
- * none.
+ * The neutral turns a case's transcript is, as an adapter builds them:
+ * each Decide item given its turn, as the `kanban_options` call that raised
+ * it names it; the person's entries its own texts hold, each citing the
+ * turn's id, its prompt's before the events the case gives it and its
+ * messages' after them, each given its turn too; a turn's events and its
+ * `unanswered` left out where it gives none.
  */
 export const turnsOfCase = (golden: GoldenCase): readonly Turn[] =>
-  golden.turns.map((turn) => ({
-    id: turn.id,
-    prompt: messageFor(turn.owner ?? "user", turn.prompt, turn["report-names"]),
-    replies: turn.replies.map((reply) => reply.text),
-    decide: itemsOf({
-      items: (turn.decide ?? []).map((item) => ({ ...item, turn: turn.id })),
-    }),
-    messages: (turn.messages ?? []).map((message) =>
-      messageFor(message.owner, message.text, message["report-names"]),
+  golden.turns.map((turn) =>
+    withPersonEvents(
+      {
+        id: turn.id,
+        prompt: messageFor(turn.owner ?? "user", turn.prompt, turn["report-names"]),
+        replies: turn.replies.map((reply) => reply.text),
+        decide: itemsOf({
+          items: (turn.decide ?? []).map((item) => ({ ...item, turn: turn.id })),
+        }),
+        messages: (turn.messages ?? []).map((message) =>
+          messageFor(message.owner, message.text, message["report-names"]),
+        ),
+        ...((turn.events ?? []).length === 0
+          ? {}
+          : { events: (turn.events ?? []).map((event) => ({ ...event, in: turn.id })) }),
+        ...(turn.unanswered === true ? { unanswered: true } : {}),
+      },
+      turn.id,
     ),
-    ...((turn.events ?? []).length === 0
-      ? {}
-      : { events: (turn.events ?? []).map((event) => ({ ...event, in: turn.id })) }),
-    ...(turn.unanswered === true ? { unanswered: true } : {}),
-  }));
+  );
 
 /** A value as JSON reads it back: no key left undefined. */
 const asJson = (value: unknown): unknown => JSON.parse(JSON.stringify(value) ?? "null") as unknown;

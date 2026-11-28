@@ -1,7 +1,16 @@
 import { describe, test } from "node:test";
 import { expect } from "expect";
 
-import { eventOfWords, guardRefusal, isResponse, mayHold } from "../../../src/protocol/item-model.ts";
+import {
+  answerRuleOf,
+  argOfType,
+  eventOfWords,
+  guardRefusal,
+  isResponse,
+  mayHold,
+  personMay,
+  personRoles,
+} from "../../../src/protocol/item-model.ts";
 import type { Firing } from "../../../src/protocol/item-model.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import type { ItemWords } from "../../../types/index.d.ts";
@@ -111,5 +120,40 @@ describe("guardRefusal", () => {
       guardRefusal(MODEL, "assume", { ...FIRING, kind: "task" }),
       guardRefusal(MODEL, "assume", { ...FIRING, actor: "user" }),
     ]).toEqual(["condition", "condition", "condition"]);
+  });
+});
+
+describe("the person's roles", () => {
+  test("are the user, any actor and the owner, and the raiser only where the person may raise an item", () => {
+    expect(personRoles(MODEL)).toEqual(["user", "any", "owner", "raiser"]);
+    expect(
+      personRoles({ ...MODEL, events: { ...MODEL.events, raise: { ...MODEL.events.raise, by: [{ role: "any", when: { actor: ["agent"] } }] } } }),
+    ).toEqual(["user", "any", "owner"]);
+  });
+
+  test("let the person fire what a role of theirs allows on the facts", () => {
+    expect(personMay(MODEL, MODEL.events.resolve, { kind: "question", outcome: "answered" })).toBe(true);
+    expect(personMay(MODEL, MODEL.events.resolve, { kind: "task", outcome: "failed" })).toBe(false);
+    expect(personMay(MODEL, MODEL.events.assume, { kind: "question" })).toBe(false);
+  });
+});
+
+describe("argOfType", () => {
+  test("names an event's first argument of a type, or none", () => {
+    expect(argOfType(MODEL.events.resolve, "payload")).toBe("payload");
+    expect(argOfType(MODEL.events.resolve, "evidence")).toBe("cites");
+    expect(argOfType(MODEL.events.start, "words")).toBeUndefined();
+  });
+});
+
+describe("answerRuleOf", () => {
+  test("is the event and outcome the person answers a question with, and the arguments it takes them by", () => {
+    expect(answerRuleOf(MODEL)).toEqual({ verb: "resolve", outcome: "answered", outcomeArg: "outcome", payloadArg: "payload" });
+  });
+
+  test("is none for a model in which the person may close nothing with an answer", () => {
+    const resolve = { ...MODEL.events.resolve, by: [{ role: "owner", when: { actor: ["agent"] } }] };
+
+    expect(answerRuleOf({ ...MODEL, events: { ...MODEL.events, resolve } })).toBeUndefined();
   });
 });

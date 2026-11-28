@@ -47,14 +47,31 @@ const yesOrNo: DecideItem = {
 
 describe("reading the answers in a draft", () => {
   test("each answer is found with where it sits, its letters and its note", () => {
-    expect(answersIn("ok 9efb08a1.Decide.2.A,C then 9efb08.Decide.1: why")).toEqual([
-      { start: 3, end: 24, turn: "9efb08a1", list: "Decide", number: 2, letters: ["A", "C"], word: "", note: "" },
-      { start: 30, end: 50, turn: "9efb08", list: "Decide", number: 1, letters: [], word: "", note: "why" },
+    expect(answersIn("ok 9efb08a1.Decide.2.{A,C} then 9efb08.Decide.1: why")).toEqual([
+      { start: 3, end: 26, turn: "9efb08a1", list: "Decide", number: 2, letters: ["A", "C"], word: "", note: "" },
+      { start: 32, end: 52, turn: "9efb08", list: "Decide", number: 1, letters: [], word: "", note: "why" },
     ]);
   });
 
   test("a note of letters alone is read as the letters", () => {
-    expect(answersIn("9efb08a1.Decide.2: A, C")[0]?.letters).toEqual(["A", "C"]);
+    expect(answersIn("9efb08a1.Decide.2: {A,C}")[0]?.letters).toEqual(["A", "C"]);
+    expect(answersIn("9efb08a1.Decide.2: B")[0]?.letters).toEqual(["B"]);
+  });
+
+  test("letters listed outside braces read as the same letters braced", () => {
+    expect(answersIn("0f311c94.Decide.3.A,C")[0]?.letters).toEqual(["A", "C"]);
+    expect(answersIn("0f311c94.Decide.3: A,C")[0]?.letters).toEqual(["A", "C"]);
+  });
+
+  test("after a colon, letters listed with spaces round the comma read as the letters", () => {
+    expect(answersIn("0f311c94.Decide.3: A, C")[0]?.letters).toEqual(["A", "C"]);
+    expect(answersIn("0f311c94.Decide.3: {A, C}")[0]?.letters).toEqual(["A", "C"]);
+    expect(answersIn("0f311c94.Decide.3: A, C")[0]?.note).toBe("");
+  });
+
+  test("one letter in braces reads as the letter, and letters out of order as the same pick", () => {
+    expect(answersIn("0f311c94.Decide.3.{B}")[0]?.letters).toEqual(["B"]);
+    expect(answersIn("0f311c94.Decide.3.{C,A}")[0]?.letters).toEqual(["A", "C"]);
   });
 
   test("a bare reference with no letters and no note is no answer", () => {

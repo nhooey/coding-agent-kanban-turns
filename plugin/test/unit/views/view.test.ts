@@ -184,10 +184,20 @@ describe("what made an item Done", () => {
     const answered = { ref: "9efb08a1.Decide.1", how: "answered", turn: "4a2206b0", note: "" } as const;
     expect(settledText({ ...answered, letters: ["Y"] })).toBe("Answered in 4a2206b0: Y");
     expect(settledText({ ...answered, letters: ["A", "C"], note: "the loader" })).toBe(
-      "Answered in 4a2206b0: A,C · the loader",
+      "Answered in 4a2206b0: {A,C} · the loader",
     );
     expect(settledText({ ...answered, letters: [], note: "not yet" })).toBe("Answered in 4a2206b0: not yet");
     expect(sentLetters({ ...answered, letters: ["A", "C"] })).toEqual(["A", "C"]);
+  });
+
+  test("writes the letters Submit holds sent, and those settled, one bare and several between braces", () => {
+    const sent = { ref: "9efb08a1.Decide.1", how: "sent", note: "" } as const;
+    const answered = { ref: "9efb08a1.Decide.1", how: "answered", turn: "4a2206b0", note: "" } as const;
+
+    expect(settledText({ ...sent, letters: ["B"] })).toBe("Sent: B");
+    expect(settledText({ ...sent, letters: ["A", "C"] })).toBe("Sent: {A,C}");
+    expect(settledText({ ...sent, letters: ["A", "C"], note: "for now" })).toBe("Sent: {A,C} · for now");
+    expect(settledText({ ...answered, letters: ["A", "B", "D"] })).toBe("Answered in 4a2206b0: {A,B,D}");
   });
 
   test("says so when a reassess, the item that superseded it, or nothing the transcript says made it Done", () => {

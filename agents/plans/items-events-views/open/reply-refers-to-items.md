@@ -4,7 +4,7 @@ state: approved
 kind: implementation
 part-of: items-events-views
 needs: [item-tool-declares-events, item-renderer-densities, item-reference-grammar]
-touches: [plugin/src/transcript/reply.ts, plugin/src/pane/links.ts, plugin/src/lint/reply.ts, plugin/hooks/, plugin/spec/kanban.yaml, plugin/spec/fragments/, plugin/src/protocol/instructions.ts, plugin/test/unit/, plugin/test/engine/, README.md]
+touches: [plugin/src/transcript/reply.ts, plugin/src/pane/links.ts, plugin/src/lint/reply.ts, plugin/src/items/answer-lines.ts, plugin/hooks/, plugin/spec/kanban.yaml, plugin/spec/fragments/, plugin/src/protocol/instructions.ts, plugin/test/unit/, plugin/test/engine/, README.md]
 ---
 
 # A reply refers to items by id, each reference drawn from the events as a link to its item, and its prose restates nothing the events hold
@@ -50,6 +50,9 @@ The third meets both, and by construction: prose that holds only an id has nothi
   The item tool's row draws its own call's events, each as the item's line, grouped by verb, live as every drawing is.
   The transcript so shows events where they happened, and the pane shows state.
 - **No list is cut out of a reply,** and no summary is matched to an item: an id names its item exactly, in any turn's reply.
+- **A number before a letter names one thing.**
+  Replies name items by ordinal, so `2.B` in the person's text is item 2's option B, by [the reference grammar](item-reference-grammar.md), and nothing else.
+  No reader takes it as option B of the turn before's Decide item 2, the numbered answer `answersOfLine` in `plugin/src/items/answer-lines.ts` reads beside it.
 - **The check at the turn's end.**
   With `lint.turn-end` on, the plugin reads the final response's references against the fold and finds:
   - a reference to an item the log doesn't hold;
@@ -68,6 +71,7 @@ Checks:
 - unit tests for the references: in a sentence, at a line's start, twice in a reply, inside a link, a code span and `owner/repo#12`, and naming no item;
 - unit tests for the cards under a reply, in reference order, each once, a closed item's left out;
 - unit tests for the two findings, and a response that refers to every open item of the person's with none;
+- a unit test that `2.B` in the person's text gives the ordinal reference's event alone, and no numbered answer;
 - a property test over random logs and replies that what a reference draws equals what the pane draws for that item at the same density;
 - engine tests in `plugin/test/engine/` that draw a reply's reference as a link, press it and find the pane at the item, press a control on a card under the reply and read the draft, and close the item and find the earlier reply's reference dim;
 - `README.md`'s sections on a reply describe the references and the cards.

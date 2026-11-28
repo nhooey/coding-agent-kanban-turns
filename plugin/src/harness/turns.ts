@@ -11,10 +11,11 @@
 // the user's own, and answer nothing.
 
 import { PLUGIN } from "../protocol/instructions.ts";
+import { eventsOf } from "../protocol/references.ts";
 import { REASSESS, classOf } from "../protocol/rules.ts";
 import { SPEC } from "../protocol/spec.ts";
 import { escaped } from "../text/patterns.ts";
-import type { Message, Owner, Turn } from "../../types/index.d.ts";
+import type { EventOf, ItemWords, Message, Owner, Turn } from "../../types/index.d.ts";
 
 /** Whether text its owner wrote is the user's own: the user's, or this plugin's sent for them. */
 export const isOwn = (owner: Owner): boolean =>
@@ -56,6 +57,43 @@ export const ownLinesOf = (turns: readonly Turn[]): readonly OwnLine[] =>
           .flatMap((message) => withoutDraftHeader(message.text).split("\n"))
           .map((line) => ({ line, at: n - 1, sent: turn.id })),
   );
+
+/** The person's entries some of a turn's texts hold, in order, each `in` the turn and citing `evidence`; only the person's own text is read, the line naming the plugin left out first. */
+const entriesOf = (turn: Turn, texts: readonly Message[], evidence: string): readonly (EventOf | ItemWords)[] =>
+  texts
+    .filter((message) => isOwn(message.owner))
+    .flatMap((message) => eventsOf(withoutDraftHeader(message.text)))
+    .map(({ entry }) => ({ ...entry, in: turn.id, evidence }));
+
+/**
+ * The person's entries a turn's own texts hold, its prompt's then each
+ * message's they sent while it ran, in order: each an event, or their
+ * words alone about an item, which the fold decides by the item's kind;
+ * each `in` the turn and citing `evidence`, the record of the prompt that
+ * opened it. An ordinal names an item of the session's log, so the first
+ * turn's text counts as any other's. Whether each is legal is the fold's
+ * to say.
+ */
+export const personEventsOf = (turn: Turn, evidence: string): readonly (EventOf | ItemWords)[] =>
+  entriesOf(turn, textsOf(turn), evidence);
+
+/**
+ * A turn with the person's entries its own texts hold among the events it
+ * holds already, the agent's: its prompt's before them, as the prompt
+ * opened the turn, and its messages' after them, as a turn's shape keeps
+ * its messages apart from its events and gives no place among them, so a
+ * message answers what the agent raised in the same turn. As it is where
+ * they hold none.
+ */
+export const withPersonEvents = (turn: Turn, evidence: string): Turn => {
+  const events = [
+    ...entriesOf(turn, [turn.prompt], evidence),
+    ...(turn.events ?? []),
+    ...entriesOf(turn, turn.messages, evidence),
+  ];
+
+  return events.length === 0 ? turn : { ...turn, events };
+};
 
 /** The offsets of the reads, `chunk` bytes each, that cover a file of `size` bytes. */
 export const chunkOffsets = (size: number, chunk: number): readonly number[] =>

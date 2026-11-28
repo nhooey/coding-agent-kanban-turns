@@ -53,7 +53,7 @@ The prompt, from the user:
 
 ```text
 9efb08a1.Decide.1.A
-9efb08.Decide.2: A,C
+9efb08.Decide.2: {A,C}
 ```
 
 The final response:

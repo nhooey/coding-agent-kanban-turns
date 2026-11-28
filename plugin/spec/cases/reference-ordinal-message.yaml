@@ -1,0 +1,44 @@
+title: >-
+  A message the person sends while a turn runs is read after the events
+  the agent's calls hold in that turn, so it answers a question the agent
+  raised in the same turn
+example: false
+turns:
+  - id: f1000001
+    prompt: Pick the loader with me.
+    events:
+      - verb: raise
+        by: agent:main
+        args:
+          preset: decision
+          summary: Which loader to keep
+          response:
+            picks: one
+            options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+        evidence: call-1
+    messages:
+      - owner: user
+        text: "1.B"
+    replies:
+      - text: "\
+          The safe loader it is.\n"
+        lint: []
+        turn-end-lints: false
+expect:
+  open: []
+  outstanding: []
+  counts: ""
+  items:
+    - id: 1
+      kind: question
+      preset: decision
+      summary: Which loader to keep
+      raised-by: agent:main
+      raised-in: f1000001
+      owner: user
+      state: closed
+      response:
+        picks: one
+        options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+      resolution: { outcome: answered, payload: { letters: [B] }, by: user, in: f1000001, evidence: f1000001 }
+      links: []

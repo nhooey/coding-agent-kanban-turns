@@ -62,7 +62,7 @@ turns:
   - id: b2c3d4e5
     prompt: |-
       9efb08a1.Decide.1.A
-      9efb08.Decide.2: A,C
+      9efb08.Decide.2: {A,C}
     replies:
       - text: "\
           ✅ **Done:**  \n\

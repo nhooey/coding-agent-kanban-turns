@@ -765,10 +765,26 @@ export const SPEC = {
       "shortest": 6,
       "alphabet": "0123456789abcdef"
     },
+    "ordinal": {
+      "digits": "0123456789"
+    },
     "letters": {
       "first": "A",
-      "last": "Z"
+      "last": "Z",
+      "after": ".",
+      "braces": {
+        "open": "{",
+        "close": "}"
+      },
+      "separator": ","
     },
+    "word": " ",
+    "note": ":",
+    "context": {
+      "open": "(",
+      "close": ")"
+    },
+    "question": "?",
     "turn-after": [
       "of",
       "from"
@@ -777,6 +793,10 @@ export const SPEC = {
       ",",
       ";",
       "/"
+    ],
+    "fences": [
+      "```",
+      "~~~"
     ]
   },
   "frees": {

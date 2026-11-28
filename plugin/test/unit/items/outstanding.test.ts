@@ -147,8 +147,22 @@ describe("openDecideItems", () => {
 
   test("an answer naming the turn settles its item", () => {
     expect(
-      openRefs([decided(FIRST), turn("", "9efb08a.Decide.1.A 9efb08a1.Decide.2: A,C")]),
+      openRefs([decided(FIRST), turn("", "9efb08a.Decide.1.A 9efb08a1.Decide.2: {A,C}")]),
     ).toEqual(["9efb08a1.Decide.3"]);
+  });
+
+  test("an answer listing its letters outside braces settles its item as braced ones do", () => {
+    expect(openRefs([decided(FIRST), turn("", "9efb08a1.Decide.2.A,C")])).toEqual([
+      "9efb08a1.Decide.1",
+      "9efb08a1.Decide.3",
+    ]);
+  });
+
+  test("an answer listing its letters with spaces after a colon settles its item", () => {
+    expect(openRefs([decided(FIRST), turn("", "9efb08a1.Decide.2: A, C")])).toEqual([
+      "9efb08a1.Decide.1",
+      "9efb08a1.Decide.3",
+    ]);
   });
 
   test("an answer with the turn after it settles its item", () => {
@@ -648,8 +662,8 @@ describe("answersOfLine", () => {
   test("an answer naming its turn after it answers no item of the turn before", () => {
     for (const [line, letters] of [
       ["Decide.2: B of 9efb08a1", ["B"]],
-      ["Decide.2: B,C of 9efb08a1", ["B", "C"]],
-      ["Decide.2.A, C from 9efb08a1", ["A", "C"]],
+      ["Decide.2: {B,C} of 9efb08a1", ["B", "C"]],
+      ["Decide.2.{C,A} from 9efb08a1", ["A", "C"]],
     ] as const) {
       expect(answersOfLine(line)).toEqual([{ turn: "9efb08a1", number: 2, letters, note: "" }]);
     }
@@ -657,7 +671,37 @@ describe("answersOfLine", () => {
 
   test("an answer to the turn before names no turn", () => {
     expect(answersOfLine("Decide.1: B")).toEqual([{ turn: "", number: 1, letters: ["B"], note: "" }]);
-    expect(answersOfLine("2. A, C")).toEqual([{ turn: "", number: 2, letters: ["A", "C"], note: "" }]);
+    expect(answersOfLine("2. {A,C}")).toEqual([{ turn: "", number: 2, letters: ["A", "C"], note: "" }]);
+    expect(answersOfLine("2. {B}")).toEqual([{ turn: "", number: 2, letters: ["B"], note: "" }]);
+  });
+
+  test("letters listed outside braces read as the same letters braced, in each of the forms", () => {
+    for (const [line, turn] of [
+      ["Decide.2.A,C", ""],
+      ["Decide.2: A,C", ""],
+      ["9efb08a1.Decide.2.A,C", "9efb08a1"],
+      ["Decide.2: C,A of 9efb08a1", "9efb08a1"],
+      ["2. A,C", ""],
+    ] as const) {
+      expect([line, answersOfLine(line)]).toEqual([line, [{ turn, number: 2, letters: ["A", "C"], note: "" }]]);
+    }
+  });
+
+  test("letters listed with spaces round the comma read as the letters after a colon or a space, and with the turn after them", () => {
+    for (const [line, turn] of [
+      ["Decide.2: A, C", ""],
+      ["9efb08a1.Decide.2: A, C", "9efb08a1"],
+      ["Decide.2.A, C from 9efb08a1", "9efb08a1"],
+      ["2. A, C", ""],
+      ["Decide.2: {A, C}", ""],
+    ] as const) {
+      expect([line, answersOfLine(line)]).toEqual([line, [{ turn, number: 2, letters: ["A", "C"], note: "" }]]);
+    }
+  });
+
+  test("after a dot, a comma that a space follows parts the letter from prose", () => {
+    expect(answersOfLine("Decide.2.A, C is wrong")).toEqual([{ turn: "", number: 2, letters: ["A"], note: "" }]);
+    expect(answersOfLine("Decide.2.A,Carol said")).toEqual([{ turn: "", number: 2, letters: ["A"], note: "" }]);
   });
 
   test("an answer's letters and its note are read with it", () => {
@@ -1211,7 +1255,7 @@ describe("a settled Decide item", () => {
         { turn: "", number: 3, letters: ["Y"], note: "" },
       ]);
     }
-    expect(answersOfLine("2. A, C")).toEqual([{ turn: "", number: 2, letters: ["A", "C"], note: "" }]);
+    expect(answersOfLine("2. {A,C}")).toEqual([{ turn: "", number: 2, letters: ["A", "C"], note: "" }]);
     expect(answersOfLine("1. A / 3. Y?")).toEqual([]);
   });
 

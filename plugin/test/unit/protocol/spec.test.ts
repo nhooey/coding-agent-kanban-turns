@@ -100,7 +100,7 @@ describe("specProblems", () => {
       ...spec,
       lists: { ...spec.lists, decide: { ...SPEC.lists.decide, glyph: "✅" } },
       item: { ...spec.item, person: "human" },
-      reference: { ...spec.reference, letters: { first: "Z", last: "A" } },
+      reference: { ...spec.reference, letters: { ...spec.reference.letters, first: "Z", last: "A" } },
     };
 
     expect(specProblems(broken)).toEqual([
@@ -311,8 +311,36 @@ describe("referenceProblems", () => {
 
   test("finds letters that run backwards", () => {
     expect(
-      referenceProblems({ ...spec, reference: { ...spec.reference, letters: { first: "Z", last: "A" } } }),
+      referenceProblems({ ...spec, reference: { ...spec.reference, letters: { ...spec.reference.letters, first: "Z", last: "A" } } }),
     ).toEqual(["the letters run backwards, Z to A"]);
+  });
+
+  test("finds an ordinal's digit given twice, and digits that don't open on zero", () => {
+    expect(referenceProblems({ ...spec, reference: { ...spec.reference, ordinal: { digits: "01234567899" } } })).toEqual([
+      "the ordinal's digit 9 is given more than once",
+    ]);
+    expect(referenceProblems({ ...spec, reference: { ...spec.reference, ordinal: { digits: "1234567890" } } })).toEqual([
+      "the ordinal's digits open on 1, not 0",
+    ]);
+  });
+
+  test("finds a mark two pieces of the grammar share, so neither reads apart from the other", () => {
+    expect(
+      referenceProblems({
+        ...spec,
+        reference: { ...spec.reference, context: { open: "{", close: ")" } },
+      }),
+    ).toEqual([`the mark "{" is the letters' opening brace and the context's opening`]);
+    expect(referenceProblems({ ...spec, reference: { ...spec.reference, question: ":" } })).toEqual([
+      `the mark ":" is the note and the question`,
+    ]);
+  });
+
+  test("finds a separator that is a mark of the grammar, but the letters' separator, which a list outside braces shares", () => {
+    expect(referenceProblems({ ...spec, reference: { ...spec.reference, separators: [",", "("] } })).toEqual([
+      `the separator "(" is the context's opening too`,
+    ]);
+    expect(referenceProblems({ ...spec, reference: { ...spec.reference, separators: [","] } })).toEqual([]);
   });
 });
 
