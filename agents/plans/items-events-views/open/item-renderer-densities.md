@@ -54,6 +54,11 @@ touches: [plugin/src/pane/, plugin/hooks/register.tsx, plugin/defaults/config.ya
   A task's Done, Skip and note and a question's options are the same thing drawn the same way: a row per transition the person may fire, laid out by one function that takes a control and never a kind.
   So no kind has a layout of its own, and a kind or a control added to the spec is drawn in this shape with no code changed.
   A control's emoji and label are settings, under `actions` in `plugin/defaults/config.yaml`, keyed by the control's name; an option's emoji is its option kind's, from the spec.
+- **A row that takes a press is one target.**
+  The whole line presses and lights as one: its emoji or mark and its letter, with the text beside them, under one hover and at one focus stop.
+  That holds for every row a press reaches: a control, an option with its ➕ and ➖ lines, and a chip or a line that opens its item.
+  The layout names a row's target once, lead and text together, and the hooks draw it.
+  Where the engine's pressable element holds text alone, the lead is drawn as a press of its own that gives the same event, in the row's hover group and at the row's focus stop, never as plain text beside the target.
 - **What's special, by the spec's `special` entries.**
   - **A question's options.**
     Its `resolve` gives one control per option in place of one for the transition, each in the shape above, with the option's ➕ and ➖ lines under its row as part of the same target.
@@ -81,4 +86,6 @@ Checks:
 - a property test that a card's layout holds its line's, and a line's its chip's;
 - a test that the renderer's special-case table has the spec's `special` names as its keys, and no other;
 - the fixture spec with other names, and a kind, a state and a control added, is drawn with no code changed;
-- engine tests in `plugin/test/engine/` that press a control and read its event, and press an option and read its mark.
+- engine tests in `plugin/test/engine/` that press a control and read its event, and press an option and read its mark;
+- engine tests that a press on a row's lead, its emoji or mark and its letter, gives the event a press on its text gives, and that the lead and the text share one hover group and one focus stop, for a control, an option and a row that opens its item;
+- a unit test that the layout of every row with a press holds its lead inside the row's target.
