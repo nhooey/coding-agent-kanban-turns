@@ -171,6 +171,12 @@ describe("reportNames", () => {
     expect(reportNames('<agent-message from="a48bb">\nPushed.\n</agent-message>')).toEqual(["a48bb"]);
   });
 
+  test("a name holding a reference past U+10FFFF goes by it with U+FFFD, and reading it never throws", () => {
+    expect(reportNames('<agent-message from="a48&#1114112;bb">\nPushed.\n</agent-message>')).toEqual([
+      "a48\u{FFFD}bb",
+    ]);
+  });
+
   test("a finished task goes by its id and the names its summary quotes", () => {
     for (const status of ["completed", "failed", "killed", "stopped", "cancelled", "Completed"]) {
       expect(

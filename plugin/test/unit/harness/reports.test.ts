@@ -10,6 +10,7 @@ import {
   branchSpans,
   elements,
   namesWord,
+  numericReference,
   reportNamesItem,
 } from "../../../src/harness/reports.ts";
 import { LINEAR_GROWTH, growth } from "../../fixtures/growth.ts";
@@ -57,6 +58,107 @@ describe("elements", () => {
     expect(elements("<summary>a < b & c &lt; d</summary>")).toEqual([
       { tag: "summary", attrs: {}, text: "a < b & c < d" },
     ]);
+  });
+});
+
+const REPLACEMENT = "\u{FFFD}";
+
+type Digits = Readonly<{ digits: string; radix: 10 | 16 }>;
+
+// Digits that name no Unicode scalar value: past U+10FFFF, however many,
+// a surrogate, or zero.
+const NAMING_NO_SCALAR: readonly Digits[] = [
+  { digits: "1114112", radix: 10 },
+  { digits: "110000", radix: 16 },
+  { digits: "99999999999999999999", radix: 10 },
+  { digits: "9".repeat(400), radix: 10 },
+  { digits: "F".repeat(400), radix: 16 },
+  { digits: "D800", radix: 16 },
+  { digits: "DFFF", radix: 16 },
+  { digits: "55296", radix: 10 },
+  { digits: "0", radix: 10 },
+  { digits: "0000", radix: 16 },
+];
+
+// Digits at the edges of the scalar values, each with the character it names.
+const NAMING_A_SCALAR: readonly (Digits & Readonly<{ text: string }>)[] = [
+  { digits: "1", radix: 10, text: "\u{1}" },
+  { digits: "D7FF", radix: 16, text: "\u{D7FF}" },
+  { digits: "E000", radix: 16, text: "\u{E000}" },
+  { digits: "10FFFF", radix: 16, text: "\u{10FFFF}" },
+  { digits: "1114111", radix: 10, text: "\u{10FFFF}" },
+  { digits: "0065", radix: 10, text: "A" },
+];
+
+/** The numeric character reference of `digits` in `radix`: `&#65;` or `&#x41;`. */
+const referenceOf = ({ digits, radix }: Digits): string =>
+  radix === 10 ? `&#${digits};` : `&#x${digits};`;
+
+/** A whole report whose summary holds `reference`. */
+const reportHolding = (reference: string): string =>
+  `<task-notification>\n<task-id>b8</task-id>\n<status>completed</status>\n<summary>a ${reference} b</summary>\n</task-notification>`;
+
+/** A report's summary and an attribute's value, each holding `reference` between two letters, as `elements` reads them. */
+const decodedIn = (reference: string) => ({
+  summary: elements(reportHolding(reference)).at(-1),
+  attribute: elements(`<agent-message from="x${reference}y"/>`),
+});
+
+/** What `decodedIn` gives where the reference decodes to `text`. */
+const decodedAs = (text: string) => ({
+  summary: { tag: "summary", attrs: {}, text: `a ${text} b` },
+  attribute: [{ tag: "agent-message", attrs: { from: `x${text}y` }, text: "" }],
+});
+
+describe("numericReference", () => {
+  test("U+FFFD for digits naming no Unicode scalar value: past U+10FFFF, a surrogate, or zero", () => {
+    NAMING_NO_SCALAR.forEach(({ digits, radix }) =>
+      expect(numericReference(digits, radix)).toBe(REPLACEMENT),
+    );
+  });
+
+  test("the character for digits naming a Unicode scalar value, at the edges", () => {
+    NAMING_A_SCALAR.forEach(({ digits, radix, text }) =>
+      expect(numericReference(digits, radix)).toBe(text),
+    );
+  });
+});
+
+describe("elements, on a report holding a numeric reference", () => {
+  test("U+FFFD in a text or an attribute where the reference names no Unicode scalar value", () => {
+    NAMING_NO_SCALAR.forEach((digits) =>
+      expect(decodedIn(referenceOf(digits))).toEqual(decodedAs(REPLACEMENT)),
+    );
+  });
+
+  test("the character in a text or an attribute where the reference names a Unicode scalar value, at the edges", () => {
+    NAMING_A_SCALAR.forEach((digits) =>
+      expect(decodedIn(referenceOf(digits))).toEqual(decodedAs(digits.text)),
+    );
+  });
+
+  test("a surrogate pair written as two references is two U+FFFD, as HTML gives", () => {
+    expect(decodedIn("&#xD83D;&#xDE00;")).toEqual(decodedAs(`${REPLACEMENT}${REPLACEMENT}`));
+  });
+
+  test("never throws, for decimal or hexadecimal digits of any length, past 2^53 and past Infinity", () => {
+    const digitsOf = (alphabet: string) =>
+      fc.string({ unit: fc.constantFrom(...alphabet), minLength: 1, maxLength: 400, size: "max" });
+    const reference = fc.oneof(
+      digitsOf("0123456789").map((digits) => `&#${digits};`),
+      digitsOf("0123456789abcdefABCDEF").chain((digits) =>
+        fc.constantFrom(`&#x${digits};`, `&#X${digits};`),
+      ),
+    );
+    fc.assert(
+      fc.property(reference, (ref) => {
+        const summary = elements(reportHolding(ref)).at(-1)?.text ?? "";
+        expect(summary.startsWith("a ") && summary.endsWith(" b")).toBe(true);
+        // One Unicode scalar value, other than U+0000.
+        expect(summary.slice(2, -2)).toMatch(/^[^\p{Cs}\0]$/u);
+      }),
+      { seed: 0x5eed, numRuns: 300 },
+    );
   });
 });
 

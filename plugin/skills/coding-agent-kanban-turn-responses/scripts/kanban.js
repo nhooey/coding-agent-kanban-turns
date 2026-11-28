@@ -8003,9 +8003,17 @@ var NAMED_ENTITIES = {
   quot: '"',
   apos: "'"
 };
+var REPLACEMENT_CHARACTER = "\uFFFD";
+var LAST_CODE_POINT = 1114111;
+var FIRST_SURROGATE = 55296;
+var LAST_SURROGATE = 57343;
+var numericReference = (digits, radix) => {
+  const point = parseInt(digits, radix);
+  return point > 0 && point <= LAST_CODE_POINT && !(point >= FIRST_SURROGATE && point <= LAST_SURROGATE) ? String.fromCodePoint(point) : REPLACEMENT_CHARACTER;
+};
 var unescaped = (text) => text.replace(
   ENTITY,
-  (_, dec, hex, name) => dec !== void 0 ? String.fromCodePoint(Number(dec)) : hex !== void 0 ? String.fromCodePoint(parseInt(hex, 16)) : NAMED_ENTITIES[name ?? ""] ?? ""
+  (_, dec, hex, name) => dec !== void 0 ? numericReference(dec, 10) : hex !== void 0 ? numericReference(hex, 16) : NAMED_ENTITIES[name ?? ""] ?? ""
 );
 var attrsOf = (text) => Object.fromEntries(
   [...text.matchAll(ATTR)].map((m) => [

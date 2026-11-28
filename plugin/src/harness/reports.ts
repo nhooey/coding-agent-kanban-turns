@@ -29,13 +29,35 @@ const NAMED_ENTITIES: Readonly<Record<string, string>> = {
   apos: "'",
 };
 
+const REPLACEMENT_CHARACTER = "\u{FFFD}";
+const LAST_CODE_POINT = 0x10ffff;
+const FIRST_SURROGATE = 0xd800;
+const LAST_SURROGATE = 0xdfff;
+
+/**
+ * The text a numeric character reference's digits name: the character
+ * where they name a Unicode scalar value, and U+FFFD, the replacement
+ * character, as HTML gives, where they name none: zero, a surrogate, or
+ * past U+10FFFF, however many digits. `digits` is one or more digits of
+ * `radix` and nothing else, as `ENTITY` captures them. Never throws.
+ */
+export const numericReference = (digits: string, radix: 10 | 16): string => {
+  const point = parseInt(digits, radix);
+
+  return point > 0 &&
+    point <= LAST_CODE_POINT &&
+    !(point >= FIRST_SURROGATE && point <= LAST_SURROGATE)
+    ? String.fromCodePoint(point)
+    : REPLACEMENT_CHARACTER;
+};
+
 /** The text with its character references made characters. */
 const unescaped = (text: string): string =>
   text.replace(ENTITY, (_, dec?: string, hex?: string, name?: string) =>
     dec !== undefined
-      ? String.fromCodePoint(Number(dec))
+      ? numericReference(dec, 10)
       : hex !== undefined
-        ? String.fromCodePoint(parseInt(hex, 16))
+        ? numericReference(hex, 16)
         : (NAMED_ENTITIES[name ?? ""] ?? ""),
   );
 
