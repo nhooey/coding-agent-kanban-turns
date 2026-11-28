@@ -14,6 +14,7 @@ import {
   readLines,
   referenceText,
   referencesOfLine,
+  spansOf,
 } from "../../../src/protocol/reference-grammar.ts";
 import type { Reference } from "../../../src/protocol/reference-grammar.ts";
 
@@ -354,6 +355,36 @@ describe("readLines", () => {
   test("reads a list item's reference as no reference, and a list marker without a fence as opening none", () => {
     expect(ordinals(["- 12 done", "13 done"])).toEqual([[], [13]]);
     expect(ordinals(["- ```x```", "13 done"])).toEqual([[], [13]]);
+  });
+});
+
+describe("spansOf", () => {
+  /** The pick's and the head's text of each reference on a line. */
+  const spans = (line: string): readonly unknown[] =>
+    read(line).map((reference) =>
+      ((found) =>
+        found === undefined
+          ? undefined
+          : {
+              pick: found.pick === undefined ? undefined : line.slice(found.pick.start, found.pick.end),
+              head: line.slice(reference.start, found.head),
+            })(spansOf(GRAMMAR, WORDS, line, reference)),
+    );
+
+  test("gives a pick's letters as typed, and the head up to its context's end, before the note mark and the words", () => {
+    expect(spans("12.{C,A} (Which loader):  fine")).toEqual([{ pick: "{C,A}", head: "12.{C,A} (Which loader)" }]);
+    expect(spans("  12.A,C: fine, 13 done")).toEqual([
+      { pick: "A,C", head: "12.A,C" },
+      { pick: undefined, head: "13 done" },
+    ]);
+    expect(spans("12(Why): later")).toEqual([{ pick: undefined, head: "12(Why)" }]);
+    expect(spans("12: A, C")).toEqual([{ pick: undefined, head: "12" }]);
+  });
+
+  test("gives none where no reference opens at the reference's start", () => {
+    const [reference] = read("12.B");
+
+    expect(reference === undefined ? "none read" : spansOf(GRAMMAR, WORDS, "prose", reference)).toBeUndefined();
   });
 });
 

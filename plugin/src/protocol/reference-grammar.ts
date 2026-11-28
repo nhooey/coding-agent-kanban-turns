@@ -192,6 +192,33 @@ const readSegment = (grammar: Grammar, words: readonly string[], text: string): 
         : undefined;
 };
 
+/**
+ * Where a reference on a line holds its pick, the letters after its
+ * ordinal's mark, where it has one, and where its head ends: past its
+ * letters or control's word and its context, before the note mark and the
+ * words; read as `readSegment` reads it. Undefined where no reference
+ * opens at the reference's start.
+ */
+export const spansOf = (
+  grammar: Grammar,
+  words: readonly string[],
+  line: string,
+  reference: Reference,
+): Readonly<{ pick?: Readonly<{ start: number; end: number }>; head: number }> | undefined => {
+  const ordinal = ordinalAt(grammar, line, reference.start);
+  const picked = ordinal === undefined ? undefined : lettersAt(grammar, line, ordinal.end);
+  const control =
+    picked === undefined ? undefined : picked.letters === undefined ? controlAt(grammar, words, line, picked.end) : { end: picked.end };
+  const context = control === undefined ? undefined : contextAt(grammar, line, control.end);
+
+  return ordinal === undefined || picked === undefined || context === undefined
+    ? undefined
+    : {
+        ...(picked.letters === undefined ? {} : { pick: { start: ordinal.end + grammar.letters.after.length, end: picked.end } }),
+        head: context.end,
+      };
+};
+
 /** A line's segment: where it opens, and where the separator that ends it stands, or the line's end. */
 type Segment = Readonly<{ start: number; end: number }>;
 

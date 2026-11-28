@@ -17,14 +17,14 @@ import { expect } from "expect";
 import fc from "fast-check";
 
 import type { Board } from "../../../src/items/board.ts";
-import { pressed, withEvent, withoutEvent, withoutWords } from "../../../src/items/draft-references.ts";
-import type { Writing } from "../../../src/items/draft-references.ts";
+import { pressed, withEvent, withoutAnswerWords, withoutEvent, withoutLetter, withoutWords } from "../../../src/items/draft-references.ts";
+import type { Kept, TakenBack, Writing } from "../../../src/items/draft-references.ts";
 import { fold, project } from "../../../src/items/fold.ts";
 import { answerReadingOf, isAnswer } from "../../../src/items/shapes.ts";
 import { eventOfWords, movesState } from "../../../src/protocol/item-model.ts";
 import { answerOfWords } from "../../../src/protocol/picks.ts";
-import { GRAMMAR, readLines, referencesOfLine } from "../../../src/protocol/reference-grammar.ts";
-import type { Reference } from "../../../src/protocol/reference-grammar.ts";
+import { GRAMMAR, readLines, referenceText, referencesOfLine } from "../../../src/protocol/reference-grammar.ts";
+import type { Line as GrammarLine, Reference } from "../../../src/protocol/reference-grammar.ts";
 import { entriesOfLine, eventsOf, wordsOf } from "../../../src/protocol/references.ts";
 import type { Candidate } from "../../../src/protocol/references.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
@@ -43,7 +43,7 @@ const ITEM_COUNT = 6;
 const ITEMS = fc.integer({ min: 1, max: ITEM_COUNT });
 const QUESTION_ITEMS = fc.constantFrom(1, 3, 5);
 
-/** The responses of the boards' questions: items 1 and 3 pick one of A and B, and item 5 any of A to C. */
+/** The responses of the boards' questions: items 1 and 3 pick one of A and B, and item 5 any of A to C, as does item 7, which a board may raise to supersede 5. */
 const PICK_ONE: Response = {
   picks: "one",
   options: [
@@ -60,7 +60,7 @@ const PICK_ANY: Response = {
   ],
 };
 const responseOf = (item: number | undefined): Response | undefined =>
-  kindOf(item) === "question" ? (item === 5 ? PICK_ANY : PICK_ONE) : undefined;
+  kindOf(item) === "question" ? (item === 5 || item === 7 ? PICK_ANY : PICK_ONE) : undefined;
 
 /** The state an item is brought to, and a task's owner. */
 type Raised = Readonly<{ state: "open" | "active" | "closed"; owner: string }>;
@@ -77,12 +77,14 @@ const broughtTo = (n: number, raised: Raised) =>
             : event("resolve", "user", { item: n, args: { outcome: "done" } }),
         ];
 
+/** The events that raise items 1 to 6, questions and tasks by turns, and bring each to its state. */
+const boardEvents = (raised: readonly Raised[]) => [
+  ...raised.map((each, k) => (kindOf(k + 1) === "question" ? decision({ response: responseOf(k + 1) ?? null }) : task(each.owner))),
+  ...raised.flatMap((each, k) => broughtTo(k + 1, each)),
+];
+
 /** The board of items 1 to 6, questions and tasks by turns, each brought to its state. */
-const boardOf = (raised: readonly Raised[]): Board =>
-  fold(MODEL, [
-    ...raised.map((each, k) => (kindOf(k + 1) === "question" ? decision({ response: responseOf(k + 1) ?? null }) : task(each.owner))),
-    ...raised.flatMap((each, k) => broughtTo(k + 1, each)),
-  ]);
+const boardOf = (raised: readonly Raised[]): Board => fold(MODEL, boardEvents(raised));
 
 /** A board whose items are each in any state the model has, a task owned by the agent or the user. */
 const BOARD = fc
@@ -971,6 +973,15 @@ describe("a press taken back, judged by the fold", () => {
         const lettersIn = (each: Written): unknown => (decided(tidy(each)).args?.["payload"] as Payload | undefined)?.letters;
         const words = wordsIn(decided(tidy(entry)) as Written);
         const letters = lettersIn(entry);
+        // The fold's answer is held to lack the entry's words only where the
+        // entry is an answer. Excluded: an entry that isn't, whose words an
+        // answer on the item also has, as a withdraw `5 withdraw: B` beside
+        // `5.A: B`. `withoutWords` takes the words off the withdraw alone,
+        // and the fold's answer keeps `B`, typed on the answer, the answer's
+        // own words and no reference doing what the entry does; pinned by
+        // "takes a withdraw's words off the withdraw alone, …" in
+        // `draft-references.test.ts`.
+        const answers = ((event) => event.verb === "resolve" && event.args?.["outcome"] === "answered")(decided(tidy(entry)));
         const result = withoutWords(draft, entry, writingOn(board));
         const theirs = (entries: readonly Written[]): readonly Written[] => entries.filter((each) => each.item === entry.item);
         const lettersOf = (entries: readonly Written[]): readonly unknown[] => theirs(entries).flatMap((each) => lettersIn(each) ?? []);
@@ -996,7 +1007,7 @@ describe("a press taken back, judged by the fold", () => {
             lost > 0 ||
             (typeof is === "object" && typeof was === "object"
               ? isDeepEqual(is.letters, was.letters) &&
-                (words === undefined || is.words !== words || (letters !== undefined && !isDeepEqual(is.letters, letters)))
+                (words === undefined || !answers || is.words !== words || (letters !== undefined && !isDeepEqual(is.letters, letters)))
               : isDeepEqual(is, was)),
         }).toEqual({ letters: true, words: true, answer: true });
       }),
@@ -1014,5 +1025,388 @@ describe("a press taken back, judged by the fold", () => {
       }),
       { numRuns: 400 },
     );
+  });
+});
+
+describe("a take-back reaching every answer of an item, judged by the fold", () => {
+  /** The letters a question offers. */
+  const lettersOf = (item: number): readonly string[] => (responseOf(item)?.options ?? []).map((option) => option.letter);
+
+  /** The question a superseding board raises to supersede item 5, picking as 5 does from the same options. */
+  const HEAD = 7;
+
+  /** A board as `BOARD` gives it, item 5 open, then a question raised that supersedes 5, its options letter for letter 5's. */
+  const SUPERSEDED_BOARD = fc
+    .array(fc.record({ state: fc.constantFrom("open", "active", "closed"), owner: fc.constantFrom(AGENT, "user") }), {
+      minLength: ITEM_COUNT,
+      maxLength: ITEM_COUNT,
+    })
+    .map((raised) =>
+      fold(MODEL, [
+        ...boardEvents(raised.map((each, k) => (k === 4 ? { ...each, state: "open" as const } : each))),
+        decision({ response: PICK_ANY, supersedes: [5] }),
+      ]),
+    );
+
+  /**
+   * What a take-back is aimed at: the board, the item the pane draws and
+   * passes, the ordinals the answers the fold applies to it are written
+   * to, the letters they pick among, and which of the three it is: a
+   * question, a task, whose kind takes no answer, or a question that
+   * superseded another, whose answers the fold applies to it.
+   */
+  type Target = Readonly<{ board: Board; item: number; ordinals: readonly number[]; letters: readonly string[]; shape: string }>;
+
+  const TARGET: fc.Arbitrary<Target> = fc.oneof(
+    {
+      weight: 4,
+      arbitrary: fc.tuple(BOARD, QUESTION_ITEMS).map(([board, item]) => ({ board, item, ordinals: [item], letters: lettersOf(item), shape: "question" })),
+    },
+    {
+      weight: 1,
+      arbitrary: fc.tuple(BOARD, fc.constantFrom(2, 4, 6)).map(([board, item]) => ({ board, item, ordinals: [item], letters: lettersOf(5), shape: "task" })),
+    },
+    { weight: 2, arbitrary: SUPERSEDED_BOARD.map((board) => ({ board, item: HEAD, ordinals: [5, HEAD], letters: lettersOf(5), shape: "superseded" })) },
+  );
+
+  /** A piece of a draft, with the shapes it holds, for the reach test. */
+  type Shaped = Readonly<{ text: string; shapes: readonly string[] }>;
+
+  /** Plain words, or untidy: runs of spaces and tabs round and among them. */
+  const SAID: fc.Arbitrary<Shaped> = fc.oneof(
+    PLAIN.map((text) => ({ text, shapes: [] })),
+    fc.tuple(PLAIN, PLAIN, fc.constantFrom("  ", "\t", " \t ")).map(([a, b, gap]) => ({ text: `${a}${gap}${b}${gap}`, shapes: ["untidy"] })),
+  );
+
+  /** A reference's context, or none. */
+  const CONTEXTS = fc.option(fc.constantFrom("Which loader", "Rotate the key → today"), { nil: undefined });
+
+  const contextText = (context: string | undefined): string => (context === undefined ? "" : ` (${context})`);
+  const contextShapes = (context: string | undefined): readonly string[] => (context === undefined ? [] : ["context"]);
+
+  /**
+   * A reference to `ordinal`: a pick as the writer writes it, or spelled
+   * otherwise, out of order or a letter twice, with a context or without,
+   * with words or without; an answer in words alone, a letter or several
+   * or words; and a note.
+   */
+  const referenceFor = (ordinal: number, letters: readonly string[]): fc.Arbitrary<Shaped> => {
+    const pick = fc.subarray([...letters], { minLength: 1 });
+    const spelled = fc
+      .tuple(fc.array(fc.constantFrom(...letters), { minLength: 2, maxLength: 3 }), fc.boolean())
+      .map(([picked, braced]) => (braced ? `{${picked.join(",")}}` : picked.join(",")));
+    const inWords = fc.oneof(
+      SAID,
+      fc.constantFrom(...letters).map((text) => ({ text, shapes: ["wordsPick"] })),
+      fc.subarray([...letters], { minLength: 2 }).map((picked) => ({ text: picked.join(", "), shapes: ["wordsPick", "wordsPicks"] })),
+    );
+
+    return fc.oneof(
+      fc.tuple(pick, CONTEXTS).map(([picked, context]) => ({
+        text: referenceText(GRAMMAR, { ordinal, letters: picked, ...(context === undefined ? {} : { context }) }),
+        shapes: ["pick", ...contextShapes(context)],
+      })),
+      fc.tuple(pick, CONTEXTS, SAID).map(([picked, context, said]) => ({
+        text: `${referenceText(GRAMMAR, { ordinal, letters: picked, ...(context === undefined ? {} : { context }) })}: ${said.text}`,
+        shapes: ["pickWords", ...contextShapes(context), ...said.shapes],
+      })),
+      fc.tuple(spelled, CONTEXTS, fc.option(SAID, { nil: undefined })).map(([picks, context, said]) => ({
+        text: `${ordinal}.${picks}${contextText(context)}${said === undefined ? "" : `: ${said.text}`}`,
+        shapes: ["spelled", ...contextShapes(context), ...(said === undefined ? [] : ["pickWords", ...said.shapes])],
+      })),
+      inWords.map((said) => ({ text: `${ordinal}: ${said.text}`, shapes: ["inWords", ...said.shapes] })),
+      fc.constant({ text: `${ordinal}: how would it work?`, shapes: ["note"] }),
+    );
+  };
+
+  /** Another item's reference, as the writer writes it. */
+  const OTHER: fc.Arbitrary<Shaped> = SHARED_ENTRY.map((entry) => ({ text: partOf(entry).text, shapes: ["other"] })).filter((each) => each.text !== "");
+
+  /**
+   * A line of a draft aimed at `target`: an indent or none, references to
+   * its ordinals and other items' sharing the line by each separator, and
+   * after them nothing, closing punctuation, or prose after a separator;
+   * or a line of prose, or a fence.
+   */
+  const lineFor = (target: Target): fc.Arbitrary<Shaped> => {
+    // The fold applies an answer to item 5 to its head only while 5 stays
+    // superseded, so no other entry is written to 5 there, as a reopen
+    // would make the answers after it 5's own.
+    const other = target.shape === "superseded" ? OTHER.filter((each) => !read(each.text).some((entry) => target.ordinals.includes(entry.item ?? 0))) : OTHER;
+    const part = fc.oneof(
+      { weight: 4, arbitrary: fc.constantFrom(...target.ordinals).chain((ordinal) => referenceFor(ordinal, target.letters)) },
+      { weight: 1, arbitrary: other },
+    );
+    const tail: fc.Arbitrary<Shaped> = fc.oneof(
+      { weight: 3, arbitrary: fc.constant({ text: "", shapes: [] }) },
+      { weight: 1, arbitrary: fc.constantFrom(".", ")").map((text) => ({ text, shapes: ["punctuation"] })) },
+      { weight: 2, arbitrary: fc.tuple(SEPARATOR, PLAIN).map(([separator, words]) => ({ text: `${separator}${words}`, shapes: ["tail"] })) },
+    );
+
+    return fc.oneof(
+      {
+        weight: 6,
+        arbitrary: fc
+          .tuple(fc.constantFrom("", " ", "  "), fc.array(part, { minLength: 1, maxLength: 3 }), SEPARATOR, tail)
+          .map(([indent, parts, separator, end]) => ({
+            text: `${indent}${parts.map((each) => each.text).join(separator)}${end.text}`,
+            shapes: [...(indent === "" ? [] : ["indent"]), ...parts.flatMap((each) => each.shapes), ...end.shapes],
+          })),
+      },
+      { weight: 1, arbitrary: PROSE.map((text) => ({ text, shapes: ["prose"] })) },
+      { weight: 1, arbitrary: fc.constantFrom("```", "~~~").map((text) => ({ text, shapes: ["fence"] })) },
+    );
+  };
+
+  /** A take-back's case: its target, a draft of lines aimed at it, one of the target's letters, and the shapes the draft holds. */
+  type Case = Readonly<{ target: Target; draft: string; letter: string; shapes: readonly string[] }>;
+
+  const ANSWERS: fc.Arbitrary<Case> = TARGET.chain((target) =>
+    fc.tuple(fc.array(lineFor(target), { maxLength: 8 }), fc.constantFrom(...target.letters)).map(([lines, letter]) => ({
+      target,
+      letter,
+      draft: lines.map((line) => `${line.text}\n`).join(""),
+      shapes: [target.shape, ...lines.flatMap((line) => line.shapes)],
+    })),
+  );
+
+  /** Every shape the cases are claimed to hold. */
+  const SHAPES = [
+    "question",
+    "task",
+    "superseded",
+    "pick",
+    "context",
+    "spelled",
+    "pickWords",
+    "untidy",
+    "inWords",
+    "wordsPick",
+    "wordsPicks",
+    "note",
+    "other",
+    "indent",
+    "punctuation",
+    "tail",
+    "prose",
+    "fence",
+  ] as const;
+
+  /** The lines of a draft the grammar reads no reference on. */
+  const proseOf = (draft: string): readonly string[] =>
+    readLines(GRAMMAR, wordsOf(MODEL), draft)
+      .filter((line) => line.references.length === 0)
+      .map((line) => line.body);
+
+  /** Whether `some` are the lines of `all` in order, others among them. */
+  const isWithin = (some: readonly string[], all: readonly string[]): boolean =>
+    some.reduce<number | undefined>((at, each) => (at === undefined ? undefined : ((found) => (found < 0 ? undefined : at + found + 1))(all.slice(at).indexOf(each))), 0) !==
+    undefined;
+
+  /** An entry's answer, as the fold decides it on its item, where it is one. */
+  const answerOf = (entry: Written): Payload | undefined =>
+    ((event) => (event.verb === "resolve" && event.args?.["outcome"] === "answered" ? ((event.args["payload"] as Payload | undefined) ?? {}) : undefined))(decided(tidy(entry)));
+
+  /** Whether an entry is an answer to the target, written to one of its ordinals. */
+  const isAnswerTo =
+    (target: Target) =>
+    (entry: Written): boolean =>
+      target.ordinals.includes(entry.item ?? 0) && answerOf(entry) !== undefined;
+
+  /** Whether the target's kind takes answers: a task's takes none. */
+  const takesAnswers = (target: Target): boolean => target.shape !== "task";
+
+  /** A draft's lines, by the grammar. */
+  const linesIn = (draft: string): readonly GrammarLine[] => readLines(GRAMMAR, wordsOf(MODEL), draft);
+
+  /**
+   * What holds of a take-back whatever it takes: every other item's
+   * entries and the target's other entries as they were, every line it
+   * reads no reference on still there in order, applied twice as once,
+   * and a draft aimed at a task as typed, none kept.
+   */
+  const keeps = (draft: string, result: TakenBack, target: Target, again: (draft: string) => string): Readonly<Record<string, boolean>> => ({
+    others: isDeepEqual(
+      read(result.draft).filter((each) => !isAnswerTo(target)(each)),
+      read(draft).filter((each) => !isAnswerTo(target)(each)),
+    ),
+    prose: isWithin(proseOf(draft), linesIn(result.draft).map((line) => line.body)),
+    once: again(result.draft) === result.draft,
+    task: takesAnswers(target) || (result.draft === draft && result.kept.length === 0),
+  });
+
+  /**
+   * Whether an answer a take-back kept is one whose take-off would change
+   * another reference: it is on its line, and another reference shares
+   * the line, or taking the line out changes another line's references.
+   */
+  const isStuck = (draft: string, kept: Kept): boolean => {
+    const lines = linesIn(draft);
+    const line = lines[kept.row];
+    const without = linesIn(draft.split("\n").toSpliced(kept.row, 1).join("\n"));
+
+    return (
+      line !== undefined &&
+      line.body.includes(kept.text) &&
+      (line.references.length > 1 ||
+        !isDeepEqual(
+          without.map((each) => each.references),
+          lines.toSpliced(kept.row, 1).map((each) => each.references),
+        ))
+    );
+  };
+
+  /**
+   * Whether a take-back's lines are the draft's, each the same outside the
+   * references it rewrote: as many lines, each with as many references,
+   * and the text round and among those whose text changed byte for byte.
+   */
+  const sameOutside = (draft: string, result: string): boolean => {
+    const before = linesIn(draft);
+    const after = linesIn(result);
+    const textOf = (line: GrammarLine, reference: Reference | undefined): string | undefined =>
+      reference === undefined ? undefined : line.body.slice(reference.start, reference.end);
+    const masked = (line: GrammarLine, other: GrammarLine): string =>
+      line.references
+        .map((reference, k) => ({ reference, k }))
+        .toReversed()
+        .reduce(
+          (body, { reference, k }) =>
+            textOf(other, other.references[k]) === textOf(line, reference) ? body : `${body.slice(0, reference.start)}\u0000${body.slice(reference.end)}`,
+          line.body,
+        );
+
+    return (
+      before.length === after.length &&
+      before.every((line, row) =>
+        ((other) => other !== undefined && line.references.length === other.references.length && masked(line, other) === masked(other, line))(after[row]),
+      )
+    );
+  };
+
+  /** A letter's take-back as a take-back, a letter the grammar reads as none being never given here. */
+  const letterTaken = (draft: string, target: Target, letter: string): TakenBack =>
+    ((result) => ("draft" in result ? result : { draft: "refused", kept: [] }))(withoutLetter(draft, target.item, letter, writingOn(target.board)));
+
+  /** Whether a payload picks a letter. */
+  const picksIn = (letter: string, payload: Payload | undefined): boolean => payload?.letters?.includes(letter) === true;
+
+  /** Whether no answer to the target picking `letter` is left with no other letter, so a take-back of it only rewrites. */
+  const rewritesOnly = (draft: string, target: Target, letter: string): boolean =>
+    read(draft)
+      .filter(isAnswerTo(target))
+      .every((each) => !picksIn(letter, answerOf(each)) || (answerOf(each)?.letters ?? []).some((other) => other !== letter));
+
+  test("of a letter leaves no answer of the item picking it, nor the fold reading one, but those it names kept, each one whose take-off would change another reference; and the rest as it was", () => {
+    fc.assert(
+      fc.property(ANSWERS, ({ target, draft, letter }) => {
+        const result = letterTaken(draft, target, letter);
+        const picking = read(result.draft).filter((each) => isAnswerTo(target)(each) && picksIn(letter, answerOf(each)));
+        const accepted = newly(target.board, projected(target.board, read(result.draft))).some(
+          (event) => target.ordinals.includes(event.item ?? 0) && picksIn(letter, answerOf(event as Written)),
+        );
+
+        expect({
+          ...keeps(draft, result, target, (again) => letterTaken(again, target, letter).draft),
+          kept: result.kept.length === (takesAnswers(target) ? picking.length : 0),
+          stuck: result.kept.every((each) => isStuck(result.draft, each)),
+          accepted: accepted && result.kept.length === 0,
+        }).toEqual({ others: true, prose: true, once: true, task: true, kept: true, stuck: true, accepted: false });
+      }),
+      { numRuns: 600 },
+    );
+  });
+
+  test("of a letter keeps every answer's other letters and words, in order, and takes out only those it leaves with none, where it keeps none", () => {
+    fc.assert(
+      fc.property(ANSWERS, ({ target, draft, letter }) => {
+        const result = letterTaken(draft, target, letter);
+        const less = (payload: Payload): Payload | undefined =>
+          ((left) => (left.length === 0 ? undefined : { letters: left, ...(payload.words === undefined ? {} : { words: payload.words }) }))(
+            (payload.letters ?? []).filter((each) => each !== letter),
+          );
+        const theirs = (entries: readonly Written[]): readonly Payload[] =>
+          entries.filter(isAnswerTo(target)).flatMap((each) => ((payload) => (payload === undefined ? [] : [payload]))(answerOf(each)));
+        const expected = theirs(read(draft)).flatMap((payload) => (picksIn(letter, payload) ? (less(payload) ?? []) : [payload]));
+
+        expect(!takesAnswers(target) || result.kept.length > 0 || isDeepEqual(theirs(read(result.draft)), expected)).toBe(true);
+      }),
+      { numRuns: 600 },
+    );
+  });
+
+  test("of the words leaves no answer of the item in words, nor the fold reading one, but those it names kept, each one whose take-off would change another reference; the letters kept, and the rest as it was", () => {
+    fc.assert(
+      fc.property(ANSWERS, ({ target, draft }) => {
+        const result = withoutAnswerWords(draft, target.item, writingOn(target.board));
+        const worded = read(result.draft).filter((each) => isAnswerTo(target)(each) && answerOf(each)?.words !== undefined);
+        const accepted = newly(target.board, projected(target.board, read(result.draft))).some(
+          (event) => target.ordinals.includes(event.item ?? 0) && answerOf(event as Written)?.words !== undefined,
+        );
+        const lettered = (entries: readonly Written[]): readonly unknown[] => entries.filter(isAnswerTo(target)).flatMap((each) => answerOf(each)?.letters ?? []);
+
+        expect({
+          ...keeps(draft, result, target, (again) => withoutAnswerWords(again, target.item, writingOn(target.board)).draft),
+          kept: result.kept.length === (takesAnswers(target) ? worded.length : 0),
+          stuck: result.kept.every((each) => isStuck(result.draft, each)),
+          accepted: accepted && result.kept.length === 0,
+          letters: isDeepEqual(lettered(read(result.draft)), lettered(read(draft))),
+        }).toEqual({ others: true, prose: true, once: true, task: true, kept: true, stuck: true, accepted: false, letters: true });
+      }),
+      { numRuns: 600 },
+    );
+  });
+
+  test("rewriting answers in place leaves each line byte for byte as typed outside the references rewritten", () => {
+    fc.assert(
+      fc.property(ANSWERS, ({ target, draft, letter }) => {
+        const noneInWordsAlone = read(draft)
+          .filter(isAnswerTo(target))
+          .every((each) => answerOf(each)?.words === undefined || answerOf(each)?.letters !== undefined);
+
+        expect({
+          letter: !rewritesOnly(draft, target, letter) || sameOutside(draft, letterTaken(draft, target, letter).draft),
+          words: !noneInWordsAlone || sameOutside(draft, withoutAnswerWords(draft, target.item, writingOn(target.board)).draft),
+        }).toEqual({ letter: true, words: true });
+      }),
+      { numRuns: 600 },
+    );
+  });
+
+  test("reaches every shape the cases are claimed to hold, and each kind of answer, judged by the grammar and the fold", () => {
+    const cases = fc.sample(ANSWERS, SAMPLE);
+    const shapes = new Set(cases.flatMap((each) => each.shapes));
+    const reached = (holds: (each: Case, entries: readonly Written[]) => boolean): boolean =>
+      cases.some((each) => holds(each, read(each.draft).filter((entry) => each.target.ordinals.includes(entry.item ?? 0))));
+    const answers = (entries: readonly Written[]): readonly Payload[] =>
+      entries.flatMap((each) => ((payload) => (payload === undefined ? [] : [payload]))(answerOf(each)));
+
+    expect({
+      unreached: SHAPES.filter((shape) => !shapes.has(shape)),
+      several: reached(({ target }, entries) => takesAnswers(target) && answers(entries).length >= 2),
+      picksHeld: reached(({ letter }, entries) => answers(entries).some((payload) => (payload.letters?.length ?? 0) >= 2 && picksIn(letter, payload))),
+      pickWithWords: reached((_, entries) => answers(entries).some((payload) => payload.letters !== undefined && payload.words !== undefined)),
+      inWords: reached((_, entries) => answers(entries).some((payload) => payload.letters === undefined && payload.words !== undefined)),
+      wordsPick: reached((_, entries) => entries.some((each) => !("verb" in each) && answerOf(each)?.letters !== undefined)),
+      note: reached((_, entries) => entries.some((each) => decided(each).verb === "note")),
+      prose: reached(({ draft }) => proseOf(draft).some((line) => line !== "")),
+      fenced: reached(({ draft, target }) => linesIn(draft).some((line) => line.references.length === 0) && read(draft).filter(isAnswerTo(target)).length > 0),
+      redirected: reached(({ target, letter }, entries) => target.shape === "superseded" && entries.some((each) => each.item === 5 && picksIn(letter, answerOf(each)))),
+      inPlace: reached(({ target, draft, letter }, entries) => takesAnswers(target) && rewritesOnly(draft, target, letter) && answers(entries).some((payload) => picksIn(letter, payload))),
+      kept: reached(({ target, draft, letter }) => letterTaken(draft, target, letter).kept.length > 0),
+    }).toEqual({
+      unreached: [],
+      several: true,
+      picksHeld: true,
+      pickWithWords: true,
+      inWords: true,
+      wordsPick: true,
+      note: true,
+      prose: true,
+      fenced: true,
+      redirected: true,
+      inPlace: true,
+      kept: true,
+    });
   });
 });

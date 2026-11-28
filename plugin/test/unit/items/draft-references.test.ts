@@ -8,7 +8,17 @@ import { describe, test } from "node:test";
 import { expect } from "expect";
 
 import type { Board } from "../../../src/items/board.ts";
-import { normalized, pressed, referenceOf, withEvent, withoutEvent, withoutItem, withoutWords } from "../../../src/items/draft-references.ts";
+import {
+  normalized,
+  pressed,
+  referenceOf,
+  withEvent,
+  withoutAnswerWords,
+  withoutEvent,
+  withoutItem,
+  withoutLetter,
+  withoutWords,
+} from "../../../src/items/draft-references.ts";
 import type { Writing } from "../../../src/items/draft-references.ts";
 import { fold } from "../../../src/items/fold.ts";
 import { GRAMMAR } from "../../../src/protocol/reference-grammar.ts";
@@ -16,7 +26,7 @@ import { eventsOf } from "../../../src/protocol/references.ts";
 import type { Candidate } from "../../../src/protocol/references.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import type { ItemShape, Response } from "../../../types/index.d.ts";
-import { decision, event, task } from "../../fixtures/events.ts";
+import { AGENT, decision, event, task } from "../../fixtures/events.ts";
 import { LINEAR_GROWTH, growth } from "../../fixtures/growth.ts";
 
 const MODEL = SPEC.item;
@@ -431,11 +441,199 @@ describe("withoutWords", () => {
     expect(withoutWords("  14.B: fine; 13 done\n", fine, QUESTION)).toBe("  14.B; 13 done\n");
   });
 
+  test("takes a withdraw's words off the withdraw alone, leaving an answer's same words beside it as typed", () => {
+    // The board and draft the property's seed 1857358971 found: items 1 and
+    // 3 questions picking one of A and B, 5 one picking any of A to C, the
+    // tasks the agent's, all open.
+    const board = fold(MODEL, [
+      decision({ response: { picks: "one", options: [{ letter: "A", name: "Keep the fast loader" }, { letter: "B", name: "Keep the safe loader" }] } }),
+      task(AGENT),
+      decision({ response: { picks: "one", options: [{ letter: "A", name: "Keep the fast loader" }, { letter: "B", name: "Keep the safe loader" }] } }),
+      task(AGENT),
+      decision({ response: { picks: "any", options: [{ letter: "A", name: "Fast" }, { letter: "B", name: "Safe" }, { letter: "C", name: "Small" }] } }),
+      task(AGENT),
+    ]);
+    const withdrawn = { verb: "withdraw", item: 5, by: "user", args: { words: "B" } } as const;
+
+    expect(withoutWords("5.A: B\n5 withdraw: B\n1: A\n4: A\n1.A\n", withdrawn, { board })).toBe("5.A: B\n5 withdraw\n1: A\n4: A\n1.A\n");
+  });
+
   test("leaves the draft as it is where no reference reads as the entry", () => {
     expect(withoutWords("14.B: other\n", fine, QUESTION)).toBe("14.B: other\n");
     expect(withoutWords("14.C: fine\n", pickedFine, QUESTION)).toBe("14.C: fine\n");
     expect(withoutWords("14.B\n", fine, QUESTION)).toBe("14.B\n");
     expect(withoutWords("```\n14.B: fine\n", fine, QUESTION)).toBe("```\n14.B: fine\n");
+  });
+});
+
+/** A take-back that changed every answer it reached: the draft it gives, none kept. */
+const clean = (draft: string) => ({ draft, kept: [] });
+
+/** Items 1 to 14 as `QUESTION` holds them, and 15 a question superseding 12, its options as `picks` and `letters` give them. */
+const supersededBy = (picks: "one" | "any", letters: readonly string[] = ["A", "B", "C"]): Writing => ({
+  board: fold(MODEL, [
+    ...Array.from({ length: 11 }, () => task("user")),
+    decision({ response: options("any") }),
+    task("user"),
+    decision({ response: options("one") }),
+    decision({
+      response: { picks, options: letters.map((letter) => ({ letter, name: options("any").options.find((each) => each.letter === letter)?.name ?? letter })) },
+      supersedes: [12],
+    }),
+  ]),
+});
+
+describe("withoutLetter", () => {
+  test("takes the letter off every answer of the item, keeping each one's other letters", () => {
+    expect(withoutLetter("12.A\n12.{A,C}\n", 12, "A", QUESTION)).toEqual(clean("12.C\n"));
+    expect(withoutLetter("12.{A,B,C}\n", 12, "A", QUESTION)).toEqual(clean("12.{B,C}\n"));
+    expect(withoutLetter("12: A, C\n", 12, "A", QUESTION)).toEqual(clean("12.C\n"));
+  });
+
+  test("writes only the pick anew, the rest of the reference as typed", () => {
+    expect(withoutLetter("12.A,C\n", 12, "A", QUESTION)).toEqual(clean("12.C\n"));
+    expect(withoutLetter("12.{A,C}:  fine   now\n", 12, "A", QUESTION)).toEqual(clean("12.C:  fine   now\n"));
+    expect(withoutLetter("12.{A,C}(Which loader)\n", 12, "A", QUESTION)).toEqual(clean("12.C(Which loader)\n"));
+    expect(withoutLetter("12.{C,A}, 12.{A,A,C}\n", 12, "A", QUESTION)).toEqual(clean("12.C, 12.C\n"));
+  });
+
+  test("reaches an answer the fold refuses, as it may be the one the fold reads once the first is gone", () => {
+    expect(withoutLetter("14.A\n14.B\n14.{A,C}\n", 14, "A", QUESTION)).toEqual(clean("14.B\n14.C\n"));
+    expect(withoutLetter("14.A\n14.{A,C}\n", 14, "A", QUESTION)).toEqual(clean("14.C\n"));
+  });
+
+  test("keeps the words of an answer left with other letters", () => {
+    expect(withoutLetter("12.{A,C}: fine\n", 12, "A", QUESTION)).toEqual(clean("12.C: fine\n"));
+  });
+
+  test("takes out an answer left with no letter, words and all", () => {
+    expect(withoutLetter("12.A: fine\n", 12, "A", QUESTION)).toEqual(clean(""));
+    expect(withoutLetter("14.A: fine\n14.A\n", 14, "A", QUESTION)).toEqual(clean(""));
+    expect(withoutLetter("Before\n14.A, 13 done\n", 14, "A", QUESTION)).toEqual(clean("Before\n13 done\n"));
+  });
+
+  test("rewrites only the reference's own text, keeping the rest of its line as typed", () => {
+    expect(withoutLetter("  12.{A,C} (Which loader).\n", 12, "A", QUESTION)).toEqual(clean("  12.C (Which loader).\n"));
+    expect(withoutLetter("12.{A,C}, B and more\n", 12, "A", QUESTION)).toEqual(clean("12.C, B and more\n"));
+    expect(withoutLetter("13 done; 12.{A,B,C}: keep / 14.A\n", 12, "A", QUESTION)).toEqual(clean("13 done; 12.{B,C}: keep / 14.A\n"));
+  });
+
+  test("leaves notes, other items' references, prose and fenced code blocks as typed", () => {
+    const kept = "12: how would A work?\n13 done\nA note on 12.A\n```\n12.A\n```\n";
+
+    expect(withoutLetter(kept, 12, "A", QUESTION)).toEqual(clean(kept));
+    expect(withoutLetter("12.{A,C}\n```\n12.A\n", 12, "A", QUESTION)).toEqual(clean("12.C\n```\n12.A\n"));
+    expect(withoutLetter("12.B\n", 12, "A", QUESTION)).toEqual(clean("12.B\n"));
+    expect(withoutLetter("12: fine\n", 12, "A", QUESTION)).toEqual(clean("12: fine\n"));
+  });
+
+  test("leaves every reference on an item whose kind takes no answer as typed", () => {
+    expect(withoutLetter("12 done\n", 12, "A", TASK)).toEqual(clean("12 done\n"));
+    expect(withoutLetter("12.A\n", 12, "A", TASK)).toEqual(clean("12.A\n"));
+    expect(withoutLetter("12.{A,C}\n", 12, "A", TASK)).toEqual(clean("12.{A,C}\n"));
+  });
+
+  test("takes off an answer once another taken off its line frees it", () => {
+    expect(withoutLetter("14: A, 14.A, more\n", 14, "A", QUESTION)).toEqual(clean("more\n"));
+  });
+
+  test("names an answer it can't take off as kept, as one whose words would run on into the prose after it", () => {
+    expect(withoutLetter("13: rotated it, 12.A, thanks\n", 12, "A", QUESTION)).toEqual({
+      draft: "13: rotated it, 12.A, thanks\n",
+      kept: [{ row: 0, text: "12.A" }],
+    });
+  });
+
+  test("names an answer whose line can't be taken out as kept, as one that ends a list item's block", () => {
+    expect(withoutLetter("- ```\n  x\n14.A\n  13 done\n", 14, "A", QUESTION)).toEqual({
+      draft: "- ```\n  x\n14.A\n  13 done\n",
+      kept: [{ row: 2, text: "14.A" }],
+    });
+  });
+
+  test("reaches the answers the fold applies to a superseded question's head, from the head", () => {
+    expect(withoutLetter("12.A\n", 15, "A", supersededBy("any"))).toEqual(clean(""));
+    expect(withoutLetter("12.{A,C}\n15.A, 12.B\n", 15, "A", supersededBy("any"))).toEqual(clean("12.C\n12.B\n"));
+  });
+
+  test("leaves an answer to a superseded question the fold doesn't apply to its head, as one whose options differ", () => {
+    expect(withoutLetter("12.A\n", 15, "A", supersededBy("any", ["A", "B"]))).toEqual(clean("12.A\n"));
+  });
+
+  test("refuses a letter the grammar reads as none", () => {
+    expect(withoutLetter("12.A\n", 12, "a", QUESTION)).toEqual({ refused: "letter" });
+    expect(withoutLetter("12.A\n", 12, "AB", QUESTION)).toEqual({ refused: "letter" });
+  });
+});
+
+describe("withoutAnswerWords", () => {
+  test("takes the words off every answer of the item", () => {
+    expect(withoutAnswerWords("12: fine\n12: other\n", 12, QUESTION)).toEqual(clean(""));
+    expect(withoutAnswerWords("14: fine\n14.B: other\n", 14, QUESTION)).toEqual(clean("14.B\n"));
+  });
+
+  test("keeps an answer's letters where it picks some, its pick and context as typed", () => {
+    expect(withoutAnswerWords("12.B: fine\n", 12, QUESTION)).toEqual(clean("12.B\n"));
+    expect(withoutAnswerWords("12.{A,C}: fine, 13 done\n", 12, QUESTION)).toEqual(clean("12.{A,C}, 13 done\n"));
+    expect(withoutAnswerWords("12.A,C: fine\n", 12, QUESTION)).toEqual(clean("12.A,C\n"));
+    expect(withoutAnswerWords("12.{A,C}(Which loader):  fine\n", 12, QUESTION)).toEqual(clean("12.{A,C}(Which loader)\n"));
+  });
+
+  test("leaves words the fold reads as a pick, notes and other items' references as typed", () => {
+    expect(withoutAnswerWords("12: A, C\n", 12, QUESTION)).toEqual(clean("12: A, C\n"));
+    expect(withoutAnswerWords("12: how would B work?\n13: rotated it\n", 12, QUESTION)).toEqual(clean("12: how would B work?\n13: rotated it\n"));
+  });
+
+  test("leaves every reference on an item whose kind takes no answer as typed", () => {
+    expect(withoutAnswerWords("12: rotated it\n", 12, TASK)).toEqual(clean("12: rotated it\n"));
+    expect(withoutAnswerWords("12.B: fine\n", 12, TASK)).toEqual(clean("12.B: fine\n"));
+  });
+
+  test("leaves a fenced code block left open at the draft's end as typed", () => {
+    expect(withoutAnswerWords("12.B: fine\n```\n12: other\n", 12, QUESTION)).toEqual(clean("12.B\n```\n12: other\n"));
+  });
+
+  test("names an answer whose line can't be taken out as kept, as one that ends a list item's block", () => {
+    expect(withoutAnswerWords("- ```\n  x\n12: fine\n  13 done\n", 12, QUESTION)).toEqual({
+      draft: "- ```\n  x\n12: fine\n  13 done\n",
+      kept: [{ row: 2, text: "12: fine" }],
+    });
+  });
+
+  test("reaches the answers the fold applies to a superseded question's head, from the head", () => {
+    expect(withoutAnswerWords("12.B: fine\n", 15, supersededBy("any"))).toEqual(clean("12.B\n"));
+  });
+});
+
+describe("the take-backs' growth with the draft", () => {
+  // A draft of k lines, each with an answer of the item's to rewrite or
+  // take out beside another item's note, and one line of k answers to
+  // rewrite: a writer that reads the line again for each answer on it
+  // grows with the square of k.
+  const lines = (k: number): string =>
+    Array.from({ length: k }, (_, n) => (n % 2 === 0 ? `12.{A,C}: why ${n}, 13: note ${n}` : `12.A: fine ${n}`)).join("\n") + "\n";
+  const line = (k: number): string => Array.from({ length: k }, () => "12.{A,C}").join(", ") + "\n";
+
+  test("withoutLetter's is linear in the lines and in the answers on a line", () => {
+    expect(withoutLetter(lines(2), 12, "A", QUESTION)).toEqual(clean("12.C: why 0, 13: note 0\n"));
+    expect(withoutLetter(line(2), 12, "A", QUESTION)).toEqual(clean("12.C, 12.C\n"));
+
+    const grewLines = growth((draft: string) => withoutLetter(draft, 12, "A", QUESTION), lines, 50, { repeats: 10, rounds: 5 });
+    const grewLine = growth((draft: string) => withoutLetter(draft, 12, "A", QUESTION), line, 50, { repeats: 10, rounds: 5 });
+
+    expect(grewLines).toBeGreaterThan(LINEAR_GROWTH.least);
+    expect(grewLines).toBeLessThan(LINEAR_GROWTH.most);
+    expect(grewLine).toBeGreaterThan(LINEAR_GROWTH.least);
+    expect(grewLine).toBeLessThan(LINEAR_GROWTH.most);
+  });
+
+  test("withoutAnswerWords's is linear in the lines", () => {
+    expect(withoutAnswerWords(lines(2), 12, QUESTION)).toEqual(clean("12.{A,C}, 13: note 0\n12.A\n"));
+
+    const grew = growth((draft: string) => withoutAnswerWords(draft, 12, QUESTION), lines, 50, { repeats: 10, rounds: 5 });
+
+    expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
+    expect(grew).toBeLessThan(LINEAR_GROWTH.most);
   });
 });
 

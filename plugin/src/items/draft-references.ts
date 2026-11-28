@@ -2,9 +2,11 @@
 // grammar eventsOf reads them by, against the board the draft's entries
 // will be stepped onto: `withEvent` writes an entry's reference,
 // `withoutEvent` takes back the references that read as an entry,
-// `withoutWords` takes an answer's words off them, `withoutItem` takes an
-// item's references out, and `referenceOf` is the
-// reference an entry is written as. No `$`, no I/O.
+// `withoutWords` takes an answer's words off them, `withoutLetter` and
+// `withoutAnswerWords` take a letter or the words back from every answer
+// the fold applies to an item, naming those they couldn't change as kept,
+// `withoutItem` takes an item's references out, and
+// `referenceOf` is the reference an entry is written as. No `$`, no I/O.
 //
 // The board says what of the item the fold reads by: its kind, which
 // decides what the user's words are, and its response, which decides
@@ -18,7 +20,8 @@
 // so a reopen, which fires from closed, stays before an answer; the item's
 // notes and every other item's references stay as typed. A reference is
 // taken off its line only where every other reference, on that line and
-// after it, then reads as it did; where it can't be, it stays. Where the
+// after it, then reads as it did; where it can't be, it stays, till
+// another taken off the line frees it. Where the
 // last one a press replaces stands alone on its line, and none of the
 // item's references after it moves its state, the new one takes its
 // place, the line's indent and closing punctuation kept, with the words
@@ -42,8 +45,8 @@
 import type { EventOf, ItemShape, ItemWords, Json } from "../../types/index.d.ts";
 import { ANSWER_WORDS, ARG_TYPE, WORDS_FORM, answerRuleOf, argOfType, eventOfWords, movesState } from "../protocol/item-model.ts";
 import type { AnswerReading, SpecItem } from "../protocol/item-model.ts";
-import { asPick } from "../protocol/picks.ts";
-import { GRAMMAR, asksQuestion, endsReference, freeLines, readLines, referenceText, referencesOfLine } from "../protocol/reference-grammar.ts";
+import { asPick, pickOf, pickText } from "../protocol/picks.ts";
+import { GRAMMAR, asksQuestion, endsReference, freeLines, readLines, referenceText, referencesOfLine, spansOf } from "../protocol/reference-grammar.ts";
 import type { Grammar, Line, Reference, Said } from "../protocol/reference-grammar.ts";
 import { entriesOfLine, eventsIn, wordsOf } from "../protocol/references.ts";
 import type { PersonEntry } from "../protocol/references.ts";
@@ -408,10 +411,40 @@ const readingOf = (model: ItemShape, grammar: Grammar, draft: string): readonly 
 const lineReading = (model: ItemShape, grammar: Grammar, body: string): readonly unknown[] =>
   entriesOfLine(model, grammar, { body, cr: "", references: referencesOfLine(grammar, wordsOf(model), body) }).map(stated);
 
+/** A reference a line's take-off is still to take: its place among the line's references as they stand, and where it started on the line as given. */
+type Pending = Readonly<{ k: number; start: number }>;
+
+/** A line's take-off as it stands: the body, where each reference taken started on the line as given, and those still to take. */
+type LineOff = Readonly<{ body: string; taken: readonly number[]; left: readonly Pending[] }>;
+
+/**
+ * One pass of a line's take-off over the references left, last first,
+ * each taken where every other reference on the line then reads as it
+ * did, one that can't be staying left, its place moved down past each
+ * taken before it.
+ */
+const lineOffPass = (model: ItemShape, grammar: Grammar, off: LineOff): LineOff =>
+  off.left.toReversed().reduce<LineOff>(
+    (sofar, each) => {
+      const reference = referencesOfLine(grammar, wordsOf(model), sofar.body)[each.k];
+      const next = reference === undefined ? sofar.body : withoutReference(grammar, sofar.body, reference);
+
+      return reference === undefined || !sameJson(lineReading(model, grammar, next), lineReading(model, grammar, sofar.body).toSpliced(each.k, 1))
+        ? { ...sofar, left: [each, ...sofar.left] }
+        : { body: next, taken: [each.start, ...sofar.taken], left: sofar.left.map((later) => ({ ...later, k: later.k - 1 })) };
+    },
+    { ...off, left: [] },
+  );
+
+/** A line's take-off passed over again while a pass takes some and leaves some, as one taken may free another: `12: fine, 14.A, more` less both, 14's first refused, as 12's words would run on into `more`. */
+const lineOffSettled = (model: ItemShape, grammar: Grammar, off: LineOff): LineOff =>
+  ((next) => (next.left.length === 0 || next.taken.length === off.taken.length ? next : lineOffSettled(model, grammar, next)))(lineOffPass(model, grammar, off));
+
 /**
  * A line with references taken off it, last first, each where every other
- * reference on the line then reads as it did, one that can't be staying;
- * and where each one taken started.
+ * reference on the line then reads as it did, one that can't be staying
+ * till another taken frees it, as `lineOffSettled` takes them; and where
+ * each one taken started.
  */
 const lineWithout = (
   model: ItemShape,
@@ -419,17 +452,14 @@ const lineWithout = (
   body: string,
   gone: readonly Reference[],
 ): Readonly<{ body: string; taken: readonly number[] }> =>
-  gone.toReversed().reduce<Readonly<{ body: string; taken: readonly number[] }>>(
-    (sofar, reference) => {
-      const k = referencesOfLine(grammar, wordsOf(model), sofar.body).findIndex((each) => each.start === reference.start);
-      const next = withoutReference(grammar, sofar.body, reference);
-
-      return k < 0 || !sameJson(lineReading(model, grammar, next), lineReading(model, grammar, sofar.body).toSpliced(k, 1))
-        ? sofar
-        : { body: next, taken: [reference.start, ...sofar.taken] };
-    },
-    { body, taken: [] },
-  );
+  ((all) =>
+    ((settled) => ({ body: settled.body, taken: settled.taken }))(
+      lineOffSettled(model, grammar, {
+        body,
+        taken: [],
+        left: gone.flatMap((reference) => ((k) => (k < 0 ? [] : [{ k, start: reference.start }]))(all.findIndex((each) => each.start === reference.start))),
+      }),
+    ))(referencesOfLine(grammar, wordsOf(model), body));
 
 /** A draft with references taken off, and those taken. */
 type TakenOff = Readonly<{ draft: string; taken: readonly Placed[] }>;
@@ -767,7 +797,7 @@ const partsOf = (
   model: ItemShape,
   on: On,
   entry: Entry,
-): Readonly<{ action: unknown; letters: readonly unknown[] | undefined; words: string | undefined; inWords: boolean }> | undefined => {
+): Parts | undefined => {
   const event = eventOn(model, on, normalized(model, entry));
   const rule = event === undefined || !("verb" in event) ? undefined : model.events[event.verb];
   const answer = answerRuleOf(model);
@@ -777,14 +807,231 @@ const partsOf = (
     event === undefined || !("verb" in event)
       ? undefined
       : (textIn(rule === undefined ? undefined : event.args?.[argOfType(rule, ARG_TYPE.words) ?? ""]) ?? (isObject(payload) ? textIn(payload["words"]) : undefined));
+  const answers = event !== undefined && "verb" in event && answer !== undefined && event.verb === answer.verb && event.args?.[answer.outcomeArg] === answer.outcome;
   const inWords =
-    event !== undefined &&
-    "verb" in event &&
-    ((answer !== undefined && event.verb === answer.verb && event.args?.[answer.outcomeArg] === answer.outcome) ||
-      Object.values(model.controls).some((control) => control.event === event.verb && control.form === WORDS_FORM));
+    answers ||
+    (event !== undefined && "verb" in event && Object.values(model.controls).some((control) => control.event === event.verb && control.form === WORDS_FORM));
 
-  return event === undefined ? undefined : { action: actionOf(model, on, entry), letters, words, inWords };
+  return event === undefined ? undefined : { action: actionOf(model, on, entry), letters, words, inWords, answers };
 };
+
+/** An entry as `partsOf` gives it: what it does, an answer's letters, its words, whether it is an answer or a note, and whether it is an answer. */
+type Parts = Readonly<{ action: unknown; letters: readonly unknown[] | undefined; words: string | undefined; inWords: boolean; answers: boolean }>;
+
+/** What a take-back does to one of an item's answers: writes the reference's own text as `text`, or takes it out; undefined to leave it as typed. */
+type Change = Readonly<{ text: string } | { gone: true }> | undefined;
+
+/** An answer as a take-back sees it: its line's body, its reference, and what the fold decides it is. */
+type Answer = Readonly<{ body: string; reference: Reference; parts: Parts }>;
+
+/** An answer a take-back reached but left as it was: its row in the draft the take-back gives, and its reference's text there. */
+export type Kept = Readonly<{ row: number; text: string }>;
+
+/**
+ * What a take-back from an item's answers gives: the draft, and each
+ * answer it reached but couldn't change, as `answersTakenBack` says which;
+ * none where it changed every one.
+ */
+export type TakenBack = Readonly<{ draft: string; kept: readonly Kept[] }>;
+
+/**
+ * The item the fold applies each of a draft's references to, stepping the
+ * draft's entries onto the board in turn: the one it acted on where it
+ * accepted the entry, a superseded question's head where it applied it
+ * there; the head it would have applied it to, where it refused it for
+ * that head's state; else the one it names.
+ */
+const appliedTo = (model: ItemShape, board: Board<ItemShape>, placed: readonly Placed[]): readonly number[] =>
+  placed.reduce<Readonly<{ board: Board<ItemShape>; targets: readonly number[] }>>(
+    (sofar, each) =>
+      ((after) => ({
+        board: after,
+        targets: [
+          ...sofar.targets,
+          ((refused) =>
+            after.accepted.length > sofar.board.accepted.length
+              ? (after.accepted.at(-1)?.item ?? each.reference.ordinal)
+              : refused?.reason === "state" && refused.head !== undefined
+                ? refused.head
+                : each.reference.ordinal)(after.refused.length > sofar.board.refused.length ? after.refused.at(-1) : undefined),
+        ],
+      }))(step(model, sofar.board, queuedOf(each.entry))),
+    { board, targets: [] },
+  ).targets;
+
+/**
+ * The answers to an item on a draft's lines, each with the take-back's
+ * change to it: each reference the fold applies to the item, as
+ * `appliedTo` finds it, its own and those to a question it superseded,
+ * whose own item's kind takes answers, as `isPicked` tells, and that the
+ * fold decides on that kind as the model's answer event, whether or not
+ * it accepts it there; never a note, a control, or a reference on an item
+ * of a kind that takes no answer.
+ */
+const answersIn = (
+  model: ItemShape,
+  grammar: Grammar,
+  board: Board<ItemShape>,
+  lines: readonly Line[],
+  item: number,
+  change: (answer: Answer) => Change,
+): readonly Readonly<{ placed: Placed; change: Change }>[] =>
+  ((placed) =>
+    ((targets) =>
+      placed.flatMap((each, n) => {
+        const on = targets[n] === item ? onOf(board, each.reference.ordinal) : undefined;
+        const parts = on === undefined || model.kinds[on.kind]?.words !== ANSWER_WORDS ? undefined : partsOf(model, on, each.entry);
+
+        return parts?.answers === true ? [{ placed: each, change: change({ body: lines[each.row]?.body ?? "", reference: each.reference, parts }) }] : [];
+      }))(appliedTo(model, board, placed)))(allPlaced(model, grammar, lines));
+
+/**
+ * A line with references' own text rewritten, `texts` giving each by its
+ * key: all at once where every reference on the line then reads as it did
+ * but those rewritten, each of which reads as its text alone; else each in
+ * turn where that holds, one that wouldn't staying as typed. Only the
+ * references' own text changes, so how the line opens, and so every other
+ * line, reads as it did; the line is read once where all of them fit.
+ */
+const rewrittenLine = (model: ItemShape, grammar: Grammar, line: Line, row: number, texts: ReadonlyMap<string, string>): string => {
+  const edits = line.references.flatMap((reference, k) => ((text) => (text === undefined ? [] : [{ reference, k, text }]))(texts.get(keyOf(row, reference))));
+  const before = lineReading(model, grammar, line.body);
+  const spliced = (chosen: typeof edits): string =>
+    chosen.toReversed().reduce((body, each) => body.slice(0, each.reference.start) + each.text + body.slice(each.reference.end), line.body);
+  const fits = (chosen: typeof edits): boolean =>
+    sameJson(
+      lineReading(model, grammar, spliced(chosen)),
+      chosen.reduce((reading, each) => reading.with(each.k, lineReading(model, grammar, each.text)[0]), before),
+    );
+
+  return spliced(fits(edits) ? edits : edits.reduce<typeof edits>((chosen, each) => (fits([...chosen, each]) ? [...chosen, each] : chosen), []));
+};
+
+/**
+ * A draft with a take-back applied to every answer of an item, as `change`
+ * gives it for each of those `answersIn` finds, by a model's grammar. Each
+ * one `change` rewrites is rewritten in place, as `rewrittenLine` writes
+ * it, and then each one it takes out is taken off as `takenEach` takes it;
+ * its other references, notes, other items' references and every line the
+ * grammar reads no reference on stay as typed. The answers it reached but
+ * couldn't change are named kept: one whose rewrite would change how
+ * another reference on its line reads, and one that can't be taken off,
+ * as where words before it would run on into prose after it, `13: rotated
+ * it, 12.A, thanks`, or where taking its line out would move another into
+ * a list item's or a block quote's block or out of one.
+ */
+const answersTakenBack = (
+  model: ItemShape,
+  grammar: Grammar,
+  draft: string,
+  item: number,
+  writing: Writing<ItemShape>,
+  change: (answer: Answer) => Change,
+): TakenBack => {
+  const lines = linesOf(model, grammar, draft);
+  const answers = answersIn(model, grammar, writing.board, lines, item, change);
+  const texts = new Map(answers.flatMap(({ placed, change: one }) => (one !== undefined && "text" in one ? [[keyOf(placed.row, placed.reference), one.text] as const] : [])));
+  const isGone = (one: Change): boolean => one !== undefined && "gone" in one;
+  const rewritten = texts.size === 0 ? draft : draftOf(lines.map((line, row) => ({ ...line, body: rewrittenLine(model, grammar, line, row, texts) })));
+  const result = !answers.some(({ change: one }) => isGone(one))
+    ? rewritten
+    : takenEach(model, grammar, rewritten, (each) =>
+        answersIn(model, grammar, writing.board, linesOf(model, grammar, each), item, change)
+          .filter(({ change: one }) => isGone(one))
+          .map(({ placed }) => placed),
+      ).draft;
+  const left = linesOf(model, grammar, result);
+
+  return {
+    draft: result,
+    kept: answersIn(model, grammar, writing.board, left, item, change)
+      .filter(({ change: one }) => one !== undefined)
+      .map(({ placed }) => ({ row: placed.row, text: (left[placed.row]?.body ?? "").slice(placed.reference.start, placed.reference.end) })),
+  };
+};
+
+/**
+ * Taking a letter back from an answer: the answer without it, its words
+ * kept, where it picks other letters, `12.{A,C}: fine` less A being
+ * `12.C: fine`, only its pick written anew, as the writer writes one, one
+ * letter bare and several between braces in order, the rest of the
+ * reference as typed, or, for words the fold reads as a pick, `12: A, C`,
+ * the whole reference written with its letters, `12.C`; taken out, words
+ * and all, where it picks no other, `12.A: fine` less A being gone; left
+ * as typed where it doesn't pick it.
+ */
+const letterTakenBack =
+  (grammar: Grammar, words: readonly string[], letter: string) =>
+  ({ body, reference, parts }: Answer): Change =>
+    ((letters) =>
+      !letters.includes(letter)
+        ? undefined
+        : ((left) =>
+            left.length === 0
+              ? { gone: true }
+              : ((pick) =>
+                  pick === undefined
+                    ? { text: referenceText(grammar, { ordinal: reference.ordinal, letters: left, ...(reference.context === undefined ? {} : { context: reference.context }) }) }
+                    : { text: body.slice(reference.start, pick.start) + pickText(left, grammar.letters) + body.slice(pick.end, reference.end) })(
+                  spansOf(grammar, words, body, reference)?.pick,
+                ))(letters.filter((each) => each !== letter)))((parts.letters ?? []).map(String));
+
+/**
+ * Taking the words back from an answer: the answer cut at the end of its
+ * pick and context where it picks letters, `12.B: fine` being `12.B`, the
+ * rest as typed; taken out where it is words alone, `12: fine` being
+ * gone; left as typed where it has no words, words the fold reads as a
+ * pick among them.
+ */
+const wordsTakenBack =
+  (grammar: Grammar, words: readonly string[]) =>
+  ({ body, reference, parts }: Answer): Change =>
+    parts.words === undefined
+      ? undefined
+      : parts.letters === undefined
+        ? { gone: true }
+        : ((spans) => (spans === undefined ? undefined : { text: body.slice(reference.start, spans.head) }))(spansOf(grammar, words, body, reference));
+
+/** What a letter's take-back gives: the take-back, or `letter` where the letter is none the grammar reads as one, as `a` or `AB`. */
+export type LetterTakenBack = TakenBack | Readonly<{ refused: "letter" }>;
+
+/**
+ * A draft with a letter taken back from every answer of an item, by a
+ * model's grammar, as `answersTakenBack` reaches them and
+ * `letterTakenBack` takes it: `12.A` then `12.{A,C}` less A being `12.C`.
+ * No answer of the item picks it after, but those named kept. A refused
+ * answer is rewritten too, so the fold may accept it once the one it
+ * accepted is gone: `14.A` then `14.{A,C}` less A gives `14.C`, which it
+ * then reads as picked.
+ */
+export const withoutLetterIn = (
+  model: ItemShape,
+  grammar: Grammar,
+  draft: string,
+  item: number,
+  letter: string,
+  writing: Writing<ItemShape>,
+): LetterTakenBack =>
+  sameJson(pickOf(letter, grammar.letters), [letter])
+    ? answersTakenBack(model, grammar, draft, item, writing, letterTakenBack(grammar, wordsOf(model), letter))
+    : { refused: "letter" };
+
+/** A draft with a letter taken back from every answer of an item, by the spec's grammar, as `withoutLetterIn` takes it. */
+export const withoutLetter = (draft: string, item: number, letter: string, writing: Writing): LetterTakenBack =>
+  withoutLetterIn(SPEC.item, GRAMMAR, draft, item, letter, anyWriting(writing));
+
+/**
+ * A draft with the words taken back from every answer of an item, by a
+ * model's grammar, as `answersTakenBack` reaches them and `wordsTakenBack`
+ * takes them: `12: fine` then `12: other` being gone, `12.B: fine` being
+ * `12.B`. No answer of the item has words after, but those named kept.
+ */
+export const withoutAnswerWordsIn = (model: ItemShape, grammar: Grammar, draft: string, item: number, writing: Writing<ItemShape>): TakenBack =>
+  answersTakenBack(model, grammar, draft, item, writing, wordsTakenBack(grammar, wordsOf(model)));
+
+/** A draft with the words taken back from every answer of an item, by the spec's grammar, as `withoutAnswerWordsIn` takes them. */
+export const withoutAnswerWords = (draft: string, item: number, writing: Writing): TakenBack =>
+  withoutAnswerWordsIn(SPEC.item, GRAMMAR, draft, item, anyWriting(writing));
 
 /**
  * A draft with every reference that reads as an entry taken out by a
