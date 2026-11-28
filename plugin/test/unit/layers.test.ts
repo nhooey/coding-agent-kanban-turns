@@ -253,7 +253,43 @@ const firstString = (node: SyntaxNode): string | undefined =>
         ? ((quasi) => (typeof quasi?.["cooked"] === "string" ? quasi["cooked"] : undefined))(nodeOf((first["quasis"] as readonly unknown[])[0]))
         : undefined)(nodeOf((node["arguments"] as readonly SyntaxNode[] | undefined)?.[0]?.["expression"]));
 
-/** What a module's text loads at run time by name, and how many of its loading calls name a module the test can't read. */
+/** The names that make a require or get a built-in module by a call, which a module may load another by. */
+const LOADER_NAMES = ["createRequire", "getBuiltinModule"];
+
+/** The identifiers of a module the test follows the loading by: its imports of `createRequire`, the calls that make a require and their callees, the names bound to one and the calls of them. */
+const followedIn = (makers: Makers, requires: ReadonlySet<string>, nodes: readonly SyntaxNode[]): ReadonlySet<unknown> =>
+  new Set(
+    nodes.flatMap((node): readonly unknown[] =>
+      node["type"] === "ImportDeclaration" && NODE_MODULE.includes(String(nodeOf(node["source"])?.["value"]))
+        ? ((node["specifiers"] as readonly SyntaxNode[] | undefined) ?? []).flatMap((specifier) => [specifier["local"], specifier["imported"]])
+        : node["type"] === "CallExpression" && makesRequire(makers, node)
+          ? ((callee) => [callee, callee?.["object"], callee?.["property"]])(nodeOf(node["callee"]))
+          : node["type"] === "CallExpression" && requires.has(nameOf(node["callee"]) ?? "")
+            ? [node["callee"]]
+            : node["type"] === "VariableDeclarator" && (makesRequire(makers, node["init"]) || (node["init"] == null && requires.has(nameOf(node["id"]) ?? "")))
+              ? [node["id"]]
+              : node["type"] === "AssignmentExpression" && makesRequire(makers, node["right"])
+                ? [node["left"]]
+                : [],
+    ),
+  );
+
+/**
+ * How many uses of a loader a module makes that the test can't follow: an
+ * identifier naming `createRequire` or `getBuiltinModule`, a name bound to
+ * `createRequire` or to a require made by it, anywhere but where the test
+ * reads it, as a value passed on, aliased, re-exported, or reached through
+ * a module imported by a dynamic import.
+ */
+const unfollowedIn = (makers: Makers, requires: ReadonlySet<string>, nodes: readonly SyntaxNode[]): number =>
+  ((followed) =>
+    nodes.filter(
+      (node) =>
+        ((name) => name !== undefined && (LOADER_NAMES.includes(name) || makers.makers.has(name) || requires.has(name)))(nameOf(node)) &&
+        !followed.has(node),
+    ).length)(followedIn(makers, requires, nodes));
+
+/** What a module's text loads at run time by name, and how many of its loading calls, and uses of a loader, the test can't read. */
 type Loads = Readonly<{ specifiers: ReadonlySet<string>; unread: number }>;
 
 /**
@@ -262,7 +298,9 @@ type Loads = Readonly<{ specifiers: ReadonlySet<string>; unread: number }>;
  * or `export type`, which alone `verbatimModuleSyntax` erases; and each
  * module a dynamic import, or a require made by `createRequire`, names by
  * a string. A name bound to a require is read module-wide, its scope
- * aside; a loading call whose specifier is computed is counted unread.
+ * aside; a loading call whose specifier is computed is counted unread, and
+ * so is each use of a loader the test can't follow, as `unfollowedIn`
+ * counts them.
  */
 const loadsOf = (text: string): Loads => {
   const nodes = nodesIn(parsedModule(text));
@@ -277,7 +315,7 @@ const loadsOf = (text: string): Loads => {
         .flatMap((node) => ((source) => (typeof source?.["value"] === "string" ? [source["value"]] : []))(nodeOf(node["source"]))),
       ...calls.flatMap((specifier) => specifier ?? []),
     ]),
-    unread: calls.filter((specifier) => specifier === undefined).length,
+    unread: calls.filter((specifier) => specifier === undefined).length + unfollowedIn(makers, requires, nodes),
   };
 };
 
@@ -365,6 +403,35 @@ describe("loadedSpecifiers", () => {
 
     expect(loadsOf(text)).toEqual({ specifiers: new Set(["./a.ts", "./b.ts"]), unread: 2 });
   });
+
+  test("counts no use of a loader it follows as unread", () => {
+    const text = [
+      'import { createRequire } from "node:module";',
+      'import { createRequire as make } from "module";',
+      'import * as whole from "node:module";',
+      "const load = createRequire(import.meta.url);",
+      "let later;",
+      "later = make(import.meta.url);",
+      'load("./a.ts");',
+      'later("./b.ts");',
+      'whole.createRequire(import.meta.url)("./c.ts");',
+    ].join("\n");
+
+    expect(loadsOf(text).unread).toBe(0);
+  });
+
+  test("counts each use of a loader it can't follow as unread: one got by a dynamic import, a built-in module got by name, one passed on or re-exported, and a require aliased", () => {
+    const uses = [
+      'const { createRequire } = await import("node:module");',
+      'const mod = await import("node:module"); mod.createRequire(import.meta.url)("./a.ts");',
+      'process.getBuiltinModule("module").createRequire(import.meta.url)("./a.ts");',
+      'import { createRequire } from "node:module"; export const make = createRequire;',
+      'import { createRequire } from "node:module"; export { createRequire };',
+      'import { createRequire } from "node:module"; const load = createRequire(import.meta.url); const other = load; other("./a.ts");',
+    ];
+
+    expect(uses.filter((text) => loadsOf(text).unread === 0)).toEqual([]);
+  });
 });
 
 describe("the spec's compiler", () => {
@@ -381,7 +448,7 @@ describe("the spec's compiler", () => {
 
   test("and all it loads name each module they load by a string the test reads, so no computed specifier hides one", async () => {
     const graph = await runtimeGraphOf(COMPILER, PLUGIN);
-    const modules = [...loaded(graph, COMPILER)].filter((module) => graph.has(module) && /\.(?:ts|tsx|js|mjs)$/u.test(module));
+    const modules = [...loaded(graph, COMPILER)].filter((module) => graph.has(module) && /\.(?:[cm]?ts|tsx|[cm]?js|jsx)$/u.test(module));
 
     expect(modules.length).toBeGreaterThan(COMPILER.length);
     expect(modules.filter((module) => loadsOf(readFileSync(join(PLUGIN, module), "utf8")).unread > 0)).toEqual([]);

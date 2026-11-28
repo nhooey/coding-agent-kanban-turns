@@ -38,6 +38,7 @@ export type Grammar = Readonly<{
   fences: Readonly<{
     opens: readonly string[];
     indent: number;
+    "tab-stop": number;
     "inline-code": string;
     containers: Readonly<{
       bullets: readonly string[];
@@ -325,7 +326,7 @@ const fenceOf = (grammar: Grammar, body: string): Fence | undefined => {
     : { char, length, ...(outermost === undefined ? {} : { within: [outermost, ...inner] as const }) };
 };
 
-/** How many spaces a line opens on, a tab as one. */
+/** How many columns of white space a line opens on, its tabs spread first. */
 const indentOf = (body: string): number => body.length - body.trimStart().length;
 
 /**
@@ -351,27 +352,57 @@ const closes = (grammar: Grammar, fence: Fence, body: string): boolean => {
   return text !== undefined && length >= fence.length && text.slice(length).trim() === "";
 };
 
+/**
+ * A line with the tabs in its indent spread to spaces, each to the next
+ * multiple of the fences' tab stop, so its indent, a container's marks
+ * and a list item's content column are measured in columns.
+ */
+const spreadIndent = (grammar: Grammar, body: string): string =>
+  ((indent) =>
+    [...indent].reduce((spread, char) => spread + (char === "\t" ? " ".repeat(grammar.fences["tab-stop"] - (spread.length % grammar.fences["tab-stop"])) : char), "") +
+    body.slice(indent.length))(/^[ \t]*/u.exec(body)?.[0] ?? "");
+
 /** A mark for a line a fenced code block holds, and one for a line none holds. */
 const FENCED = "f";
 const UNFENCED = "u";
+/** A mark for a line that opens a fenced code block, which no block before it holds. */
+const OPENING = "o";
 
 /**
- * Which lines of a text a fenced code block holds, its fences among them,
- * each line's in order; a block never closed runs to the text's end, or,
- * in a list item or a block quote, to the line that ends its container,
- * which is read as any other. Each line's mark is added to a string, which
- * grows in constant time where an array would be copied.
+ * Each line of a text marked, in order: one a fenced code block opened on
+ * an earlier line holds, its closing fence among them, one that opens a
+ * block, and one no block holds; a block never closed runs to the text's
+ * end, or, in a list item or a block quote, to the line that ends its
+ * outermost container, which is read as any other. A line's indent is read
+ * in columns, its tabs spread. Each line's mark is added to a string,
+ * which grows in constant time where an array would be copied.
  */
+const lineMarks = (grammar: Grammar, bodies: readonly string[]): string =>
+  bodies.map((body) => spreadIndent(grammar, body)).reduce<Readonly<{ open: Fence | undefined; marks: string }>>(
+    (sofar, body) =>
+      sofar.open === undefined || (sofar.open.within !== undefined && !staysIn(grammar, sofar.open.within[0], body))
+        ? ((open) => ({ open, marks: sofar.marks + (open === undefined ? UNFENCED : OPENING) }))(fenceOf(grammar, body))
+        : { open: closes(grammar, sofar.open, body) ? undefined : sofar.open, marks: sofar.marks + FENCED },
+    { open: undefined, marks: "" },
+  ).marks;
+
+/** Which lines of a text a fenced code block holds, its fences among them, each line's in order. */
 const fencedLines = (grammar: Grammar, bodies: readonly string[]): readonly boolean[] =>
+  Array.from(lineMarks(grammar, bodies), (mark) => mark !== UNFENCED);
+
+/**
+ * Which lines of a text stand in no block an earlier line opened, each
+ * line's in order: a line put in before one of them, holding no fence or
+ * container's marks, is read, and leaves every line after it read as it
+ * was.
+ */
+export const freeLines = (grammar: Grammar, text: string): readonly boolean[] =>
   Array.from(
-    bodies.reduce<Readonly<{ open: Fence | undefined; marks: string }>>(
-      (sofar, body) =>
-        sofar.open === undefined || (sofar.open.within !== undefined && !staysIn(grammar, sofar.open.within[0], body))
-          ? ((open) => ({ open, marks: sofar.marks + (open === undefined ? UNFENCED : FENCED) }))(fenceOf(grammar, body))
-          : { open: closes(grammar, sofar.open, body) ? undefined : sofar.open, marks: sofar.marks + FENCED },
-      { open: undefined, marks: "" },
-    ).marks,
-    (mark) => mark === FENCED,
+    lineMarks(
+      grammar,
+      text.split("\n").map((line) => line.replace(/\r$/, "")),
+    ),
+    (mark) => mark !== FENCED,
   );
 
 /** A text's lines, each with the references `words` read on it, none on a line a fenced code block holds; a text ending its last line ends on an empty one. */

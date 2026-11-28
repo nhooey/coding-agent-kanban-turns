@@ -17,13 +17,13 @@ import { expect } from "expect";
 import fc from "fast-check";
 
 import type { Board } from "../../../src/items/board.ts";
-import { pressed, withEvent, withoutEvent } from "../../../src/items/draft-references.ts";
+import { pressed, withEvent, withoutEvent, withoutWords } from "../../../src/items/draft-references.ts";
 import type { Writing } from "../../../src/items/draft-references.ts";
 import { fold, project } from "../../../src/items/fold.ts";
 import { answerReadingOf, isAnswer } from "../../../src/items/shapes.ts";
 import { eventOfWords, movesState } from "../../../src/protocol/item-model.ts";
 import { answerOfWords } from "../../../src/protocol/picks.ts";
-import { GRAMMAR, readLines } from "../../../src/protocol/reference-grammar.ts";
+import { GRAMMAR, readLines, referencesOfLine } from "../../../src/protocol/reference-grammar.ts";
 import type { Reference } from "../../../src/protocol/reference-grammar.ts";
 import { entriesOfLine, eventsOf, wordsOf } from "../../../src/protocol/references.ts";
 import type { Candidate } from "../../../src/protocol/references.ts";
@@ -545,8 +545,46 @@ const BLOCKED_PRESS = fc
     return [[draft, "- ```\n  x\n", partOf(ending).text, "\n  ", partOf(same(indented)).text, "\n"].join(""), same(press)];
   });
 
-/** A press of an entry that moves its item's state aimed at a fenced draft, or at a line the writer can't take out. */
-const MOVING_PRESS = fc.oneof({ weight: 3, arbitrary: aimed(FENCED_DRAFT, MOVING) }, BLOCKED_PRESS);
+/**
+ * A draft that ends in a reference of an item's that moves its state and
+ * the item's reopen, in either order, and a press of an entry that moves
+ * the same item's state: the press may replace the first, and a reopen
+ * after it keeps it from taking the first one's place, while one before
+ * it stays before the press.
+ */
+const REOPENED_PRESS = fc
+  .tuple(fc.oneof(DRAFT, fc.constant("")), MOVING, MOVING, fc.boolean())
+  .map(([draft, replaced, press, reopenFirst]): readonly [string, Written] => {
+    const item = replaced.item;
+    const same = item !== undefined && kindOf(press.item) === kindOf(item) ? { ...press, item } : press;
+    const reopen = partOf({ verb: "reopen", item, by: "user" } as Written).text;
+    const lines = reopenFirst ? [reopen, partOf(replaced).text] : [partOf(replaced).text, reopen];
+
+    return [[draft, ...lines.map((line) => `${line}\n`)].join(""), same];
+  });
+
+/**
+ * A draft that ends in two references of an item's that move its state,
+ * the first with words, and a press of an entry with none that moves the
+ * same item's state: the press may replace both, take the first off and
+ * the second's place, and carry the first one's words.
+ */
+const WORDED_PRESS = fc
+  .tuple(
+    fc.oneof(DRAFT, fc.constant("")),
+    MOVING.filter((entry) => wordsIn(entry) !== undefined),
+    MOVING,
+    MOVING.filter((entry) => wordsIn(entry) === undefined),
+  )
+  .map(([draft, worded, next, press]): readonly [string, Written] => {
+    const item = worded.item;
+    const same = (entry: Written): Written => (item !== undefined && kindOf(entry.item) === kindOf(item) ? { ...entry, item } : entry);
+
+    return [[draft, partOf(worded).text, "\n", partOf(same(next)).text, "\n"].join(""), same(press)];
+  });
+
+/** A press of an entry that moves its item's state aimed at a fenced draft, at a line the writer can't take out, at a reference a reopen follows, or at two, the first with words. */
+const MOVING_PRESS = fc.oneof({ weight: 3, arbitrary: aimed(FENCED_DRAFT, MOVING) }, BLOCKED_PRESS, REOPENED_PRESS, WORDED_PRESS);
 
 /** The entries of a draft's item a press replaces: those that move its state from a state the press's event fires from. */
 const replacedIn = (draft: string, press: Written): readonly Written[] =>
@@ -574,6 +612,15 @@ const putIn = (draft: string, at: number, text: string): string =>
 /** The rows of a draft, each line a place a line may be put in before, and the draft's end. */
 const placesIn = (draft: string): readonly number[] =>
   Array.from({ length: (draft === "" ? 0 : draft.replace(/\n$/u, "").split("\n").length) + 1 }, (_, n) => n);
+
+/** Whether a draft with a line put in reads that line's entry, and every other as it did. */
+const readsPut = (draft: string, put: string): boolean =>
+  ((before, after) => after.length === before.length + 1 && after.some((_, n) => isDeepEqual(after.toSpliced(n, 1), before)))(read(draft), read(put));
+
+/** A draft with a line put in at its end, or, where the draft doesn't read it there, at the latest place it does, every other line read as it was; at the end where none does. */
+const putAtReadEnd = (draft: string, text: string): string =>
+  ((places) =>
+    ((at) => putIn(draft, at ?? places.length - 1, text))(places.toReversed().find((at) => readsPut(draft, putIn(draft, at, text)))))(placesIn(draft));
 
 /** Whether the fold accepts a note put in a draft, the draft's other entries reading as they did: one more of the note's events accepted. */
 const acceptsNoteIn = (board: Board, draft: string, put: string, note: Written): boolean => {
@@ -693,13 +740,13 @@ describe("a press, judged by the fold", () => {
     );
   });
 
-  test("of an entry that moves the item's state is refused only where the fold refuses it on a line of its own at the end, the references it replaces taken back", () => {
+  test("of an entry that moves the item's state is refused only where the fold refuses it on a line of its own at the end, or the latest place the draft reads it, the references it replaces taken back", () => {
     fc.assert(
       fc.property(BOARD, MOVING_PRESS, (board, [draft, entry]) => {
         const result = pressed(draft, entry, writingOn(board));
         const text = partOf(entry).text;
         const stripped = replacedIn(draft, entry).reduce((sofar, each) => withoutEvent(sofar, each, writingOn(board)), draft);
-        const after = projected(board, read(putIn(stripped, placesIn(stripped).length - 1, text)));
+        const after = projected(board, read(putAtReadEnd(stripped, text)));
         const last = newly(board, after)
           .filter((each) => each.item === entry.item && moves(each))
           .at(-1);
@@ -768,28 +815,69 @@ describe("a press, judged by the fold", () => {
     );
   });
 
-  test("reaches each of its refusals, unplaced among them on fenced drafts, and the cases the properties turn on", () => {
-    const cases = fc.sample(fc.tuple(BOARD, fc.oneof({ weight: 3, arbitrary: aimed(FENCED_DRAFT) }, BLOCKED_PRESS)), SAMPLE).map(([board, [draft, entry]]) => ({
-      board,
-      draft,
-      entry,
-      result: pressed(draft, entry, writingOn(board)),
-    }));
+  test("reaches each of its refusals but unplaced, which no place it writes at reaches, and the cases the properties turn on", () => {
+    const cases = fc
+      .sample(fc.tuple(BOARD, fc.oneof({ weight: 3, arbitrary: aimed(FENCED_DRAFT) }, BLOCKED_PRESS, REOPENED_PRESS, WORDED_PRESS)), SAMPLE)
+      .map(([board, [draft, entry]]) => ({
+        board,
+        draft,
+        entry,
+        result: pressed(draft, entry, writingOn(board)),
+      }));
     const reasons = cases.map(({ result }) => ("draft" in result ? "written" : result.refused));
-    const reopenBefore = cases.some(({ draft, entry }) =>
-      ((theirs) => theirs.some((each, n) => decided(each).verb === "reopen" && theirs.slice(n + 1).some(moves)))(
-        read(draft).filter((each) => each.item === entry.item),
-      ),
+    const answers = (each: Written): boolean => ((event) => event.verb === "resolve" && event.args?.["outcome"] === "answered")(decided(tidy(each)));
+    const isReopen = (each: Written): boolean => decided(tidy(each)).verb === "reopen";
+    // A press of an answer on a draft where the item's reopen stands before
+    // an answer to it, which the press replaces and the reopen stays before.
+    const reopenBefore = cases.some(
+      ({ draft, entry, result }) =>
+        "draft" in result &&
+        answers(entry) &&
+        ((theirs) => theirs.some((each, n) => isReopen(each) && theirs.slice(n + 1).some(answers)))(read(draft).filter((each) => each.item === entry.item)),
     );
-    const writtenOnClosed = cases.some(({ board, entry, result }) => "draft" in result && board.items.find((item) => item.id === entry.item)?.state === "closed");
-    const contained = cases.some(({ draft }) => /^(?:- |> |1\. )(?:```|~~~)/mu.test(draft));
+    // A press, not a reopen, written on an item the board holds closed.
+    const writtenOnClosed = cases.some(
+      ({ board, entry, result }) => "draft" in result && !isReopen(entry) && board.items.find((item) => item.id === entry.item)?.state === "closed",
+    );
+    // A reference a list item's or a block quote's fenced code block holds,
+    // which the line would read as were it not in the block.
+    const contained = cases.some(({ draft }) =>
+      ((lines) =>
+        lines.some(
+          (line, row) =>
+            line.references.length === 0 &&
+            referencesOfLine(GRAMMAR, wordsOf(MODEL), line.body).length > 0 &&
+            lines.slice(0, row).some((before) => /^(?:- |> |1\. )(?:```|~~~)/u.test(before.body)),
+        ))(readLines(GRAMMAR, wordsOf(MODEL), draft)),
+    );
+    // Words typed on a reference the press replaces and took off, not the
+    // last one, whose line it may take, carried onto the one it wrote.
     const carried = cases.some(
       ({ draft, entry, result }) =>
         "draft" in result &&
         moves(entry) &&
         wordsIn(entry) === undefined &&
-        ((last) => last !== undefined && wordsIn(last) !== undefined)(read(result.draft).filter((each) => each.item === entry.item && moves(each)).at(-1)) &&
-        typedIn(draft).some((each) => each.entry.item === entry.item && each.reference.words !== undefined && moves(each.entry)),
+        ((replaced) =>
+          replaced
+            .slice(0, -1)
+            .flatMap((each) => each.reference.words ?? [])
+            .filter((words) => !isPickWords(entry.item, words))
+            .some((words) =>
+              ((last) => last !== undefined && (wordsIn(last) ?? "").includes(words))(
+                read(result.draft)
+                  .filter((each) => each.item === entry.item && moves(each))
+                  .at(-1),
+              ),
+            ))(typedIn(draft).filter((each) => each.entry.item === entry.item && moves(each.entry) && shareFrom(each.entry, entry))),
+    );
+    // A reference the press replaces, then the item's reopen after it.
+    const replacedThenReopen = cases.some(
+      ({ draft, entry, result }) =>
+        "draft" in result &&
+        moves(entry) &&
+        ((theirs) => theirs.some((each, n) => moves(each) && shareFrom(each, entry) && theirs.slice(n + 1).some(isReopen)))(
+          read(draft).filter((each) => each.item === entry.item),
+        ),
     );
     const leftAlone = cases.some(
       ({ entry, result }) =>
@@ -806,13 +894,14 @@ describe("a press, judged by the fold", () => {
             ))(typedIn(result.draft).filter((each) => each.entry.item === entry.item && moves(each.entry))),
     );
 
-    expect([...new Set(reasons)].toSorted()).toEqual(["unaccepted", "unplaced", "unstated", "written"]);
-    expect({ reopenBefore, writtenOnClosed, contained, carried, leftAlone }).toEqual({
+    expect([...new Set(reasons)].toSorted()).toEqual(["unaccepted", "unstated", "written"]);
+    expect({ reopenBefore, writtenOnClosed, contained, carried, leftAlone, replacedThenReopen }).toEqual({
       reopenBefore: true,
       writtenOnClosed: true,
       contained: true,
       carried: true,
       leftAlone: true,
+      replacedThenReopen: true,
     });
   });
 });
@@ -847,19 +936,69 @@ describe("a press taken back, judged by the fold", () => {
           ),
           gone: gone >= 0,
           unchanged: (result === draft) === (gone === 0),
-        }).toEqual({ others: true, gone: true, unchanged: true });
+          board:
+            after.some(matches) || isDeepEqual(projected(board, after).items, projected(board, before.filter((each) => !matches(each))).items),
+        }).toEqual({ others: true, gone: true, unchanged: true, board: true });
       }),
       { numRuns: 400 },
     );
   });
 
-  test("takes back what withEvent wrote for the same entry, the words it kept or carried with it", () => {
+  test("takes back what withEvent wrote for the same entry, the words it kept or carried with it, so the fold accepts it no more", () => {
     fc.assert(
       fc.property(OPEN_OR_ANY, aimed(REFERENCE_DRAFT, MOVING), (board, [draft, entry]) => {
         const result = pressed(draft, entry, writingOn(board));
+        const wrote =
+          "draft" in result
+            ? newly(board, projected(board, read(result.draft)))
+                .filter((each) => each.item === entry.item && moves(each))
+                .at(-1)
+            : undefined;
         const taken = "draft" in result ? read(withoutEvent(result.draft, entry, writingOn(board))) : [];
 
-        expect(taken.filter((each) => each.item === entry.item && isDeepEqual(backKeyOf(each), backKeyOf(entry)))).toEqual([]);
+        expect({
+          left: taken.filter((each) => each.item === entry.item && isDeepEqual(backKeyOf(each), backKeyOf(entry))),
+          accepted: wrote === undefined ? false : newly(board, projected(board, taken)).some((each) => isDeepEqual(decided(each), decided(wrote))),
+        }).toEqual({ left: [], accepted: false });
+      }),
+      { numRuns: 400 },
+    );
+  });
+
+  test("of an answer's words leaves the letters the fold reads on the item as before, and the entry's words on none of its references", () => {
+    fc.assert(
+      fc.property(taken(REFERENCE_DRAFT), ([board, draft, entry]) => {
+        const lettersIn = (each: Written): unknown => (decided(tidy(each)).args?.["payload"] as Payload | undefined)?.letters;
+        const words = wordsIn(decided(tidy(entry)) as Written);
+        const letters = lettersIn(entry);
+        const result = withoutWords(draft, entry, writingOn(board));
+        const theirs = (entries: readonly Written[]): readonly Written[] => entries.filter((each) => each.item === entry.item);
+        const lettersOf = (entries: readonly Written[]): readonly unknown[] => theirs(entries).flatMap((each) => lettersIn(each) ?? []);
+        const answerOf = (entries: readonly Written[]): Payload | undefined =>
+          projected(board, entries).items.find((item) => item.id === entry.item)?.resolution?.payload as Payload | undefined;
+        const before = read(draft);
+        const after = read(result);
+        const lost = theirs(before).length - theirs(after).length;
+        const is = answerOf(after);
+        const was = answerOf(before);
+
+        expect({
+          letters: isDeepEqual(lettersOf(after), lettersOf(before)),
+          words:
+            words === undefined ||
+            !theirs(after).some(
+              (each) =>
+                isDeepEqual(actionOf(each), actionOf(entry)) &&
+                wordsIn(decided(tidy(each)) as Written) === words &&
+                (letters === undefined || isDeepEqual(lettersIn(each), letters)),
+            ),
+          answer:
+            lost > 0 ||
+            (typeof is === "object" && typeof was === "object"
+              ? isDeepEqual(is.letters, was.letters) &&
+                (words === undefined || is.words !== words || (letters !== undefined && !isDeepEqual(is.letters, letters)))
+              : isDeepEqual(is, was)),
+        }).toEqual({ letters: true, words: true, answer: true });
       }),
       { numRuns: 400 },
     );

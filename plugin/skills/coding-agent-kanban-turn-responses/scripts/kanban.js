@@ -7469,6 +7469,7 @@ var SPEC = {
         "~~~"
       ],
       "indent": 3,
+      "tab-stop": 4,
       "inline-code": "`",
       "containers": {
         "bullets": [
@@ -8336,15 +8337,15 @@ var closes = (grammar, fence, body) => {
   const length = text === void 0 ? 0 : runOf(fence.char, text);
   return text !== void 0 && length >= fence.length && text.slice(length).trim() === "";
 };
+var spreadIndent = (grammar, body) => ((indent) => [...indent].reduce((spread, char) => spread + (char === "	" ? " ".repeat(grammar.fences["tab-stop"] - spread.length % grammar.fences["tab-stop"]) : char), "") + body.slice(indent.length))(/^[ \t]*/u.exec(body)?.[0] ?? "");
 var FENCED = "f";
 var UNFENCED = "u";
-var fencedLines = (grammar, bodies) => Array.from(
-  bodies.reduce(
-    (sofar, body) => sofar.open === void 0 || sofar.open.within !== void 0 && !staysIn(grammar, sofar.open.within[0], body) ? ((open) => ({ open, marks: sofar.marks + (open === void 0 ? UNFENCED : FENCED) }))(fenceOf(grammar, body)) : { open: closes(grammar, sofar.open, body) ? void 0 : sofar.open, marks: sofar.marks + FENCED },
-    { open: void 0, marks: "" }
-  ).marks,
-  (mark) => mark === FENCED
-);
+var OPENING = "o";
+var lineMarks = (grammar, bodies) => bodies.map((body) => spreadIndent(grammar, body)).reduce(
+  (sofar, body) => sofar.open === void 0 || sofar.open.within !== void 0 && !staysIn(grammar, sofar.open.within[0], body) ? ((open) => ({ open, marks: sofar.marks + (open === void 0 ? UNFENCED : OPENING) }))(fenceOf(grammar, body)) : { open: closes(grammar, sofar.open, body) ? void 0 : sofar.open, marks: sofar.marks + FENCED },
+  { open: void 0, marks: "" }
+).marks;
+var fencedLines = (grammar, bodies) => Array.from(lineMarks(grammar, bodies), (mark) => mark !== UNFENCED);
 var readLines = (grammar, words, text) => {
   const bodies = text.split("\n").map((line) => line.replace(/\r$/, ""));
   const fenced = fencedLines(grammar, bodies);
@@ -8704,13 +8705,13 @@ var answersOfLine = (line) => {
 
 // src/items/frees.ts
 var FREES = SPEC.frees;
-var OPENING = `${FREES.label}:`;
+var OPENING2 = `${FREES.label}:`;
 var once = (values) => [
   ...new Set(values)
 ];
 var freesOfLine = (line) => {
   const text = line.trim();
-  return text.startsWith(OPENING) ? uniqueRefs(text.slice(OPENING.length).split(FREES.separator)) : void 0;
+  return text.startsWith(OPENING2) ? uniqueRefs(text.slice(OPENING2.length).split(FREES.separator)) : void 0;
 };
 var isFreesLine = (line) => freesOfLine(line) !== void 0;
 var resolvedRefs = (refs, ids, span, known) => once(

@@ -524,7 +524,7 @@ properties:
       fences:
         type: object
         additionalProperties: false
-        required: [opens, indent, inline-code, containers]
+        required: [opens, indent, tab-stop, inline-code, containers]
         properties:
           containers:
             type: object
@@ -556,6 +556,7 @@ properties:
             minItems: 1
             uniqueItems: true
           indent: { type: integer, minimum: 0 }
+          tab-stop: { type: integer, minimum: 1 }
           # One punctuation character.
           inline-code: { type: string, pattern: "^[^\\sA-Za-z0-9]$" }
       turn-id:

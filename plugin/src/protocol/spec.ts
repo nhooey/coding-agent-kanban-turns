@@ -801,6 +801,7 @@ export const SPEC = {
         "~~~"
       ],
       "indent": 3,
+      "tab-stop": 4,
       "inline-code": "`",
       "containers": {
         "bullets": [

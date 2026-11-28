@@ -10,6 +10,7 @@ import {
   GRAMMAR,
   asksQuestion,
   endsReference,
+  freeLines,
   readLines,
   referenceText,
   referencesOfLine,
@@ -344,9 +345,25 @@ describe("readLines", () => {
     expect(ordinals(["1. ```", "   12 done", "   ```", "13 done"])).toEqual([[], [], [], [13]]);
   });
 
+  test("reads a tab in a line's indent to the next multiple of 4 columns, so a tab-indented line stays in a list item's block and a tab-indented fence closes it", () => {
+    expect(ordinals(["- ```", "\t12 done", "\t```", "  13 done"])).toEqual([[], [], [], [13]]);
+    expect(ordinals(["1. ```", " \t12 done", "13 done"])).toEqual([[], [], [13]]);
+    expect(ordinals(["\t```", "12 done"])).toEqual([[], [12]]);
+  });
+
   test("reads a list item's reference as no reference, and a list marker without a fence as opening none", () => {
     expect(ordinals(["- 12 done", "13 done"])).toEqual([[], [13]]);
     expect(ordinals(["- ```x```", "13 done"])).toEqual([[], [13]]);
+  });
+});
+
+describe("freeLines", () => {
+  test("holds of a line no block an earlier line opened holds, a fence that opens one among them, and not of its lines or its closing fence", () => {
+    expect(freeLines(GRAMMAR, "13 done\n```\nx\n```\n12 done\n")).toEqual([true, true, false, false, true, true]);
+  });
+
+  test("holds of the line that ends a list item's block, and of a fence after a block left open", () => {
+    expect(freeLines(GRAMMAR, "- ```\n  x\n12 done\n```\nx")).toEqual([true, false, true, true, false]);
   });
 });
 

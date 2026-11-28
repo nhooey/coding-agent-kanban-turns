@@ -526,6 +526,9 @@ skill:
 #       whole run of its character there opens the block, 4 or more as
 #       well as 3, and an info string may follow it, `~~~ts`;
 #     indent: how many spaces a fence may stand in, 4 making a line code;
+#     tab-stop: the columns a tab in a line's indent runs to the next
+#       multiple of, as CommonMark reads it, before its indent, a
+#       container's marks or a list item's content column are measured;
 #     inline-code: the character a run of which also quotes inline code, so
 #       a line opening on a fence of it whose info string holds it opens no
 #       block, `` ```x``` ``;
@@ -534,17 +537,19 @@ skill:
 #       `ordered.digits` then an `ordered.after` mark, each with white
 #       space after it, and a `quote` mark. A fence after them opens a
 #       block too, which the next fence line of its character, as long or
-#       longer, closes past its container's own marks, a list item's
-#       content indent or a block quote's `quote` mark, whatever its indent
-#       or the marks before it, so a fence behind a nested container's
-#       marks closes none; and which ends where its container does, closed
-#       or not: a block quote's at a non-blank line not opening on the
-#       `quote` mark, past white space, a list item's at a non-blank line
-#       indented less than its content, the mark's width and the white
-#       space after it; that line is read as any other. Only the outermost
-#       container is tracked, and this is all of a list item's or block
-#       quote's structure the grammar reads, so the lines of its code block
-#       are prose, and the lines after it are not;
+#       longer, closes where it stands past the marks of the containers
+#       the opening fence stood in, at a list item's content column and a
+#       block quote's `quote` mark, then `indent` spaces further in at
+#       most, behind no marks of its own, so a fence behind a nested
+#       container's marks closes none; and which ends where its outermost
+#       container does, closed or not: a block quote's at a non-blank line
+#       not opening on the `quote` mark, past white space, a list item's at
+#       a non-blank line indented less than its content, the mark's width
+#       and the white space after it; that line is read as any other. Only
+#       the outermost container decides where a block ends, and this is
+#       all of a list item's or block quote's structure the grammar reads,
+#       so the lines of its code block are prose, and the lines after it
+#       are not;
 #     a block closes on a line of its opening character alone, as many of
 #     it or more, white space after it and `indent` spaces before it at
 #     most.
@@ -570,6 +575,7 @@ reference:
   fences:
     opens: ["```", "~~~"]
     indent: 3
+    tab-stop: 4
     inline-code: "`"
     containers:
       bullets: ["-", "*", "+"]
