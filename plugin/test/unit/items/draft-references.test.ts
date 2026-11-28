@@ -556,8 +556,21 @@ describe("withoutLetter", () => {
     expect(withoutLetter("12.{A,C}\n15.A, 12.B\n", 15, "A", supersededBy("any"))).toEqual(clean("12.C\n12.B\n"));
   });
 
-  test("leaves an answer to a superseded question the fold doesn't apply to its head, as one whose options differ", () => {
+  test("names an answer as kept whose line, the answer off, would open a fence round the lines after it", () => {
+    expect(withoutLetter("12.A, ```\n12.B\n", 12, "A", QUESTION)).toEqual({
+      draft: "12.A, ```\n12.B\n",
+      kept: [{ row: 0, text: "12.A" }],
+    });
+  });
+
+  test("reaches an answer to a superseded question whose options differ from its head's only from the question it names", () => {
     expect(withoutLetter("12.A\n", 15, "A", supersededBy("any", ["A", "B"]))).toEqual(clean("12.A\n"));
+    expect(withoutLetter("12.A\n", 12, "A", supersededBy("any", ["A", "B"]))).toEqual(clean(""));
+  });
+
+  test("reaches an answer to a superseded question whose head picks otherwise only from the question it names", () => {
+    expect(withoutLetter("12.{A,C}\n15.A\n", 15, "A", supersededBy("one"))).toEqual(clean("12.{A,C}\n"));
+    expect(withoutLetter("12.{A,C}\n15.A\n", 12, "A", supersededBy("one"))).toEqual(clean("12.C\n15.A\n"));
   });
 
   test("refuses a letter the grammar reads as none", () => {

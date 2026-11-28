@@ -922,6 +922,51 @@ describe("a press taken back, judged by the fold", () => {
         ))(read(draft)),
     );
 
+  /**
+   * A board, a draft whose answer to a question has the words a withdraw
+   * on the same question has, beside an answer with none, in any order,
+   * and the withdraw with those words: `5.A`, `5.C: B`, `5 withdraw: B`.
+   */
+  const COPIED_WORDS = fc
+    .tuple(BOARD, QUESTION_ITEMS, PLAIN)
+    .chain(([board, item, words]) =>
+      fc
+        .tuple(
+          fc.constantFrom(...(responseOf(item)?.options ?? []).map((option) => option.letter)),
+          fc.constantFrom(...(responseOf(item)?.options ?? []).map((option) => option.letter)),
+        )
+        .chain(([bare, worded]) =>
+          fc.shuffledSubarray([`${item}.${bare}`, `${item}.${worded}: ${words}`, `${item} withdraw: ${words}`], { minLength: 3 }).map(
+            (lines): readonly [Board, string, Written] => [
+              board,
+              lines.map((line) => `${line}\n`).join(""),
+              { verb: "withdraw", item, by: "user", args: { words } },
+            ],
+          ),
+        ),
+    );
+
+  /** The cases the words' take-back is held to: any draft of references, and an answer's words copied onto a withdraw. */
+  const WORDS_TAKEN = fc.oneof({ weight: 3, arbitrary: taken(REFERENCE_DRAFT) }, { weight: 1, arbitrary: COPIED_WORDS });
+
+  test("the words' take-back cases reach a withdraw whose words an answer on the same item has", () => {
+    const copied = fc.sample(WORDS_TAKEN, SAMPLE).some(
+      ([, draft, entry]) =>
+        "verb" in entry &&
+        entry.verb === "withdraw" &&
+        read(draft).some(
+          (each) =>
+            each.item === entry.item &&
+            "verb" in each &&
+            each.verb === "resolve" &&
+            (each.args?.["payload"] as Payload | undefined)?.words === wordsIn(entry) &&
+            (each.args?.["payload"] as Payload | undefined)?.letters !== undefined,
+        ),
+    );
+
+    expect(copied).toBe(true);
+  });
+
   test("takes out only references that read as the entry, so the board is as with those entries never queued, or leaves the draft as it is", () => {
     fc.assert(
       fc.property(taken(FENCED_DRAFT), ([board, draft, entry]) => {
@@ -969,7 +1014,7 @@ describe("a press taken back, judged by the fold", () => {
 
   test("of an answer's words leaves the letters the fold reads on the item as before, and the entry's words on none of its references", () => {
     fc.assert(
-      fc.property(taken(REFERENCE_DRAFT), ([board, draft, entry]) => {
+      fc.property(WORDS_TAKEN, ([board, draft, entry]) => {
         const lettersIn = (each: Written): unknown => (decided(tidy(each)).args?.["payload"] as Payload | undefined)?.letters;
         const words = wordsIn(decided(tidy(entry)) as Written);
         const letters = lettersIn(entry);
@@ -992,6 +1037,18 @@ describe("a press taken back, judged by the fold", () => {
         const lost = theirs(before).length - theirs(after).length;
         const is = answerOf(after);
         const was = answerOf(before);
+        // Every entry on the item but those the take-back may touch, doing
+        // what the entry does with its words or none, and its letters where
+        // it gives some, stays as the fold decides it: the pinned case's
+        // `5.A: B`, and `5.C: B` beside `5.A` and `5 withdraw: B`, among them.
+        const touched = (each: Written): boolean =>
+          isDeepEqual(actionOf(each), actionOf(entry)) &&
+          ((said) => said === words || said === undefined)(wordsIn(decided(tidy(each)) as Written)) &&
+          (letters === undefined || isDeepEqual(lettersIn(each), letters));
+        const othersOf = (entries: readonly Written[]): readonly unknown[] =>
+          theirs(entries)
+            .filter((each) => !touched(each))
+            .map((each) => decided(tidy(each)));
 
         expect({
           letters: isDeepEqual(lettersOf(after), lettersOf(before)),
@@ -1009,7 +1066,8 @@ describe("a press taken back, judged by the fold", () => {
               ? isDeepEqual(is.letters, was.letters) &&
                 (words === undefined || !answers || is.words !== words || (letters !== undefined && !isDeepEqual(is.letters, letters)))
               : isDeepEqual(is, was)),
-        }).toEqual({ letters: true, words: true, answer: true });
+          others: isDeepEqual(othersOf(after), othersOf(before)),
+        }).toEqual({ letters: true, words: true, answer: true, others: true });
       }),
       { numRuns: 400 },
     );
@@ -1125,8 +1183,9 @@ describe("a take-back reaching every answer of an item, judged by the fold", () 
   /**
    * A line of a draft aimed at `target`: an indent or none, references to
    * its ordinals and other items' sharing the line by each separator, and
-   * after them nothing, closing punctuation, or prose after a separator;
-   * or a line of prose, or a fence.
+   * after them nothing, closing punctuation, or prose or a fence after a
+   * separator; or a line of prose, or a fence; or the lines of a list
+   * item's block left open that an answer's line ends.
    */
   const lineFor = (target: Target): fc.Arbitrary<Shaped> => {
     // The fold applies an answer to item 5 to its head only while 5 stays
@@ -1141,7 +1200,14 @@ describe("a take-back reaching every answer of an item, judged by the fold", () 
       { weight: 3, arbitrary: fc.constant({ text: "", shapes: [] }) },
       { weight: 1, arbitrary: fc.constantFrom(".", ")").map((text) => ({ text, shapes: ["punctuation"] })) },
       { weight: 2, arbitrary: fc.tuple(SEPARATOR, PLAIN).map(([separator, words]) => ({ text: `${separator}${words}`, shapes: ["tail"] })) },
+      { weight: 1, arbitrary: fc.tuple(SEPARATOR, fc.constantFrom("```", "~~~")).map(([separator, fence]) => ({ text: `${separator}${fence}`, shapes: ["fenceTail"] })) },
     );
+    // A list item's fenced code block left open, ended by an answer's line,
+    // so taking that line out would put the line after it in the block.
+    const blocked = fc
+      .constantFrom(...target.ordinals)
+      .chain((ordinal) => referenceFor(ordinal, target.letters))
+      .map((answer) => ({ text: `- \`\`\`\n  x\n${answer.text}\n  13 done`, shapes: ["blocked", ...answer.shapes] }));
 
     return fc.oneof(
       {
@@ -1155,6 +1221,7 @@ describe("a take-back reaching every answer of an item, judged by the fold", () 
       },
       { weight: 1, arbitrary: PROSE.map((text) => ({ text, shapes: ["prose"] })) },
       { weight: 1, arbitrary: fc.constantFrom("```", "~~~").map((text) => ({ text, shapes: ["fence"] })) },
+      { weight: 1, arbitrary: blocked },
     );
   };
 
@@ -1190,6 +1257,8 @@ describe("a take-back reaching every answer of an item, judged by the fold", () 
     "tail",
     "prose",
     "fence",
+    "fenceTail",
+    "blocked",
   ] as const;
 
   /** The lines of a draft the grammar reads no reference on. */
@@ -1236,25 +1305,68 @@ describe("a take-back reaching every answer of an item, judged by the fold", () 
   });
 
   /**
-   * Whether an answer a take-back kept is one whose take-off would change
-   * another reference: it is on its line, and another reference shares
-   * the line, or taking the line out changes another line's references.
+   * Whether an answer a take-back kept can't come off in its line: the one
+   * kept there, the line's last reference, with words on the reference
+   * before it, and text after it those words would run on into, `13:
+   * rotated it, 12.A, thanks`.
    */
-  const isStuck = (draft: string, kept: Kept): boolean => {
-    const lines = linesIn(draft);
-    const line = lines[kept.row];
-    const without = linesIn(draft.split("\n").toSpliced(kept.row, 1).join("\n"));
+  const stuckInLine = (draft: string, kept: Kept, all: readonly Kept[]): boolean => {
+    const line = linesIn(draft)[kept.row];
+    const references = line?.references ?? [];
+    const last = references.at(-1);
 
     return (
       line !== undefined &&
-      line.body.includes(kept.text) &&
-      (line.references.length > 1 ||
-        !isDeepEqual(
-          without.map((each) => each.references),
-          lines.toSpliced(kept.row, 1).map((each) => each.references),
-        ))
+      last !== undefined &&
+      all.filter((each) => each.row === kept.row).length === 1 &&
+      line.body.slice(last.start, last.end) === kept.text &&
+      references.at(-2)?.words !== undefined &&
+      line.body.slice(last.end).trim() !== ""
     );
   };
+
+  /**
+   * Whether an answer a take-back kept can't come off for what taking it
+   * off would do to the other lines: every reference on its line kept, the
+   * kept texts the line's references', and the line with them off, the
+   * text after the last past its separator left, or the line taken out
+   * where none is, changing another line's references, as a line that
+   * ends a list item's block, `- ```, `  x`, `12.A`, `  13 done`, or one
+   * that would open a fence, `12.A, ```, `12.B`.
+   */
+  const stuckOffLine = (draft: string, kept: Kept, all: readonly Kept[]): boolean => {
+    const lines = linesIn(draft);
+    const line = lines[kept.row];
+    const references = line?.references ?? [];
+    const texts = (each: readonly string[]): readonly string[] => each.toSorted();
+    const after = (line?.body ?? "").slice(references.at(-1)?.end ?? 0).trimStart();
+    const left = GRAMMAR.separators.includes(after.charAt(0)) ? after.slice(1).trimStart() : after;
+    const rows = draft.split("\n");
+    const changed = linesIn((left === "" ? rows.toSpliced(kept.row, 1) : rows.toSpliced(kept.row, 1, left)).join("\n"));
+    const others = (each: readonly GrammarLine[], taken: boolean): readonly unknown[] =>
+      (taken ? each.toSpliced(kept.row, 1) : each).map((one) => one.references);
+
+    return (
+      line !== undefined &&
+      isDeepEqual(
+        texts(all.filter((each) => each.row === kept.row).map((each) => each.text)),
+        texts(references.map((reference) => line.body.slice(reference.start, reference.end))),
+      ) &&
+      !isDeepEqual(others(changed, left !== ""), others(lines, true))
+    );
+  };
+
+  /**
+   * Whether an answer a take-back kept is one the writer can't take off,
+   * as the node says which, in its line or for its line's effect on the
+   * others. The node's other case, a rewrite that would change how another
+   * reference on its line reads, is excused by neither, as no draft is
+   * known to reach it: a rewrite changes only a pick's letters, which hold
+   * no separator or white space, or cuts the words, which run to where the
+   * next reference opens or the line ends.
+   */
+  const isStuck = (draft: string, kept: Kept, all: readonly Kept[]): boolean =>
+    stuckInLine(draft, kept, all) || stuckOffLine(draft, kept, all);
 
   /**
    * Whether a take-back's lines are the draft's, each the same outside the
@@ -1309,7 +1421,7 @@ describe("a take-back reaching every answer of an item, judged by the fold", () 
         expect({
           ...keeps(draft, result, target, (again) => letterTaken(again, target, letter).draft),
           kept: result.kept.length === (takesAnswers(target) ? picking.length : 0),
-          stuck: result.kept.every((each) => isStuck(result.draft, each)),
+          stuck: result.kept.every((each) => isStuck(result.draft, each, result.kept)),
           accepted: accepted && result.kept.length === 0,
         }).toEqual({ others: true, prose: true, once: true, task: true, kept: true, stuck: true, accepted: false });
       }),
@@ -1348,7 +1460,7 @@ describe("a take-back reaching every answer of an item, judged by the fold", () 
         expect({
           ...keeps(draft, result, target, (again) => withoutAnswerWords(again, target.item, writingOn(target.board)).draft),
           kept: result.kept.length === (takesAnswers(target) ? worded.length : 0),
-          stuck: result.kept.every((each) => isStuck(result.draft, each)),
+          stuck: result.kept.every((each) => isStuck(result.draft, each, result.kept)),
           accepted: accepted && result.kept.length === 0,
           letters: isDeepEqual(lettered(read(result.draft)), lettered(read(draft))),
         }).toEqual({ others: true, prose: true, once: true, task: true, kept: true, stuck: true, accepted: false, letters: true });
@@ -1390,10 +1502,37 @@ describe("a take-back reaching every answer of an item, judged by the fold", () 
       wordsPick: reached((_, entries) => entries.some((each) => !("verb" in each) && answerOf(each)?.letters !== undefined)),
       note: reached((_, entries) => entries.some((each) => decided(each).verb === "note")),
       prose: reached(({ draft }) => proseOf(draft).some((line) => line !== "")),
-      fenced: reached(({ draft, target }) => linesIn(draft).some((line) => line.references.length === 0) && read(draft).filter(isAnswerTo(target)).length > 0),
+      fenced: reached(({ draft, target, letter }) =>
+        ((rows) =>
+          rows.some(
+            (row, n) =>
+              (row === "```" || row === "~~~") &&
+              rows
+                .slice(n + 1)
+                .some(
+                  (after, k) =>
+                    read(after).some((each) => isAnswerTo(target)(each) && picksIn(letter, answerOf(each))) && linesIn(draft)[n + 1 + k]?.references.length === 0,
+                ),
+          ))(draft.split("\n")),
+      ),
       redirected: reached(({ target, letter }, entries) => target.shape === "superseded" && entries.some((each) => each.item === 5 && picksIn(letter, answerOf(each)))),
       inPlace: reached(({ target, draft, letter }, entries) => takesAnswers(target) && rewritesOnly(draft, target, letter) && answers(entries).some((payload) => picksIn(letter, payload))),
       kept: reached(({ target, draft, letter }) => letterTaken(draft, target, letter).kept.length > 0),
+      keptInLine: reached(({ target, draft, letter }) => ((result) => result.kept.some((each) => stuckInLine(result.draft, each, result.kept)))(letterTaken(draft, target, letter))),
+      keptInBlock: reached(
+        ({ target, draft, letter, shapes: held }) =>
+          held.includes("blocked") && ((result) => result.kept.some((each) => stuckOffLine(result.draft, each, result.kept)))(letterTaken(draft, target, letter)),
+      ),
+      keptOpeningFence: reached(
+        ({ target, draft, letter, shapes: held }) =>
+          held.includes("fenceTail") &&
+          ((result) =>
+            result.kept.some(
+              (each) =>
+                stuckOffLine(result.draft, each, result.kept) &&
+                ((body) => body.trimEnd().endsWith("```") || body.trimEnd().endsWith("~~~"))(linesIn(result.draft)[each.row]?.body ?? ""),
+            ))(letterTaken(draft, target, letter)),
+      ),
     }).toEqual({
       unreached: [],
       several: true,
@@ -1407,6 +1546,9 @@ describe("a take-back reaching every answer of an item, judged by the fold", () 
       redirected: true,
       inPlace: true,
       kept: true,
+      keptInLine: true,
+      keptInBlock: true,
+      keptOpeningFence: true,
     });
   });
 });
