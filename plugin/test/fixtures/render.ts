@@ -23,10 +23,10 @@ export const RENAMED_SETTINGS: RenderSettings = {
     remark: { emoji: "💬", label: "Remark" },
   },
   answer: { emoji: "📝", label: "Reply in words" },
-  marks: { chosen: "👉" },
+  marks: { chosen: "👉", warns: "🚨" },
   labels: {
     actors: { human: "me", bot: "bot" },
-    relations: { "waits-on": "waits on", unblocks: "unblocks", replaces: "replaces", concerns: "concerns" },
+    relations: { "waits-on": "waits on", unblocks: "unblocks", replaces: "replaces", concerns: "concerns", cleared: "past" },
     special: { "blocks-agent": "holds the bot up", reassessing: "being rethought" },
     queued: "on hold",
     separators: { label: " — ", list: " & ", word: " " },

@@ -175,7 +175,7 @@ export const RENAMED_ITEM = {
     },
   },
   relations: {
-    "waits-on": { to: ["item", "entity", "artefact"], acyclic: true, inverse: "unblocks" },
+    "waits-on": { to: ["item", "entity", "artefact"], acyclic: true, inverse: "unblocks", released: "cleared" },
     replaces: { to: ["item"], acyclic: true, by: ["raiser", "user"], closes: { state: "finished", outcome: "replaced" } },
     concerns: { to: ["entity", "artefact"] },
   },

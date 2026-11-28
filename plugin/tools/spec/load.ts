@@ -45,7 +45,16 @@ import {
   roleOf,
   whenOf,
 } from "../../src/protocol/item-model.ts";
-import { PARTS, formParts, formTokens, isReport, resolveRuleOf, typesOf, watchRuleOf } from "../../src/protocol/targets.ts";
+import {
+  PARTS,
+  formParts,
+  formTokens,
+  isReport,
+  resolveRuleOf,
+  typesOf,
+  unblockedThrough,
+  watchRuleOf,
+} from "../../src/protocol/targets.ts";
 import type {
   EventRule,
   ItemKind,
@@ -1039,10 +1048,46 @@ const eventProblems = (item: ItemShape): readonly string[] =>
   ]);
 
 /**
+ * What's wrong with the relation `name`'s released label, where it names
+ * one: no unblocking status acts through the relation; no target type it
+ * takes has a status that unblocks with a warning, so no link of it is
+ * ever released; or the label is a relation's own name or an inverse, a
+ * label the clauses already read by.
+ */
+const releasedProblems = (item: ItemShape, name: string, released: string | undefined): readonly string[] => {
+  const relation = item.relations[name];
+  const takes = relation?.to ?? [];
+  const names = Object.entries(item.relations).flatMap(([each, { inverse }]) => [each, ...(inverse === undefined ? [] : [inverse])]);
+
+  return released === undefined
+    ? []
+    : [
+        ...(unblockedThrough(item).includes(name)
+          ? []
+          : [
+              `the relation ${name} names the released label ${released}, yet no derived field reads a target's category through it, so no status unblocks a link of it`,
+            ]),
+        ...(Object.values(item.targets).some(
+          (type) =>
+            takes.includes(type.of) &&
+            Object.values(type.statuses ?? {}).some((status) => status.unblocks === true && status.warns === true),
+        )
+          ? []
+          : [
+              `the relation ${name} names the released label ${released}, yet no target type it takes has a status that unblocks with a warning, so no link of it is released`,
+            ]),
+        ...(names.includes(released)
+          ? [`the relation ${name} names the released label ${released}, which is a relation's name or an inverse already`]
+          : []),
+      ];
+};
+
+/**
  * Each relation that closes its target into what's no closed state every
- * kind holds, or with an outcome a kind doesn't hold; and each that says
- * who may link by it, by the roles an actor holds on the target item, yet
- * takes no item target.
+ * kind holds, or with an outcome a kind doesn't hold; each that says who
+ * may link by it, by the roles an actor holds on the target item, yet
+ * takes no item target; and each whose released label `releasedProblems`
+ * refuses.
  */
 const relationProblems = (item: ItemShape): readonly string[] =>
   Object.entries(item.relations).flatMap(([name, relation]) => {
@@ -1051,11 +1096,13 @@ const relationProblems = (item: ItemShape): readonly string[] =>
       relation.by === undefined || relation.to.includes(ITEM_TARGET)
         ? []
         : [`the relation ${name} says who may link by it, yet takes no item, on which an actor holds a role`];
+    const released = releasedProblems(item, name, relation.released);
 
     return closes === undefined
-      ? roles
+      ? [...roles, ...released]
       : [
           ...roles,
+          ...released,
           ...(item.states[closes.state]?.category === CLOSED &&
           Object.values(item.kinds).every((kind) => kind.states.includes(closes.state))
             ? []

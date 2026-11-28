@@ -292,6 +292,11 @@ definitions:
         uniqueItems: true
       acyclic: { type: boolean }
       inverse: { $ref: "#/definitions/item-name" }
+      # The label a link of the relation reads by once its target's status
+      # unblocks the item with a warning; a link whose status unblocks it
+      # without one is left out. Only on a relation an unblocking status
+      # acts through, and never a relation's name or an inverse.
+      released: { $ref: "#/definitions/item-name" }
       # Who may add a link of the relation: an actor holding one of these
       # roles on the link's target item; any actor where absent.
       by:

@@ -12,13 +12,15 @@ import type { TakenBack } from "../../../src/items/draft-references.ts";
 import { GRAMMAR } from "../../../src/protocol/reference-grammar.ts";
 import { fold, step } from "../../../src/items/fold.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
+import { targetType, unblockedThrough } from "../../../src/protocol/targets.ts";
 import { cellWidth } from "../../../src/text/cells.ts";
 import { askedWith, controlRow, render, renderSettingsOf, sceneOf, SPECIAL } from "../../../src/views/render.ts";
 import type { Control, Density, Layout, Press, RenderView } from "../../../src/views/render.ts";
 import { itemText, layoutText, leadText } from "../../../src/views/render-text.ts";
 import type { ItemShape, Settings } from "../../../types/index.d.ts";
 import { SETTINGS } from "../../fixtures/settings.ts";
-import { AGENT, TURNS, decision, event, task } from "../../fixtures/events.ts";
+import { AGENT, TURNS, decision, event, sampleTargets, task } from "../../fixtures/events.ts";
+import { SPEC_SETTINGS } from "../../fixtures/render.ts";
 import { LINEAR_GROWTH, growth } from "../../fixtures/growth.ts";
 
 const MODEL: ItemShape = SPEC.item;
@@ -547,8 +549,8 @@ describe("the status clause", () => {
     const about = task("user", { links: [{ rel: "about", to: "github:o/r#1" }] });
 
     expect(textOf([about], 1, "line")).toBe("○ ☐ #1 Run the migration · you · about github:o/r#1");
-    expect(textOf([about], 1, "line", { statuses: new Map([["github:o/r#1", "closed"]]) })).toBe(
-      "○ ☐ #1 Run the migration · you · about github:o/r#1 (closed)",
+    expect(textOf([about], 1, "line", { statuses: new Map([["github:o/r#1", "open"]]) })).toBe(
+      "○ ☐ #1 Run the migration · you · about github:o/r#1 (open)",
     );
   });
 
@@ -558,25 +560,117 @@ describe("the status clause", () => {
 
     expect(textOf([waits, observed("running")], 1, "line")).toBe("○ ☐ #1 Run the migration · you · blocked by shell:b1 (running)");
     expect(textOf([waits, observed("failed")], 1, "line", { statuses: new Map([["shell:b1", "running"]]) })).toBe(
-      "○ ☐ #1 Run the migration · you · blocked by shell:b1 (failed)",
+      "○ ☐ #1 Run the migration · you · after shell:b1 (failed) ❗",
     );
     expect(textOf([waits, observed("running")], 1, "line", { statuses: new Map([["shell:b1", "killed"]]) })).toBe(
-      "○ ☐ #1 Run the migration · you · blocked by shell:b1 (killed)",
+      "○ ☐ #1 Run the migration · you · after shell:b1 (killed) ❗",
     );
   });
 
-  test("leaves out a link an unblocking status acts through once its target's status unblocks the item without warning, and draws every other", () => {
+  test("names a link an unblocking status acts through by its relation's released label, with the warning mark, once its target's status unblocks the item with a warning; leaves it out once one unblocks it without; and draws every other as it is", () => {
     const waits = task("user", { links: [{ rel: "blocked-by", to: "shell:b1" }] });
     const observed = (status: string) => event("observe", "external:shell", { in: FIRST, args: { target: "shell:b1", status } });
-    const about = task("user", { links: [{ rel: "about", to: "github:o/r#1" }] });
+    const about = task("user", { links: [{ rel: "about", to: "github:o/r#12" }] });
 
-    // A completed shell behind `blocked-by` unblocks the item, and warns of nothing.
+    // A running shell behind `blocked-by` still blocks the item.
+    expect(textOf([waits, observed("running")], 1, "line")).toBe("○ ☐ #1 Run the migration · you · blocked by shell:b1 (running)");
+    // A completed one unblocks it, and warns of nothing.
     expect(textOf([waits, observed("completed")], 1, "line")).toBe("○ ☐ #1 Run the migration · you");
-    // A failed one unblocks it too, but warns, so the clause says so.
-    expect(textOf([waits, observed("failed")], 1, "line")).toBe("○ ☐ #1 Run the migration · you · blocked by shell:b1 (failed)");
-    // An `about` link blocks nothing, so a merged pull request is still named.
-    expect(textOf([about], 1, "line", { statuses: new Map([["github:o/r#1", "merged"]]) })).toBe(
-      "○ ☐ #1 Run the migration · you · about github:o/r#1 (merged)",
+    // A failed or a killed one unblocks it too, but warns, so the clause says so, by the released label.
+    expect(textOf([waits, observed("failed")], 1, "line")).toBe("○ ☐ #1 Run the migration · you · after shell:b1 (failed) ❗");
+    expect(textOf([waits, observed("killed")], 1, "line")).toBe("○ ☐ #1 Run the migration · you · after shell:b1 (killed) ❗");
+    // An `about` link blocks nothing, so a merged pull request is named as it is.
+    expect(textOf([about], 1, "line", { statuses: new Map([["github:o/r#12", "merged"]]) })).toBe(
+      "○ ☐ #1 Run the migration · you · about github:o/r#12 (merged)",
+    );
+  });
+
+  test("names a relation's holding links before its released ones, each clause by its own label", () => {
+    const waits = task("user", {
+      links: [
+        { rel: "blocked-by", to: "shell:b1" },
+        { rel: "blocked-by", to: "shell:b2" },
+        { rel: "blocked-by", to: "shell:b3" },
+      ],
+    });
+    const statuses = new Map([
+      ["shell:b1", "failed"],
+      ["shell:b2", "running"],
+      ["shell:b3", "killed"],
+    ]);
+
+    expect(textOf([waits], 1, "line", { statuses })).toBe(
+      "○ ☐ #1 Run the migration · you · blocked by shell:b2 (running) · after shell:b1 (failed) ❗, shell:b3 (killed) ❗",
+    );
+  });
+
+  test("names a released link by its relation's own label, with the warning mark, where the model gives the relation no released name", () => {
+    const { released: _, ...unreleased } = MODEL.relations["blocked-by"] ?? { to: [] };
+    const model: ItemShape = { ...MODEL, relations: { ...MODEL.relations, "blocked-by": unreleased } };
+    const log: readonly Entry<ItemShape>[] = [task("user", { links: [{ rel: "blocked-by", to: "shell:b1" }] })];
+
+    expect(textOf(log, 1, "line", { model, board: fold(model, log), statuses: new Map([["shell:b1", "failed"]]) })).toBe(
+      "○ ☐ #1 Run the migration · you · blocked by shell:b1 (failed) ❗",
+    );
+  });
+
+  test("has a default label for every name the spec's relations read by: each relation's own, its inverse and its released name", () => {
+    const names = Object.entries(MODEL.relations).flatMap(([rel, { inverse, released }]) =>
+      [rel, inverse, released].flatMap((name) => (name === undefined ? [] : [name])),
+    );
+
+    expect(names).toContain("after");
+    expect(names.filter((name) => !Object.hasOwn(SETTINGS.labels.relations, name))).toEqual([]);
+  });
+
+  test("names a link whose target's status warns without unblocking the item by its relation's own label, with the warning mark: a closed pull request", () => {
+    const statuses = new Map([["github:o/r#12", "closed"]]);
+    const about = task("user", { links: [{ rel: "about", to: "github:o/r#12" }] });
+    const waits = task("user", { links: [{ rel: "blocked-by", to: "github:o/r#12" }] });
+
+    expect(textOf([about], 1, "line", { statuses })).toBe("○ ☐ #1 Run the migration · you · about github:o/r#12 (closed) ❗");
+    expect(textOf([waits], 1, "line", { statuses })).toBe("○ ☐ #1 Run the migration · you · blocked by github:o/r#12 (closed) ❗");
+  });
+
+  test("names a target by its relation's own label while its link holds, by the released label once its status unblocks the item with a warning, not at all once one unblocks it without, and with the warning mark after every status that warns, for every relation, target type and status the spec gives", () => {
+    const { relations } = SPEC_SETTINGS.labels;
+    const { word } = SPEC_SETTINGS.labels.separators;
+    const mark = `${word}${SPEC_SETTINGS.marks.warns}`;
+    const drawn = Object.entries(MODEL.relations).flatMap(([rel, relation]) =>
+      sampleTargets(MODEL)
+        .filter((to) => relation.to.includes(targetType(MODEL, to)?.of ?? ""))
+        .flatMap((to) =>
+          Object.entries(targetType(MODEL, to)?.statuses ?? {}).map(([status, rule]) => {
+            const linked = task("user", { links: [{ rel, to }] });
+            const line = textOf([linked], 1, "line", { statuses: new Map([[to, status]]) });
+            const warns = rule.warns === true;
+            const target = `${to} (${status})${warns ? mark : ""}`;
+
+            return {
+              rel,
+              to,
+              status,
+              unblocks: unblockedThrough(MODEL).includes(rel) && rule.unblocks === true,
+              warns,
+              held: line.includes(`${relations[rel]}${word}${target}`),
+              released: line.includes(`${relations[relation.released ?? rel]}${word}${target}`),
+              blocking: line.includes(`${relations[rel]}${word}${to}`),
+              named: line.includes(to),
+              marked: line.includes(mark),
+            };
+          }),
+        ),
+    );
+
+    expect(drawn.filter((each) => each.unblocks && each.blocking)).toEqual([]);
+    expect(drawn.filter((each) => each.unblocks && each.warns && !each.released)).toEqual([]);
+    expect(drawn.filter((each) => each.unblocks && !each.warns && each.named)).toEqual([]);
+    expect(drawn.filter((each) => !each.unblocks && !each.held)).toEqual([]);
+    expect(drawn.filter((each) => !each.unblocks && each.warns && !each.marked)).toEqual([]);
+    expect(drawn.filter((each) => !each.warns && each.marked)).toEqual([]);
+    // Every case the rules tell apart is among them.
+    expect(new Set(drawn.map((each) => `${each.unblocks}/${each.warns}`))).toEqual(
+      new Set(["true/true", "true/false", "false/true", "false/false"]),
     );
   });
 

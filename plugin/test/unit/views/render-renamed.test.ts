@@ -91,4 +91,13 @@ describe("the fixture model with other names", () => {
     );
     expect(drawn(3, { ...VIEW, draft: "3.B" })[1]).toBe("● 🤔 №3 Which cache · me · on hold — B");
   });
+
+  test("names a link whose target's status unblocks the item with a warning by the model's released name, its label and its warning mark from the settings", () => {
+    const log = [event("file", BOT, { args: { kind: "chore", owner: "human", summary: "Ship it", links: [{ rel: "waits-on", to: "job:x" }] } })];
+    const view = (status: string): RenderView<ItemShape> => ({ ...VIEW, board: fold(MODEL, log), statuses: new Map([["job:x", status]]) });
+
+    expect(drawn(1, view("going"))[1]).toBe("○ ▢ №1 Ship it · me · waits on job:x (going)");
+    expect(drawn(1, view("crashed"))[1]).toBe("○ ▢ №1 Ship it · me · past job:x (crashed) 🚨");
+    expect(drawn(1, view("finished"))[1]).toBe("○ ▢ №1 Ship it · me");
+  });
 });

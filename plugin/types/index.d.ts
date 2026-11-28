@@ -491,6 +491,8 @@ export type ItemShape = Readonly<{
         to: readonly string[];
         acyclic?: boolean;
         inverse?: string;
+        /** The label a link of the relation reads by once its target's status unblocks the item with a warning; one that unblocks it without is left out. */
+        released?: string;
         /** Who may add a link of the relation: an actor holding one of these roles on the target item; any actor where absent. */
         by?: readonly string[];
         closes?: Readonly<{ state: string; outcome: string }>;
@@ -735,7 +737,7 @@ export type Settings = Readonly<{
    */
   labels: Readonly<{
     actors: Readonly<{ user: string; agent: string }>;
-    relations: Readonly<{ "blocked-by": string; frees: string; supersedes: string; about: string }>;
+    relations: Readonly<{ "blocked-by": string; frees: string; supersedes: string; about: string; after: string }>;
     special: Readonly<{ "blocks-agent": string; reassessing: string }>;
     queued: string;
     separators: Readonly<{ label: string; list: string; word: string }>;
@@ -748,6 +750,8 @@ export type Settings = Readonly<{
     collapsed: string;
     expanded: string;
     "tool-summary": string;
+    /** What follows a link's target whose status warns, whether or not it unblocks the item. */
+    warns: string;
     buttons: Readonly<{
       next: string;
       previous: string;

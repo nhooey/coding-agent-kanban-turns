@@ -162,13 +162,13 @@ export const controlRow = (control: Control, mark: string): Target => ({
 /**
  * What the renderer draws with of the settings, keyed by the model's names:
  * each control's emoji and label, by its name; the answer in words'; the
- * chosen mark; and the labels an actor's class, a relation, a special case
+ * chosen mark and the warning mark; and the labels an actor's class, a relation, a special case
  * and the queued clause are drawn with, and what parts a row's words.
  */
 export type RenderSettings = Readonly<{
   controls: Readonly<Record<string, ControlLabel>>;
   answer: ControlLabel;
-  marks: Readonly<{ chosen: string }>;
+  marks: Readonly<{ chosen: string; warns: string }>;
   labels: Readonly<{
     actors: Readonly<Record<string, string>>;
     relations: Readonly<Record<string, string>>;
@@ -191,7 +191,7 @@ export const renderSettingsOf = (settings: Pick<Settings, "actions" | "marks" | 
     Object.entries(settings.actions).flatMap(([name, value]) => (isControlLabel(value) ? [[name, value] as const] : [])),
   ),
   answer: settings.actions.answer,
-  marks: { chosen: settings.marks.chosen },
+  marks: { chosen: settings.marks.chosen, warns: settings.marks.warns },
   labels: settings.labels,
 });
 
@@ -650,37 +650,57 @@ const targetStatus = (seen: Seen, to: string): string | undefined =>
   statusOf(seen.model, seen.view.board.statuses, to, seen.view.statuses);
 
 /**
- * Whether a link of the relation `rel` to `to` is drawn: to an item, as
- * `isLive` says; to anything else, but where its relation is one an
- * unblocking status acts through, as `unblockedThrough` names them, and
- * its latest status unblocks the item without warning of it: a completed
- * shell behind `blocked-by` is left out, a failed one, which warns, is
- * drawn with its status, and an `about` link, which nothing unblocks, is
- * drawn whatever its target's status.
+ * How a link stands: `holds`, drawn by its relation's label; `released`,
+ * its target's status having unblocked the item with a warning, drawn by
+ * the relation's released label; or `gone`, not drawn.
  */
-const isLiveTarget = (seen: Seen, rel: string, to: string): boolean => {
+type Standing = "holds" | "released" | "gone";
+
+/**
+ * How a link of the relation `rel` to `to` stands: to an item, holding
+ * where `isLive` says, else gone; to anything else, holding but where its
+ * relation is one an unblocking status acts through, as
+ * `unblockedThrough` names them, and its latest status unblocks the item,
+ * then released where that status warns and gone where it doesn't: a
+ * running shell behind `blocked-by` holds, a failed one is released, a
+ * completed one is gone, and an `about` link, which nothing unblocks,
+ * holds whatever its target's status.
+ */
+const standingOf = (seen: Seen, rel: string, to: string): Standing => {
   const id = itemOfTarget(to);
   const status = id === undefined ? targetStatus(seen, to) : undefined;
   const rule = status === undefined ? undefined : statusRule(seen.model, to, status);
 
   return id !== undefined
     ? isLive(seen, rel, id)
-    : !unblockedThrough(seen.model).includes(rel) || rule?.unblocks !== true || rule.warns === true;
+      ? "holds"
+      : "gone"
+    : !unblockedThrough(seen.model).includes(rel) || rule?.unblocks !== true
+      ? "holds"
+      : rule.warns === true
+        ? "released"
+        : "gone";
 };
 
 /**
  * A link's target as a row names it: an item by its id; anything else as
  * the link holds it, in its type's form, `shell:b1`, with its latest
- * status where it has one.
+ * status where it has one, and the warning mark after a status that
+ * warns, whether or not it unblocks, `github:o/r#12 (closed) ❗`.
  */
 const targetText = (seen: Seen, to: string): string => {
   const id = itemOfTarget(to);
   const status = id === undefined ? targetStatus(seen, to) : undefined;
+  const warns = status !== undefined && statusRule(seen.model, to, status)?.warns === true;
 
-  return id !== undefined ? idText(seen, id) : status === undefined ? to : `${to} (${status})`;
+  return id !== undefined
+    ? idText(seen, id)
+    : status === undefined
+      ? to
+      : `${to} (${status})${warns ? `${seen.view.settings.labels.separators.word}${seen.view.settings.marks.warns}` : ""}`;
 };
 
-/** A relation's label, by its name or its inverse's. */
+/** A relation's label, by its name, its inverse's or its released name. */
 const relationText = (seen: Seen, name: string): string => own(seen.view.settings.labels.relations, name) ?? name;
 
 /** A clause naming `targets` by the relation `name`'s label: `blocked by #12, #13`; none for no target. */
@@ -690,17 +710,32 @@ const relationClause = (seen: Seen, name: string, targets: readonly string[]): r
   return targets.length === 0 ? [] : [`${relationText(seen, name)}${word}${targets.join(list)}`];
 };
 
-/** What the item's live links point at, a clause per relation, in the model's order: `blocked by #12`. */
+/** The targets of the item's links of the relation `rel` that stand as `standing`. */
+const standingTargets = (seen: Seen, rel: string, standing: Standing): readonly string[] =>
+  seen.item.links.filter((link) => link.rel === rel && standingOf(seen, rel, link.to) === standing).map((link) => link.to);
+
+/**
+ * What the item's links point at, in the model's order, two clauses per
+ * relation: the links that hold, by the relation's label, `blocked by
+ * #12`; then the released ones, by its released name's label, or by its
+ * own where the model gives it no released name, `after shell:b1
+ * (failed) ❗`.
+ * Each target is drawn as `targetText` draws it, the warning mark after
+ * a status that warns.
+ */
 const linkClauses = (seen: Seen): readonly string[] =>
-  Object.keys(seen.model.relations).flatMap((rel) =>
-    relationClause(
+  Object.entries(seen.model.relations).flatMap(([rel, relation]) => [
+    ...relationClause(
       seen,
       rel,
-      seen.item.links
-        .filter((link) => link.rel === rel && isLiveTarget(seen, rel, link.to))
-        .map((link) => targetText(seen, link.to)),
+      standingTargets(seen, rel, "holds").map((to) => targetText(seen, to)),
     ),
-  );
+    ...relationClause(
+      seen,
+      relation.released ?? rel,
+      standingTargets(seen, rel, "released").map((to) => targetText(seen, to)),
+    ),
+  ]);
 
 /** What the items whose links to it still hold make the item, a clause per inverse, each linker still live: `frees #14`. */
 const inverseClauses = (seen: Seen): readonly string[] =>

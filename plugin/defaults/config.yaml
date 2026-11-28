@@ -172,8 +172,10 @@ labels:
     user: you
     # The agent, the main loop and every subagent alike.
     agent: agent
-  # A link, by its relation, `blocked by #12`, or by the inverse its
-  # target reads it by, `frees #14`.
+  # A link, by its relation, `blocked by #12`, by the inverse its target
+  # reads it by, `frees #14`, or by its relation's released name once its
+  # target's status unblocks the item with a warning, `after shell:b1
+  # (failed) ❗`.
   relations:
     # The items an item waits on.
     blocked-by: blocked by
@@ -184,6 +186,10 @@ labels:
     # What an item is about outside the board, such as an issue, with its
     # live state where one is known.
     about: about
+    # What an item waited on that no longer blocks it, its status having
+    # unblocked it with a warning, such as a failed shell: drawn with that
+    # status and `marks.warns`.
+    after: after
   # What sets an item apart, by the protocol's name for it.
   special:
     # An open item an open item of the agent's is blocked by.
@@ -246,6 +252,11 @@ marks:
   # for each of the plugin's tools: the tool's name and a short summary of
   # its result, such as `kanban_lint · 2 findings`.
   tool-summary: ·
+  # What follows a link's target whose status warns, whether or not it
+  # unblocks the item, such as `after shell:b1 (failed) ❗` or `about
+  # github:o/r#12 (closed) ❗`. An emoji by default, two cells wide with
+  # no emoji selector, U+FE0F, to lose.
+  warns: ❗
   # The glyph each of the pane's buttons is drawn with, before its label,
   # and beside its key in the panel ? Keys opens; a keyed button's by the
   # name of its key in `keys`.

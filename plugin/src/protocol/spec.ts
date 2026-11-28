@@ -602,7 +602,8 @@ export const SPEC = {
           "artefact"
         ],
         "acyclic": true,
-        "inverse": "frees"
+        "inverse": "frees",
+        "released": "after"
       },
       "supersedes": {
         "to": [

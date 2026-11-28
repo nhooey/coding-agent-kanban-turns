@@ -104,7 +104,7 @@ const DEFAULTS = JSON.stringify({
   },
   labels: {
     actors: { user: "you", agent: "agent" },
-    relations: { "blocked-by": "blocked by", frees: "frees", supersedes: "supersedes", about: "about" },
+    relations: { "blocked-by": "blocked by", frees: "frees", supersedes: "supersedes", about: "about", after: "after" },
     special: { "blocks-agent": "blocks the agent", reassessing: "being reassessed" },
     queued: "queued",
     separators: { label: ": ", list: ", ", word: " " },
@@ -117,6 +117,7 @@ const DEFAULTS = JSON.stringify({
     collapsed: "▸",
     expanded: "▾",
     "tool-summary": "·",
+    warns: "❗",
     buttons: {
       next: "↓",
       previous: "↑",

@@ -6,6 +6,7 @@ import { SPEC } from "../../../src/protocol/spec.ts";
 import { mayFire } from "../../../src/protocol/item-model.ts";
 import { FRAGMENTS_DIR, SCHEMA_FILE, SPEC_FILE, compiled } from "../../../tools/spec/load.ts";
 import { RENAMED_ITEM, specTextWith } from "../../fixtures/item-spec.ts";
+import type { ItemShape } from "../../../types/index.d.ts";
 
 const read = (path: string): string =>
   readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
@@ -174,6 +175,54 @@ describe("the build step's item section", () => {
     ).toContain(inSpec("/item/relations/supersedes/by/0 must be equal to one of the allowed values"));
     expect(problemsWith({ ...item, relations: { ...item.relations, about: { ...about, by: ["raiser"] } } })).toEqual([
       inSpec("the relation about says who may link by it, yet takes no item, on which an actor holds a role"),
+    ]);
+  });
+
+  test("refuses a relation's released label where no unblocking status acts through the relation, so no link of it is released", () => {
+    const { about } = item.relations;
+
+    expect(item.relations["blocked-by"].released).toBe("after");
+    expect(problemsWith({ ...item, relations: { ...item.relations, about: { ...about, released: "after" } } })).toEqual([
+      inSpec(
+        "the relation about names the released label after, yet no derived field reads a target's category through it, so no status unblocks a link of it",
+      ),
+    ]);
+  });
+
+  test("refuses a relation's released label where no target type the relation takes has a status that unblocks with a warning, so no link of it is released", () => {
+    const targets: ItemShape["targets"] = item.targets;
+    const quiet = Object.fromEntries(
+      Object.entries(targets).map(([name, type]) => [
+        name,
+        type.statuses === undefined
+          ? type
+          : {
+              ...type,
+              statuses: Object.fromEntries(
+                Object.entries(type.statuses).map(([status, rule]) => [
+                  status,
+                  rule.unblocks === true ? (({ warns: _, ...quieted }) => quieted)(rule) : rule,
+                ]),
+              ),
+            },
+      ]),
+    );
+
+    expect(problemsWith({ ...item, targets: quiet })).toEqual([
+      inSpec(
+        "the relation blocked-by names the released label after, yet no target type it takes has a status that unblocks with a warning, so no link of it is released",
+      ),
+    ]);
+  });
+
+  test("refuses a relation's released label that is a relation's own name or an inverse", () => {
+    const blockedBy = item.relations["blocked-by"];
+
+    expect(problemsWith({ ...item, relations: { ...item.relations, "blocked-by": { ...blockedBy, released: "blocked-by" } } })).toEqual([
+      inSpec("the relation blocked-by names the released label blocked-by, which is a relation's name or an inverse already"),
+    ]);
+    expect(problemsWith({ ...item, relations: { ...item.relations, "blocked-by": { ...blockedBy, released: "frees" } } })).toEqual([
+      inSpec("the relation blocked-by names the released label frees, which is a relation's name or an inverse already"),
     ]);
   });
 

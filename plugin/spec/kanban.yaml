@@ -199,7 +199,11 @@ lists:
 #   relations: what a link means, by name:
 #     to: the target types it may name: `item`, `entity` or `artefact`;
 #     acyclic: whether its links may hold no cycle; inverse: the label it
-#       reads by from its target; closes: the state and outcome a link of
+#       reads by from its target; released: the label it reads by once its
+#       target's status unblocks the item with a warning, a link whose
+#       status unblocks it without one being left out, on a relation an
+#       unblocking status acts through, never a relation's name or an
+#       inverse; closes: the state and outcome a link of
 #       it closes its target with; by: who may add a link of it, an actor
 #       holding one of these roles on the target item, any actor where
 #       absent.
@@ -431,6 +435,7 @@ item:
       to: [item, entity, artefact]
       acyclic: true
       inverse: frees
+      released: after
     supersedes:
       to: [item]
       acyclic: true

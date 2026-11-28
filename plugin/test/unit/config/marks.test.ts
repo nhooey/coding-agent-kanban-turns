@@ -8,6 +8,7 @@ import { describe, test } from "node:test";
 import { expect } from "expect";
 
 import { DEFAULTS_FILE, loaded, parseYaml } from "../../../src/config/config.ts";
+import { cellWidth } from "../../../src/text/cells.ts";
 
 const defaults = {
   path: "defaults/config.yaml",
@@ -39,11 +40,15 @@ const PANE_MARKS = {
 // tool's name and its summary on its call's compact row.
 const TRANSCRIPT_MARKS = { "tool-summary": "·" };
 
+// A card's mark: what follows a link's target whose status unblocked its
+// item with a warning, the heavy exclamation mark, an emoji by default.
+const CARD_MARKS = { warns: "\u{2757}" };
+
 // Every shipped mark.
-const TODAY = { ...PANE_MARKS, ...TRANSCRIPT_MARKS };
+const TODAY = { ...PANE_MARKS, ...TRANSCRIPT_MARKS, ...CARD_MARKS };
 
 describe("the shipped marks", () => {
-  test("are the glyphs the pane drew before they were settings, and the transcript's tool-row mark", () => {
+  test("are the glyphs the pane drew before they were settings, the transcript's tool-row mark and a card's warning mark", () => {
     const got = loaded(defaults, undefined);
     expect(got.problems).toEqual([]);
     expect(got.settings?.marks).toEqual(TODAY);
@@ -52,6 +57,13 @@ describe("the shipped marks", () => {
   test("mark an answered option as a picked one, the sent mark being the chosen mark", () => {
     const marks = loaded(defaults, undefined).settings?.marks;
     expect(marks?.sent).toBe(marks?.chosen);
+  });
+
+  test("draw the warning mark two cells wide, as the layout measures it, with no emoji selector it could lose", () => {
+    const warns = loaded(defaults, undefined).settings?.marks.warns ?? "";
+
+    expect(cellWidth(warns)).toBe(2);
+    expect([...warns]).not.toContain("\u{FE0F}");
   });
 
   test("give the sent mark back to a user who sets it", () => {

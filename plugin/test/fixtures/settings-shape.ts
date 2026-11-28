@@ -33,7 +33,7 @@ export const SETTINGS_SHAPE: Shape = {
   },
   labels: {
     actors: { user: "string", agent: "string" },
-    relations: { "blocked-by": "string", frees: "string", supersedes: "string", about: "string" },
+    relations: { "blocked-by": "string", frees: "string", supersedes: "string", about: "string", after: "string" },
     special: { "blocks-agent": "string", reassessing: "string" },
     queued: "string",
     separators: { label: "string", list: "string", word: "string" },
@@ -46,6 +46,7 @@ export const SETTINGS_SHAPE: Shape = {
     collapsed: "mark",
     expanded: "mark",
     "tool-summary": "mark",
+    warns: "mark",
     buttons: {
       next: "mark",
       previous: "mark",
