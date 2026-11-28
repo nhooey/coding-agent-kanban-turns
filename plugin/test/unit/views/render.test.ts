@@ -380,21 +380,16 @@ describe("a press on a row the draft picks", () => {
     expect(takenBy(log, draft, press)).toEqual({ draft: "", kept: [] });
   });
 
-  test("on the head of a question it supersedes, a press that moves its state replaces the head's own reference and is written; it is refused, unaccepted, where the writer finds no reference under the head's id to replace, or where an answer under the superseded id, refused before, would close the head after it", () => {
+  test("on the head of a question it supersedes, a press that moves its state replaces every reference the fold applies to the head, its own and an answer under the superseded id, refused before or not, and is written on the head's id", () => {
     const log: readonly Entry<ItemShape>[] = [yours, yours, yours, yours, decision(), decision({ links: [{ rel: "supersedes", to: "item:5" }] })];
     const writing = { board: fold(MODEL, log) };
     const wrote = (draft: string, name: string) =>
       ((press) => (press !== undefined && "event" in press ? pressedIn(MODEL, GRAMMAR, draft, press.event, writing) : press))(
         pressOf(log, 6, name, { draft }),
       );
-    const refused = { refused: "unaccepted" };
 
-    expect(["B", "withdraw", "hand-over"].map((name) => wrote("6.A\n5: B", name))).toEqual([
-      { draft: "6.B\n5: B" },
-      { draft: "6 withdraw\n5: B" },
-      refused,
-    ]);
-    expect(["A", "withdraw", "hand-over"].map((name) => wrote("5: B", name))).toEqual([refused, refused, refused]);
+    expect(["B", "withdraw", "hand-over"].map((name) => wrote("6.A\n5: B", name))).toEqual([{ draft: "6.B" }, { draft: "6 withdraw" }, { draft: "6 to agent" }]);
+    expect(["A", "withdraw", "hand-over"].map((name) => wrote("5: B", name))).toEqual([{ draft: "6.A" }, { draft: "6 withdraw" }, { draft: "6 to agent" }]);
   });
 
   test("on a control of the head of a question it supersedes, takes out the head's queued event, and the same event under the superseded id, refused before, then queues on the head, its row still chosen", () => {

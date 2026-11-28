@@ -65,6 +65,20 @@ const TASK: Writing = { board: boardOf({ kind: "task" }) };
 const CLOSED_QUESTION: Writing = { board: boardOf({ kind: "question", closed: true }) };
 const CLOSED_TASK: Writing = { board: boardOf({ kind: "task", closed: true }) };
 
+/** Items 1 to 14 as `QUESTION` holds them, and 15 a question superseding 12, its options as `picks` and `letters` give them. */
+const supersededBy = (picks: "one" | "any", letters: readonly string[] = ["A", "B", "C"]): Writing => ({
+  board: fold(MODEL, [
+    ...Array.from({ length: 11 }, () => task("user")),
+    decision({ response: options("any") }),
+    task("user"),
+    decision({ response: options("one") }),
+    decision({
+      response: { picks, options: letters.map((letter) => ({ letter, name: options("any").options.find((each) => each.letter === letter)?.name ?? letter })) },
+      supersedes: [12],
+    }),
+  ]),
+});
+
 /** The entries a text reads as, without their lines. */
 const entries = (text: string): readonly Candidate["entry"][] => eventsOf(text).map((candidate) => candidate.entry);
 
@@ -145,8 +159,8 @@ describe("withEvent", () => {
     expect(pressed("```\n", answer, QUESTION)).toEqual({ draft: "12.B\n```\n" });
   });
 
-  test("takes a reference off a line after one it put back, where the line to blame was an earlier one", () => {
-    expect(pressed("- ```\n  x\n14 done\n  13 done, 14.B\n", { ...pickA, item: 14 }, QUESTION)).toEqual({ draft: "- ```\n  x\n14 done\n  13 done\n14.A\n" });
+  test("takes a reference off a line after one it put back, where the line to blame was an earlier one, and writes the press in place of the one that stays", () => {
+    expect(pressed("- ```\n  x\n14 done\n  13 done, 14.B\n", { ...pickA, item: 14 }, QUESTION)).toEqual({ draft: "- ```\n  x\n14.A\n  13 done\n" });
   });
 
   test("keeps the indent of a line it takes a reference off where that one opened it", () => {
@@ -185,7 +199,97 @@ describe("pressed", () => {
   test("refuses what the fold wouldn't accept where it's written, as unaccepted", () => {
     expect(pressed("", answer, CLOSED_QUESTION)).toEqual({ refused: "unaccepted" });
     expect(pressed("", start12, CLOSED_TASK)).toEqual({ refused: "unaccepted" });
-    expect(pressed("12.B, ```\n13 done\n12.C\n", pickA, QUESTION)).toEqual({ refused: "unaccepted" });
+  });
+
+  test("rewrites a reference it replaces where it stands, where it can't take it off its line and every other reference then reads as it did", () => {
+    expect(pressed("2: rotated it, 1 done, thanks\n", { ...dropped, item: 1 }, TASK)).toEqual({ draft: "2: rotated it, 1 skip, thanks\n" });
+    expect(pressed("13: rotated it, 12.A, thanks\n", answer, QUESTION)).toEqual({ draft: "13: rotated it, 12.B, thanks\n" });
+    expect(pressed("13: rotated it, 12.A (Which loader), thanks\n", answer, QUESTION)).toEqual({ draft: "13: rotated it, 12.B (Which loader), thanks\n" });
+    expect(pressed("12.B, ```\n13 done\n12.C\n", pickA, QUESTION)).toEqual({ draft: "12.A, ```\n13 done\n" });
+  });
+
+  test("takes off every reference it replaces that it can, before or after the one it can't, and rewrites that one where it stands", () => {
+    expect(pressed("12.C\n13: rotated it, 12.A, thanks\n", answer, QUESTION)).toEqual({ draft: "13: rotated it, 12.B, thanks\n" });
+    expect(pressed("13: rotated it, 12.A, thanks\n12.B\n", pickC, QUESTION)).toEqual({ draft: "13: rotated it, 12.C, thanks\n" });
+  });
+
+  test("rewrites none in place where that has the fold refuse an entry of the item's after it that the press written at the end keeps", () => {
+    expect(pressed("2: rotated it, 1 start, thanks\n1: half way\n", { ...dropped, item: 1 }, TASK)).toEqual({ draft: "2: rotated it, 1 start, thanks\n1: half way\n1 skip\n" });
+    expect(pressed("1 start\n1: half way\n", { ...dropped, item: 1 }, TASK)).toEqual({ draft: "1: half way\n1 skip\n" });
+  });
+
+  test("takes a reference off its line rather than rewriting it there, where it can", () => {
+    expect(pressed("13 done, 12 done\n", dropped, TASK)).toEqual({ draft: "13 done\n12 skip\n" });
+  });
+
+  test("refuses a press with words, its own or those typed on a reference it took off, that would run on into the prose after a reference it can't take off and that closes the item first", () => {
+    expect(pressed("2: rotated it, 1 done, thanks\n", { ...dropped, item: 1, args: { outcome: "dropped", words: "not needed" } }, TASK)).toEqual({
+      refused: "unaccepted",
+    });
+    expect(pressed("1 skip: first\n2: rotated it, 1 done, thanks\n", { ...done, item: 1 }, TASK)).toEqual({ refused: "unaccepted" });
+  });
+
+  test("refuses a press where more than one reference it replaces can't be taken off, and the one it doesn't take the place of closes the item first", () => {
+    expect(pressed("13: rotated it, 12.A, thanks\n13: rotated it, 12.B, thanks\n", pickC, QUESTION)).toEqual({ refused: "unaccepted" });
+    expect(pressed("13: rotated it, 12 withdraw, thanks\n13: rotated it, 12 withdraw, thanks\n", { verb: "assign", item: 12, by: "user", args: { owner: "agent" } }, QUESTION)).toEqual({
+      refused: "unaccepted",
+    });
+  });
+
+  test("refuses a press equal to the reference between words it replaces where the words typed on one it takes off would run on into the words after that one", () => {
+    expect(pressed("12: rotated it, 13: why, thanks\n13: rotated it, 12 withdraw, thanks\n", { verb: "withdraw", item: 12, by: "user" }, QUESTION)).toEqual({
+      refused: "unaccepted",
+    });
+  });
+
+  test("writes a press after a reference it can't take off or rewrite where it stands, where the fold accepts it there", () => {
+    expect(pressed("1 skip: first\n2: rotated it, 1 start, thanks\n", { ...done, item: 1 }, TASK)).toEqual({
+      draft: "2: rotated it, 1 start, thanks\n1 done: first\n",
+    });
+  });
+
+  // Each a reference between a worded reference and prose: rewritten in
+  // its place, the press's words would run on into the prose, and the
+  // reference left closes the item before the press at the draft's end.
+  test("refuses the press of the property's cases whose words would run on into the prose after the reference they replace", () => {
+    const pickOne = { picks: "one", options: [{ letter: "A", name: "Keep the fast loader" }, { letter: "B", name: "Keep the safe loader" }] } as const;
+    const pickAny = { picks: "any", options: [...pickOne.options, { letter: "C", name: "Small" }] } as const;
+    const board = fold(MODEL, [
+      decision({ response: pickOne }),
+      task(AGENT),
+      decision({ response: pickOne }),
+      task(AGENT),
+      decision({ response: pickAny }),
+      task(AGENT),
+    ]);
+
+    expect(pressed("1: keep, 2 done, b\n- ```\n  x\n1: keep\n  1 reopen\n", { verb: "resolve", item: 2, by: "user", args: { outcome: "done", words: " 12:30 " } }, { board })).toEqual({
+      refused: "unaccepted",
+    });
+    expect(pressed("1: {C,A}, 5.A, b\n", { verb: "resolve", item: 5, by: "user", args: { outcome: "answered", payload: { words: "keep" } } }, { board })).toEqual({
+      refused: "unaccepted",
+    });
+  });
+
+  test("replaces the references the fold applies to a superseded question's head, writing the press on the head's id", () => {
+    const head = supersededBy("any");
+
+    expect(pressed("12.A\n", { ...answer, item: 15 }, head)).toEqual({ draft: "15.B\n" });
+    expect(pressed("12.A\n", { verb: "withdraw", item: 15, by: "user" }, head)).toEqual({ draft: "15 withdraw\n" });
+    expect(pressed("12.A\n", { verb: "assign", item: 15, by: "user", args: { owner: "agent" } }, head)).toEqual({ draft: "15 to agent\n" });
+    expect(pressed("Before\n12.A: fine, 13 done\n", { ...answer, item: 15 }, head)).toEqual({ draft: "Before\n13 done\n15.B: fine\n" });
+    expect(pressed("13: rotated it, 12.A, thanks\n", { ...answer, item: 15 }, head)).toEqual({ draft: "13: rotated it, 15.B, thanks\n" });
+  });
+
+  test("refuses the user's note on a superseded question's head, as the fold takes the user's notes on tasks alone", () => {
+    const why = { verb: "note", item: 15, by: "user", args: { words: "why?" } } as const;
+
+    expect(pressed("12.A\n", why, supersededBy("any"))).toEqual({ refused: "unaccepted" });
+    expect(pressed("15.A\n", why, supersededBy("any"))).toEqual({ refused: "unaccepted" });
+  });
+
+  test("leaves an answer to a superseded question the fold doesn't apply to the head, and writes the head's press after it", () => {
+    expect(pressed("12.{A,C}\n", { ...answer, item: 15 }, supersededBy("one"))).toEqual({ draft: "12.{A,C}\n15.B\n" });
   });
 });
 
@@ -468,20 +572,6 @@ describe("withoutWords", () => {
 
 /** A take-back that changed every answer it reached: the draft it gives, none kept. */
 const clean = (draft: string) => ({ draft, kept: [] });
-
-/** Items 1 to 14 as `QUESTION` holds them, and 15 a question superseding 12, its options as `picks` and `letters` give them. */
-const supersededBy = (picks: "one" | "any", letters: readonly string[] = ["A", "B", "C"]): Writing => ({
-  board: fold(MODEL, [
-    ...Array.from({ length: 11 }, () => task("user")),
-    decision({ response: options("any") }),
-    task("user"),
-    decision({ response: options("one") }),
-    decision({
-      response: { picks, options: letters.map((letter) => ({ letter, name: options("any").options.find((each) => each.letter === letter)?.name ?? letter })) },
-      supersedes: [12],
-    }),
-  ]),
-});
 
 describe("withoutLetter", () => {
   test("takes the letter off every answer of the item, keeping each one's other letters", () => {

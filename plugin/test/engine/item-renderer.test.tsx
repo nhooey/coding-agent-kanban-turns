@@ -445,16 +445,19 @@ test("while a pick stays between words, Add a note is still written, on a line a
   await ui.unmount();
 });
 
-test("a press of another control that moves the item's state, while a pick stays between words, is refused unaccepted, and the pick stays chosen", async ($, on) => {
+test("a press of another control that moves the item's state, while a pick stays between words, is written where the pick stands, and its row is chosen in the pick's place", async ($, on) => {
   drawsItems(on);
   begin("2: rotated it, 1 done, thanks");
   const ui = await $.ui.mount(PANE);
 
   await ui.press({ key: keyOf("item-1.control.skip"), plugin: DRAWER });
-  expect(held.refused).toEqual(["unaccepted"]);
-  expect(held.draft).toBe("2: rotated it, 1 done, thanks");
+  expect(held.refused).toEqual([]);
+  expect(held.draft).toBe("2: rotated it, 1 skip, thanks");
   await ui.redraw();
-  expect((await ui.find({ type: "Button", key: keyOf("item-1.control.done") }))?.text).toMatch(/^👉 Done/);
+  expect([
+    (await ui.find({ type: "Button", key: keyOf("item-1.control.done") }))?.text,
+    (await ui.find({ type: "Button", key: keyOf("item-1.control.skip") }))?.text,
+  ]).toEqual([expect.stringMatching(/^✅ Done/), expect.stringMatching(/^👉 Skip/)]);
   await ui.unmount();
 });
 

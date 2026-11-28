@@ -18,12 +18,12 @@ import fc from "fast-check";
 
 import type { Board } from "../../../src/items/board.ts";
 import { pressed, withEvent, withoutAnswerWords, withoutEvent, withoutLetter, withoutWords } from "../../../src/items/draft-references.ts";
-import type { Kept, TakenBack, Writing } from "../../../src/items/draft-references.ts";
+import type { Kept, Pressed, TakenBack, Writing } from "../../../src/items/draft-references.ts";
 import { fold, project } from "../../../src/items/fold.ts";
 import { answerReadingOf, isAnswer } from "../../../src/items/shapes.ts";
 import { eventOfWords, movesState } from "../../../src/protocol/item-model.ts";
 import { answerOfWords } from "../../../src/protocol/picks.ts";
-import { GRAMMAR, readLines, referenceText, referencesOfLine } from "../../../src/protocol/reference-grammar.ts";
+import { GRAMMAR, endsReference, readLines, referenceText, referencesOfLine } from "../../../src/protocol/reference-grammar.ts";
 import type { Line as GrammarLine, Reference } from "../../../src/protocol/reference-grammar.ts";
 import { entriesOfLine, eventsOf, wordsOf } from "../../../src/protocol/references.ts";
 import type { Candidate } from "../../../src/protocol/references.ts";
@@ -102,6 +102,23 @@ const CLOSED_BOARD = boardOf(Array.from({ length: ITEM_COUNT }, () => ({ state: 
 
 /** Any board, an open one as often as any other. */
 const OPEN_OR_ANY = fc.oneof(fc.constant(OPEN_BOARD), BOARD);
+
+/** The question a superseding board raises to supersede item 5, picking as 5 does from the same options. */
+const HEAD = 7;
+
+/** The events that raise a question superseding item 5, picking as 5 does from the same options. */
+const SUPERSEDING = decision({ response: PICK_ANY, supersedes: [5] });
+
+/** A board as `BOARD` gives it, item 5 open, then a question raised that supersedes 5, its options letter for letter 5's. */
+const SUPERSEDED_BOARD = fc
+  .array(fc.record({ state: fc.constantFrom("open", "active", "closed"), owner: fc.constantFrom(AGENT, "user") }), {
+    minLength: ITEM_COUNT,
+    maxLength: ITEM_COUNT,
+  })
+  .map((raised) => fold(MODEL, [...boardEvents(raised.map((each, k) => (k === 4 ? { ...each, state: "open" as const } : each))), SUPERSEDING]));
+
+/** A board whose items are all open, the tasks the user's, and item 7 a question superseding 5. */
+const OPEN_SUPERSEDED_BOARD = fold(MODEL, [...boardEvents(Array.from({ length: ITEM_COUNT }, () => ({ state: "open", owner: "user" }))), SUPERSEDING]);
 
 /** Plain words, which every form writes. */
 const PLAIN = fc
@@ -256,6 +273,10 @@ const ruleOf = (entry: Any) => ((verb) => (verb === undefined ? undefined : (MOD
 /** Whether an entry moves its item to a state, by the model's rule alone. */
 const moves = (entry: Any): boolean => ((rule) => rule !== undefined && movesState(rule))(ruleOf(entry));
 
+/** Whether an entry's event takes words, in an argument of its own or its payload's. */
+const takesWords = (entry: Any): boolean =>
+  Object.values((ruleOf(entry) as { args?: Readonly<Record<string, unknown>> } | undefined)?.args ?? {}).some((type) => type === "words" || type === "payload");
+
 /** The states an entry's event fires from. */
 const fromOf = (entry: Any): readonly string[] => ruleOf(entry)?.from ?? [];
 
@@ -377,10 +398,11 @@ type Edit = Readonly<
 /**
  * An entry's reference as the writer writes it alone, with the item's
  * context where given, on a board of open items, or else of closed ones,
- * so a reopen is written too; and what it reads as.
+ * so a reopen is written too, or else of open ones and a superseding
+ * question, so a press on that one is written; and what it reads as.
  */
 const partOf = (entry: Written, context?: string): Part => {
-  const text = [OPEN_BOARD, CLOSED_BOARD]
+  const text = [OPEN_BOARD, CLOSED_BOARD, OPEN_SUPERSEDED_BOARD]
     .map((board) => withEvent("", entry, writingOn(board, context)).trimEnd())
     .reduce((found, each) => (found === "" ? each : found), "");
 
@@ -588,9 +610,75 @@ const WORDED_PRESS = fc
 /** A press of an entry that moves its item's state aimed at a fenced draft, at a line the writer can't take out, at a reference a reopen follows, or at two, the first with words. */
 const MOVING_PRESS = fc.oneof({ weight: 3, arbitrary: aimed(FENCED_DRAFT, MOVING) }, BLOCKED_PRESS, REOPENED_PRESS, WORDED_PRESS);
 
-/** The entries of a draft's item a press replaces: those that move its state from a state the press's event fires from. */
-const replacedIn = (draft: string, press: Written): readonly Written[] =>
-  read(draft).filter((each) => each.item === press.item && moves(each) && shareFrom(each, press));
+/**
+ * A press, the board it's made on, the draft, and the ordinals the fold
+ * applies to the press's item: its own, and a question's it superseded
+ * with the same options.
+ */
+type PressCase = Readonly<{ board: Board; draft: string; entry: Written; ordinals: readonly (number | undefined)[] }>;
+
+/** A press on a board whose items are each in any state, its item its own ordinal alone. */
+const onBoard = (presses: fc.Arbitrary<readonly [string, Written]>): fc.Arbitrary<PressCase> =>
+  fc.tuple(BOARD, presses).map(([board, [draft, entry]]) => ({ board, draft, entry, ordinals: [entry.item] }));
+
+/** A reference's words, a separator and prose: what a reference between them is typed in, so it can't be taken off its line, as the words before it would run on into the prose. */
+const BETWEEN = fc
+  .tuple(SHARED_ENTRY.filter((entry) => wordsIn(entry) !== undefined), SEPARATOR, TAIL)
+  .filter(([worded]) => partOf(worded).text !== "")
+  .map(([worded, separator, tail]) => (reference: string): string => [partOf(worded).text, reference, tail].join(separator));
+
+/**
+ * A draft that ends in a reference of an item's that moves its state and
+ * has no words, typed between another reference's words and prose, once
+ * or on two lines, after another of the item's that moves its state with
+ * words or none; and a press of an entry that moves the same item's
+ * state, with words or none: the press may take the place of the one
+ * between words, carry the words of the one before, or meet two it can't
+ * take off.
+ */
+const STUCK_PRESS = fc
+  .tuple(
+    fc.oneof(DRAFT, fc.constant("")),
+    BETWEEN,
+    MOVING.filter((entry) => wordsIn(entry) === undefined),
+    fc.option(MOVING.filter((entry) => wordsIn(entry) !== undefined), { nil: undefined }),
+    fc.boolean(),
+    MOVING,
+  )
+  .filter(([, , replaced]) => partOf(replaced).text !== "")
+  .map(([draft, between, replaced, before, twice, press]): readonly [string, Written] => {
+    const item = replaced.item;
+    const same = (entry: Written): Written => (item !== undefined && kindOf(entry.item) === kindOf(item) ? { ...entry, item } : entry);
+    const line = between(partOf(replaced).text);
+    const lines = [...(before === undefined ? [] : [partOf(same(before)).text]), line, ...(twice ? [line] : [])].filter((each) => each !== "");
+
+    return [[draft, ...lines.map((each) => `${each}\n`)].join(""), same(press)];
+  });
+
+/** A press of an entry that moves a question's state. */
+const MOVING_QUESTION = MOVING.filter((entry) => kindOf(entry.item) === "question");
+
+/**
+ * A draft that ends in a reference to item 5 that moves its state, alone
+ * on its line or between another reference's words and prose, which the
+ * fold applies to 7, superseding 5 with the same options, and a press on
+ * 7 of an entry that moves its state: the press may replace it.
+ */
+const SUPERSEDED_PRESS: fc.Arbitrary<PressCase> = fc
+  .tuple(SUPERSEDED_BOARD, fc.oneof(DRAFT, fc.constant("")), MOVING_QUESTION, MOVING_QUESTION, fc.option(BETWEEN, { nil: undefined }))
+  .map(([board, draft, replaced, press, between]) => ({
+    board,
+    draft: [draft, ((reference) => (between === undefined ? reference : between(reference)))(partOf({ ...replaced, item: 5 }).text), "\n"].join(""),
+    entry: { ...press, item: HEAD },
+    ordinals: [5, HEAD],
+  }));
+
+/** Every press of an entry that moves its item's state the properties try: `MOVING_PRESS`'s, at a reference that can't be taken off its line, and on a superseding question. */
+const PRESS_CASE: fc.Arbitrary<PressCase> = fc.oneof({ weight: 4, arbitrary: onBoard(MOVING_PRESS) }, onBoard(STUCK_PRESS), SUPERSEDED_PRESS);
+
+/** The entries of a draft's item a press replaces: those on the ordinals the fold applies to it that move its state from a state the press's event fires from. */
+const replacedIn = (draft: string, press: Written, ordinals: readonly (number | undefined)[] = [press.item]): readonly Written[] =>
+  read(draft).filter((each) => ordinals.includes(each.item) && moves(each) && shareFrom(each, press));
 
 /** A reference on a draft's line that reads as an entry, the line's row and body, and the entry. */
 type Typed = Readonly<{ row: number; body: string; reference: Reference; entry: Written }>;
@@ -623,6 +711,120 @@ const readsPut = (draft: string, put: string): boolean =>
 const putAtReadEnd = (draft: string, text: string): string =>
   ((places) =>
     ((at) => putIn(draft, at ?? places.length - 1, text))(places.toReversed().find((at) => readsPut(draft, putIn(draft, at, text)))))(placesIn(draft));
+
+/** Whether a typed reference stands alone on its line: nothing before it, and nothing after it but white space and the punctuation a command may end on. */
+const isAloneOn = (typed: Typed): boolean =>
+  typed.body.slice(0, typed.reference.start).trim() === "" && endsReference(GRAMMAR, typed.body, typed.reference.end, typed.body.length);
+
+/**
+ * What the fold makes of an item, stepping a draft's entries onto the
+ * board, the press's own the one at `at`: whether it accepts that one as
+ * the last event on the item that moves its state, not an equal one typed
+ * before it; the item's state then; and how many entries it accepts on the
+ * item that a press of `press` doesn't replace.
+ */
+type Settled = Readonly<{ own: boolean; state: string | undefined; others: number }>;
+
+const settledOn = (board: Board, draft: string, press: Written, item: number | undefined, at: number): Settled => {
+  const entries = read(draft);
+  const after = projected(board, entries);
+  const before = projected(board, entries.slice(0, at)).accepted.length;
+  const theirs = after.accepted.slice(board.accepted.length).filter((each) => each.item === item);
+
+  return {
+    own:
+      projected(board, entries.slice(0, at + 1)).accepted.length > before &&
+      after.accepted.findLastIndex((each, n) => n >= board.accepted.length && each.item === item && moves(each.event)) === before,
+    state: after.items.find((each) => each.id === item)?.state,
+    others: theirs.filter((each) => !(moves(each.event) && shareFrom(each.event, press))).length,
+  };
+};
+
+/** Whether the fold takes a press's reference, `text`, in a draft: its own entry as the item's last accepted event that moves its state, the item then in the state its event moves it to. */
+const takes = (settled: Settled, text: string, entry: Written): boolean => text !== "" && settled.own && settled.state === ruleOf(entry)?.to;
+
+/**
+ * Where a press of an entry that moves its item's state may go, by the
+ * test's own means: the draft with the references it replaces taken back
+ * where they can be, those that stay, the press's own reference written
+ * alone at the latest place the draft reads it, and in place of the last
+ * that stays, with where the draft reads the press's entry in each; and
+ * whether that one stays on a line it shares, whether a
+ * reference of the item after it moves its state, whether the press in its
+ * place reads as itself with every other reference as it did, and whether
+ * the press, giving no words where its event takes some, would carry words
+ * typed on the references it replaces.
+ */
+type Places = Readonly<{
+  staying: readonly Typed[];
+  atEnd: string;
+  endAt: number;
+  inPlace: string | undefined;
+  placeAt: number;
+  shared: boolean;
+  later: boolean;
+  fits: boolean;
+  carried: boolean;
+}>;
+
+const placesFor = ({ board, draft, entry, ordinals }: PressCase, text: string): Places => {
+  const stripped = replacedIn(draft, entry, ordinals).reduce((sofar, each) => withoutEvent(sofar, each, writingOn(board)), draft);
+  const typed = typedIn(stripped);
+  const theirs = typed.filter((each) => ordinals.includes(each.entry.item));
+  const at = theirs.findLastIndex((each) => moves(each.entry) && shareFrom(each.entry, entry));
+  const stuck = theirs[at];
+  const k = stuck === undefined ? -1 : typed.findIndex((each) => each.row === stuck.row && each.reference.start === stuck.reference.start);
+  const rows = stripped.split("\n");
+  const inPlace =
+    stuck === undefined
+      ? undefined
+      : rows.with(stuck.row, ((row) => row.slice(0, stuck.reference.start) + text + row.slice(stuck.reference.end))(rows[stuck.row] ?? "")).join("\n");
+  const atEnd = putAtReadEnd(stripped, text);
+
+  return {
+    staying: replacedTyped(stripped, entry, ordinals),
+    atEnd,
+    // The entry put in, the latest whose reading taken out leaves the stripped draft's.
+    endAt: ((after) => after.findLastIndex((_, n) => isDeepEqual(after.toSpliced(n, 1), read(stripped))))(read(atEnd)),
+    inPlace,
+    placeAt: k,
+    shared: stuck !== undefined && !isAloneOn(stuck),
+    later: theirs.slice(at + 1).some((each) => moves(each.entry)),
+    fits: inPlace !== undefined && k >= 0 && isDeepEqual(read(inPlace), read(stripped).with(k, read(text)[0] as Written)),
+    carried:
+      wordsIn(entry) === undefined &&
+      takesWords(entry) &&
+      replacedTyped(draft, entry, ordinals)
+        .flatMap((each) => each.reference.words ?? [])
+        .some((words) => !isPickWords(entry.item, words)),
+  };
+};
+
+/**
+ * Whether a press of an entry that moves its item's state may be refused:
+ * the fold takes its reference neither at the draft's end, the references
+ * it replaces taken back, nor in place of the last of them that stays, as
+ * where another stays before it and closes the item first; or it may not
+ * go there, as where a reference of the item after it moves its state,
+ * where it reads otherwise there, as its words would run on into the
+ * prose after a reference between words, where it would carry words there,
+ * which would run on too, or where the fold there accepts fewer of the
+ * item's other entries than at the end.
+ */
+const mayRefuse = (pressCase: PressCase, places: Places, text: string): boolean => {
+  const { board, entry } = pressCase;
+  const end = settledOn(board, places.atEnd, entry, entry.item, places.endAt);
+  const there = places.inPlace === undefined ? undefined : settledOn(board, places.inPlace, entry, entry.item, places.placeAt);
+
+  return (
+    !takes(end, text, entry) &&
+    (there === undefined || places.later || !places.fits || (places.shared && places.carried) || !takes(there, text, entry) || there.others < end.others)
+  );
+};
+
+/** The references of a draft a press replaces, as typed: those on the ordinals the fold applies to its item that move its state from a state the press's event fires from. */
+const replacedTyped = (draft: string, press: Written, ordinals: readonly (number | undefined)[]): readonly Typed[] =>
+  typedIn(draft).filter((each) => ordinals.includes(each.entry.item) && moves(each.entry) && shareFrom(each.entry, press));
 
 /** Whether the fold accepts a note put in a draft, the draft's other entries reading as they did: one more of the note's events accepted. */
 const acceptsNoteIn = (board: Board, draft: string, put: string, note: Written): boolean => {
@@ -742,26 +944,61 @@ describe("a press, judged by the fold", () => {
     );
   });
 
-  test("of an entry that moves the item's state is refused only where the fold refuses it on a line of its own at the end, or the latest place the draft reads it, the references it replaces taken back", () => {
+  test("of an entry that moves the item's state is refused only where the fold takes its reference neither on a line of its own at the end, or the latest place the draft reads it, the references it replaces taken back, nor in place of the last of them that stays, where it may go there", () => {
     fc.assert(
-      fc.property(BOARD, MOVING_PRESS, (board, [draft, entry]) => {
-        const result = pressed(draft, entry, writingOn(board));
-        const text = partOf(entry).text;
-        const stripped = replacedIn(draft, entry).reduce((sofar, each) => withoutEvent(sofar, each, writingOn(board)), draft);
-        const after = projected(board, read(putAtReadEnd(stripped, text)));
-        const last = newly(board, after)
-          .filter((each) => each.item === entry.item && moves(each))
-          .at(-1);
-        const accepted =
-          text !== "" &&
-          last !== undefined &&
-          isDeepEqual(actionOf(last), actionOf(tidy(entry))) &&
-          after.items.find((item) => item.id === entry.item)?.state === ruleOf(entry)?.to;
+      fc.property(PRESS_CASE, (pressCase) => {
+        const result = pressed(pressCase.draft, pressCase.entry, writingOn(pressCase.board));
+        const text = partOf(pressCase.entry).text;
 
-        expect(!("refused" in result) || !accepted).toBe(true);
+        expect(!("refused" in result) || mayRefuse(pressCase, placesFor(pressCase, text), text)).toBe(true);
       }),
       { numRuns: 600 },
     );
+  });
+
+  test("of an entry that moves the item's state reaches each place and each refusal the in-place rule turns on", () => {
+    const cases = fc.sample(PRESS_CASE, SAMPLE).map((each) => ({
+      ...each,
+      result: pressed(each.draft, each.entry, writingOn(each.board)),
+      places: placesFor(each, partOf(each.entry).text),
+    }));
+    const lastOf = (draft: string, item: number | undefined): Typed | undefined =>
+      typedIn(draft)
+        .filter((each) => each.entry.item === item && moves(each.entry))
+        .at(-1);
+    const sharedPress = (result: Pressed, entry: Written): boolean =>
+      "draft" in result && ((last) => last !== undefined && !isAloneOn(last) && isDeepEqual(actionOf(last.entry), actionOf(tidy(entry))))(lastOf(result.draft, entry.item));
+    const reached = {
+      rewritten: cases.some(({ entry, result }) => sharedPress(result, entry)),
+      wordsRunOn: cases.some(({ result, places }) => "refused" in result && places.staying.length === 1 && places.shared && !places.fits),
+      carriedRunOn: cases.some(({ result, places }) => "refused" in result && places.staying.length === 1 && places.shared && places.fits && places.carried),
+      twoStay: cases.some(({ result, places }) => "refused" in result && places.staying.length > 1),
+      writtenAfter: cases.some(
+        ({ entry, ordinals, result }) =>
+          "draft" in result &&
+          ((theirs) => theirs.length > 1 && theirs.at(-1) !== undefined && isAloneOn(theirs.at(-1) as Typed) && theirs.slice(0, -1).some((each) => !isAloneOn(each)))(
+            replacedTyped(result.draft, entry, ordinals),
+          ),
+      ),
+      superseding: cases.some(
+        ({ draft, entry, ordinals, result }) =>
+          "draft" in result &&
+          entry.item === HEAD &&
+          replacedIn(draft, entry, ordinals).some((each) => each.item !== HEAD) &&
+          replacedIn(result.draft, entry, ordinals).every((each) => each.item === HEAD),
+      ),
+      supersededInPlace: cases.some(({ entry, result }) => entry.item === HEAD && sharedPress(result, entry)),
+    };
+
+    expect(reached).toEqual({
+      rewritten: true,
+      wordsRunOn: true,
+      carriedRunOn: true,
+      twoStay: true,
+      writtenAfter: true,
+      superseding: true,
+      supersededInPlace: true,
+    });
   });
 
   test("of a note is refused only where the fold accepts it at no place in the draft, and goes at the latest of the item's lines and the end it accepts it at", () => {
@@ -783,10 +1020,6 @@ describe("a press, judged by the fold", () => {
       { numRuns: 600 },
     );
   });
-
-  /** Whether an entry's event takes words, in an argument of its own or its payload's. */
-  const takesWords = (entry: Written): boolean =>
-    Object.values((ruleOf(entry) as { args?: Readonly<Record<string, unknown>> } | undefined)?.args ?? {}).some((type) => type === "words" || type === "payload");
 
   test("of an entry that moves the item's state, whose event takes words and that gives none, keeps the words typed on the references it replaces", () => {
     fc.assert(
@@ -1089,22 +1322,6 @@ describe("a press taken back, judged by the fold", () => {
 describe("a take-back reaching every answer of an item, judged by the fold", () => {
   /** The letters a question offers. */
   const lettersOf = (item: number): readonly string[] => (responseOf(item)?.options ?? []).map((option) => option.letter);
-
-  /** The question a superseding board raises to supersede item 5, picking as 5 does from the same options. */
-  const HEAD = 7;
-
-  /** A board as `BOARD` gives it, item 5 open, then a question raised that supersedes 5, its options letter for letter 5's. */
-  const SUPERSEDED_BOARD = fc
-    .array(fc.record({ state: fc.constantFrom("open", "active", "closed"), owner: fc.constantFrom(AGENT, "user") }), {
-      minLength: ITEM_COUNT,
-      maxLength: ITEM_COUNT,
-    })
-    .map((raised) =>
-      fold(MODEL, [
-        ...boardEvents(raised.map((each, k) => (k === 4 ? { ...each, state: "open" as const } : each))),
-        decision({ response: PICK_ANY, supersedes: [5] }),
-      ]),
-    );
 
   /**
    * What a take-back is aimed at: the board, the item the pane draws and

@@ -26,7 +26,9 @@ import {
 } from "../../../src/items/draft-references.ts";
 import type { TakenBack } from "../../../src/items/draft-references.ts";
 import { fold, step } from "../../../src/items/fold.ts";
-import { ARG_TYPE, answerRuleOf, argOfType } from "../../../src/protocol/item-model.ts";
+import { answerReadingOf } from "../../../src/items/shapes.ts";
+import { isObject } from "../../../src/json/fields.ts";
+import { ARG_TYPE, answerRuleOf, argOfType, eventOfWords } from "../../../src/protocol/item-model.ts";
 import { GRAMMAR } from "../../../src/protocol/reference-grammar.ts";
 import { eventsIn } from "../../../src/protocol/references.ts";
 import type { PersonEntry } from "../../../src/protocol/references.ts";
@@ -363,16 +365,119 @@ const holdsStuck = (model: ItemShape, view: RenderView<ItemShape>, draft: string
     .filter(({ items }) => items.includes(id))
     .some(({ entry }) => reads(model, withoutEventIn(model, GRAMMAR, draft, entry, { board: view.board }), entry));
 
-/**
- * Whether the draft holds a reference the fold applies to item `id`
- * written on another id, a superseded question's answer the fold moves to
- * its head, which the writer doesn't find to replace under the head's id.
- */
-const holdsMoved = (model: ItemShape, view: RenderView<ItemShape>, id: number): boolean =>
-  appliedIn(model, view, view.draft).some(({ entry, items }) => items.includes(id) && entry.item !== id);
+/** An entry as the fold decides it on the item it names on the board: the person's words as the event the item's kind reads them as. */
+const decidedOn = (model: ItemShape, board: Board<ItemShape>, entry: PersonEvent | PersonEntry<ItemShape>): EventOf | undefined =>
+  "verb" in entry
+    ? (entry as EventOf)
+    : ((item) => (item === undefined ? undefined : eventOfWords(model, item.kind, { ...entry, in: "" } as ItemWords, answerReadingOf(item.response ?? undefined))))(
+        board.items.find((each) => each.id === entry.item),
+      );
+
+/** The words an event gives, in its words argument or its payload's, where it gives some. */
+const wordsGiven = (model: ItemShape, event: EventOf | undefined): string | undefined => {
+  const rule = event === undefined ? undefined : model.events[event.verb];
+  const arg = rule === undefined ? undefined : argOfType(rule, ARG_TYPE.words);
+  const payload = rule === undefined ? undefined : event?.args?.[argOfType(rule, ARG_TYPE.payload) ?? ""];
+  const said = (arg === undefined ? undefined : event?.args?.[arg]) ?? (isObject(payload) ? payload["words"] : undefined);
+
+  return typeof said === "string" ? said : undefined;
+};
+
+/** Whether a press replaces an entry: both move the item's state, from a state in common. */
+const replacesOn = (model: ItemShape, press: EventOf | undefined, entry: EventOf | undefined): boolean =>
+  ((a, b) => a?.to !== undefined && b?.to !== undefined && (a.from ?? []).some((state) => (b.from ?? []).includes(state)))(
+    press === undefined ? undefined : model.events[press.verb],
+    entry === undefined ? undefined : model.events[entry.verb],
+  );
 
 /** Whether an event moves its item's state, a transition with a state it goes to. */
-const movesState = (model: ItemShape, verb: string): boolean => model.events[verb]?.to !== undefined;
+const movesOn = (model: ItemShape, event: EventOf | undefined): boolean => event !== undefined && model.events[event.verb]?.to !== undefined;
+
+/**
+ * What the fold makes of item `id`, stepping entries onto the view's
+ * board in turn in the running turn: whether it takes the press, the
+ * entry at `at`, as the item's last accepted event that moves its state,
+ * not an equal one typed before it, the item then in the state its event
+ * moves it to; and how many entries on the item it accepts that the press
+ * doesn't replace.
+ */
+const settledWith = (
+  model: ItemShape,
+  view: RenderView<ItemShape>,
+  entries: readonly (PersonEvent | PersonEntry<ItemShape>)[],
+  at: number,
+  id: number,
+  press: EventOf | undefined,
+): Readonly<{ takes: boolean; others: number }> => {
+  const boards = entries.reduce<readonly Board<ItemShape>[]>(
+    (sofar, entry) => [...sofar, step(model, sofar.at(-1) ?? view.board, { ...entry, in: view.running ?? "" } as EventOf<ItemShape> | ItemWords, view)],
+    [view.board],
+  );
+  const after = boards.at(-1) ?? view.board;
+  const before = boards[at]?.accepted.length ?? 0;
+  const theirs = after.accepted.slice(view.board.accepted.length).filter((each) => each.item === id);
+
+  return {
+    takes:
+      press !== undefined &&
+      (boards[at + 1]?.accepted.length ?? 0) > before &&
+      after.accepted.findLastIndex((each, n) => n >= view.board.accepted.length && each.item === id && movesOn(model, each.event)) === before &&
+      after.items.find((each) => each.id === id)?.state === model.events[press.verb]?.to,
+    others: theirs.filter((each) => !replacesOn(model, press, each.event)).length,
+  };
+};
+
+/**
+ * How a press that moves item `id`'s state meets the references it
+ * replaces, by the draft's entries as the fold applies them: how many stay
+ * between words, as `withoutEvent` leaves them; and whether it may be
+ * refused: one stays, and the fold, the others taken out, takes the press
+ * neither after them at the draft's end nor in place of the last that
+ * stays, or the press may not go there, as where a reference of the item
+ * after it moves its state, where the press gives words or would carry
+ * words typed on one it takes out, either running on into the words after
+ * the one between words, or where the fold there accepts fewer of the
+ * item's other entries than at the end.
+ */
+const meetsStaying = (
+  model: ItemShape,
+  view: RenderView<ItemShape>,
+  id: number,
+  event: PersonEvent | PersonEntry<ItemShape>,
+): Readonly<{ staying: number; refusable: boolean }> => {
+  const press = decidedOn(model, view.board, event);
+  const applied = appliedIn(model, view, view.draft);
+  const between = (entry: PersonEntry<ItemShape>): boolean => reads(model, withoutEventIn(model, GRAMMAR, view.draft, entry, { board: view.board }), entry);
+  const replaced = applied.flatMap((each, n) => (each.items.includes(id) && replacesOn(model, press, decidedOn(model, view.board, each.entry)) ? [n] : []));
+  const staying = replaced.filter((n) => ((each) => each !== undefined && between(each.entry))(applied[n]));
+  const gone = new Set(replaced.filter((n) => !staying.includes(n)));
+  const kept = applied.flatMap((each, n) => (gone.has(n) ? [] : [{ entry: each.entry, items: each.items, n }]));
+  const at = staying.at(-1);
+  const end = settledWith(model, view, [...kept.map((each) => each.entry), event], kept.length, id, press);
+  const there =
+    at === undefined
+      ? undefined
+      : settledWith(
+          model,
+          view,
+          kept.map((each) => (each.n === at ? event : each.entry)),
+          kept.findIndex((each) => each.n === at),
+          id,
+          press,
+        );
+  const rule = press === undefined ? undefined : model.events[press.verb];
+  const takesWords = rule !== undefined && (argOfType(rule, ARG_TYPE.words) !== undefined || argOfType(rule, ARG_TYPE.payload) !== undefined);
+  const carried = takesWords && [...gone].some((n) => ((each) => each !== undefined && wordsGiven(model, decidedOn(model, view.board, each.entry)) !== undefined)(applied[n]));
+  const later = at !== undefined && kept.some((each) => each.n > at && each.items.includes(id) && movesOn(model, decidedOn(model, view.board, each.entry)));
+
+  return {
+    staying: staying.length,
+    refusable:
+      there !== undefined &&
+      !end.takes &&
+      (!there.takes || later || wordsGiven(model, press) !== undefined || carried || there.others < end.others),
+  };
+};
 
 /**
  * The draft after a take-back press, as the writer takes it, against the
@@ -473,7 +578,7 @@ describe("the renderer's invariants", () => {
         );
       });
 
-      test("each press the draft writer writes into the view's draft, against the view's board as the log has it: an event or a completed ask written in, never refused but as unaccepted, for one moving the item's state while a reference on it stays between words or is written on a superseded question's id; a take-back written, never refused, leaving its row no longer picked by the fold's reading, but where the writer names an answer on the row's item kept, or, for a control's or a note's, where a reference on it stays between words; and a letter's or the words' take-back leaving every other option the answer picked still picked", () => {
+      test("each press the draft writer writes into the view's draft, against the view's board as the log has it: an event or a completed ask written in, never refused but as unaccepted, for one moving the item's state where a reference it replaces stays between words and the fold takes the press neither at the draft's end nor in that one's place, or it can't go there, as where words would go with it; a take-back written, never refused, leaving its row no longer picked by the fold's reading, but where the writer names an answer on the row's item kept, or, for a control's or a note's, where a reference on it stays between words; and a letter's or the words' take-back leaving every other option the answer picked still picked", () => {
         fc.assert(
           fc.property(viewArb(model, settings), (view) => {
             const scene = sceneOf(view);
@@ -483,10 +588,9 @@ describe("the renderer's invariants", () => {
               const queued = queuedOn(model, view.board, view, item.id);
               const before = queued.map((each) => each.event);
               const letters = (item.response?.options ?? []).map((option) => `${OPTION}.${option.letter}`);
-              const isStuck = holdsStuck(model, view, view.draft, item.id) || holdsMoved(model, view, item.id);
-              // A press the writer can't write while a reference on the item it would replace stays between words, or is written on a superseded id: one moving the item's state, refused as unaccepted.
+              // A press the writer can't write while a reference on the item it would replace stays between words, as `meetsStaying` tells: refused as unaccepted.
               const written = (event: PersonEvent | PersonEntry<ItemShape>) =>
-                ((result) => "draft" in result || (isStuck && "verb" in event && movesState(model, event.verb) && result.refused === "unaccepted"))(
+                ((result) => "draft" in result || (result.refused === "unaccepted" && meetsStaying(model, view, item.id, event).refusable))(
                   pressedIn(model, GRAMMAR, view.draft, event, writing),
                 );
 
@@ -522,6 +626,30 @@ describe("the renderer's invariants", () => {
           }),
           RUNS,
         );
+      });
+
+      test("the random views reach a press refused as `meetsStaying` excuses it, and one written in place of a reference between words", () => {
+        const presses = fc.sample(viewArb(model, settings), { numRuns: 300, seed: 1 }).flatMap((view) =>
+          view.board.items.flatMap((item) =>
+            targetsOf(render(item, "card", sceneOf(view))).flatMap(({ press }) =>
+              ((event) =>
+                event === undefined
+                  ? []
+                  : [{ view, item, event, result: pressedIn(model, GRAMMAR, view.draft, event, { board: view.board }), meets: meetsStaying(model, view, item.id, event) }])(
+                "event" in press ? press.event : "ask" in press ? askedWith(press.ask, WORDS) : undefined,
+              ),
+            ),
+          ),
+        );
+        const excused = presses.some(({ result, meets }) => "refused" in result && meets.refusable);
+        const inPlace = presses.some(
+          ({ view, event, result, meets }) =>
+            "draft" in result &&
+            meets.staying > 0 &&
+            ((reference) => reference !== undefined && result.draft.includes(`, ${reference}, ${AFTER}`))(referenceOf(model, GRAMMAR, event, { board: view.board })),
+        );
+
+        expect({ excused, inPlace }).toEqual({ excused: true, inPlace: true });
       });
 
       test("with nothing queued, every press gives its transition's event, the words it takes asked for rather than given", () => {

@@ -18,17 +18,23 @@
 // a state replaces the item's references whose events also move it, from
 // a state the press's event fires from, as the model's `from` gives them,
 // so a reopen, which fires from closed, stays before an answer; the item's
-// notes and every other item's references stay as typed. A reference is
-// taken off its line only where every other reference, on that line and
-// after it, then reads as it did; where it can't be, it stays, till
-// another taken off the line frees it. Where the
-// last one a press replaces stands alone on its line, and none of the
-// item's references after it moves its state, the new one takes its
-// place, the line's indent and closing punctuation kept, with the words
-// typed there, or the letters or control's word, where one reference
-// states both and it does what the press does, but not words the fold
-// reads as a pick; else it goes on a line of its own at the draft's end,
-// after them, or before a fenced code block left open there. The words and context typed on references the press took
+// notes and every other item's references stay as typed. The item's
+// references are those the fold applies to it, a superseded question's
+// among them, and the new one is written on the item's own id. A reference
+// is taken off its line only where every other reference, on that line
+// and after it, then reads as it did; where it can't be, it stays, till
+// another taken off the line frees it. The new one takes the place of the
+// last one a press replaces that can't be taken off, the others taken
+// off, or, where every one can, of the last where it stands alone on its
+// line, where none of the item's references after it moves its state, the
+// line's indent and closing punctuation kept, with the words typed there,
+// or the letters or control's word, where one reference states both and
+// it does what the press does, but not words the fold reads as a pick; on
+// a line it shares, only where every other reference then reads as it
+// did; and only where the fold then accepts as many of the item's other
+// entries as with the new one at the end. Else it goes on a line of its
+// own at the draft's end, after them, or before a fenced code block left
+// open there. The words and context typed on references the press took
 // off go with the new one, where one reference states them. A note goes
 // at the latest place the fold, stepping the draft's entries, accepts it:
 // after the item's last reference that opens it, or before the first that
@@ -567,17 +573,41 @@ const inPlaceBody = (model: ItemShape, grammar: Grammar, body: string, reference
     body.slice(0, reference.start) + text + body.slice(reference.end),
   );
 
+/**
+ * A draft with a reference's text rewritten where it stands on a line it
+ * shares, where every reference on the line and on every other line then
+ * reads as it did but the one rewritten, which reads as the text alone;
+ * undefined where one would read otherwise, as where the text's words
+ * would run on into prose after it.
+ */
+const sharedInPlace = (model: ItemShape, grammar: Grammar, lines: readonly Line[], at: Placed, text: string): string | undefined => {
+  const row = lines[at.row];
+  const before = draftOf(lines);
+  const k = allPlaced(model, grammar, lines).findIndex((placed) => keyOf(placed.row, placed.reference) === keyOf(at.row, at.reference));
+  const after = row === undefined ? undefined : draftOf(lines.with(at.row, { ...row, body: row.body.slice(0, at.reference.start) + text + row.body.slice(at.reference.end) }));
+
+  return after !== undefined && k >= 0 && sameJson(readingOf(model, grammar, after), readingOf(model, grammar, before).with(k, lineReading(model, grammar, text)[0]))
+    ? after
+    : undefined;
+};
+
 /** Where a press goes: the draft with it written in, and the reference it wrote. */
 type Placement = Readonly<{ draft: string; text: string }>;
 
 /**
  * The places a press of an entry that moves the item's state may go, the
- * first the one to try first: in place of the last of the item's
- * references it replaces, where that one stands alone on its line and no
- * reference of the item after it moves its state, the others taken off;
- * and on a line of its own at the draft's end, every one it replaces
- * taken off. Each keeps what it can of what was typed on those taken off,
- * and in place what the line said, as `keptText` keeps it.
+ * first the one to try first: where some of the item's references it
+ * replaces can't be taken off, every other one taken off, in place of the
+ * last that stays, alone on its line or, rewritten where it stands,
+ * leaving every other reference reading as it did; where every one can,
+ * in place of the last, the others taken off, where it stands alone on
+ * its line; each where no reference of the item after it moves its
+ * state; and on a line of its own at the draft's end, every one it
+ * replaces that can be taken off taken off. The item's
+ * references are those the fold applies to it, as `appliedTo` finds them,
+ * a superseded question's among them. Each keeps what it can of what was
+ * typed on those taken off, and in place what the line said, as `keptText`
+ * keeps it.
  */
 const movingPlacements = (
   model: ItemShape,
@@ -588,23 +618,20 @@ const movingPlacements = (
   written: Readonly<{ text: string; said: Said }>,
 ): readonly Placement[] => {
   const replacedIn = (each: string): readonly Placed[] =>
-    placedOf(model, grammar, each, on.item).filter((placed) => replaces(model, on, press, placed.entry));
-  const theirs = placedOf(model, grammar, draft, on.item);
-  const lastAt = theirs.findLastIndex((placed) => replaces(model, on, press, placed.entry));
-  const last = theirs[lastAt];
+    appliedPlaced(model, grammar, on.board, each, on.item).filter((placed) => replaces(model, on, press, placed.entry));
+  const last = replacedIn(draft).at(-1);
   const line = last === undefined ? undefined : linesOf(model, grammar, draft)[last.row];
-  const inPlace =
-    last !== undefined &&
-    line !== undefined &&
-    isAlone(grammar, line.body, last.reference) &&
-    !theirs.slice(lastAt + 1).some((placed) => moves(model, on, placed.entry));
+  const stripped = takenEach(model, grammar, draft, replacedIn);
+  const staying = replacedIn(stripped.draft).length > 0;
+  const alone = last !== undefined && line !== undefined && isAlone(grammar, line.body, last.reference);
   const ownWith = (carried: Carried): string => withCarried(model, grammar, written, carried) ?? written.text;
-  const atEnd = ((kept): Placement => ((own) => ({ draft: readEnd(grammar, kept.draft, own), text: own }))(ownWith(carriedOf(model, on, kept.taken))))(
-    takenEach(model, grammar, draft, replacedIn),
-  );
+  const atEnd = ((own): Placement => ({ draft: readEnd(grammar, stripped.draft, own), text: own }))(ownWith(carriedOf(model, on, stripped.taken)));
   const inItsPlace = (): Placement | undefined => {
-    const kept = takenEach(model, grammar, draft, (each) => replacedIn(each).slice(0, -1));
+    const kept = staying ? stripped : takenEach(model, grammar, draft, (each) => replacedIn(each).slice(0, -1));
     const at = replacedIn(kept.draft).at(-1);
+    const after = ((theirs) => theirs.slice(theirs.findIndex((placed) => at !== undefined && keyOf(placed.row, placed.reference) === keyOf(at.row, at.reference)) + 1))(
+      appliedPlaced(model, grammar, on.board, kept.draft, on.item),
+    );
     const lines = linesOf(model, grammar, kept.draft);
     const row = at === undefined ? undefined : lines[at.row];
     const carried = carriedOf(model, on, kept.taken);
@@ -615,14 +642,37 @@ const movingPlacements = (
         ? written.text
         : ownWith({ words: [...carried.words, ...ownWords(model, on, said)], ...((context) => (context === undefined ? {} : { context }))(carried.context ?? said.context) });
     const text = merged !== undefined && sameJson(actionIn(model, grammar, on, merged), actionIn(model, grammar, on, written.text)) ? merged : own;
+    const lone = at !== undefined && row !== undefined && isAlone(grammar, row.body, at.reference);
+    const shared = at === undefined || lone ? undefined : sharedInPlace(model, grammar, lines, at, text);
 
-    return at === undefined || row === undefined
+    return at === undefined || row === undefined || after.some((placed) => moves(model, on, placed.entry))
       ? undefined
-      : { draft: draftOf(lines.with(at.row, { ...row, body: inPlaceBody(model, grammar, row.body, at.reference, text) })), text };
+      : lone
+        ? { draft: draftOf(lines.with(at.row, { ...row, body: inPlaceBody(model, grammar, row.body, at.reference, text) })), text }
+        : shared === undefined
+          ? undefined
+          : { draft: shared, text };
   };
 
-  return [...(inPlace ? [inItsPlace()].flatMap((placement) => placement ?? []) : []), atEnd];
+  const others = (placement: Placement): number => othersAccepted(model, grammar, on, press, placement.draft);
+
+  return [
+    ...(staying || alone ? [inItsPlace()].flatMap((placement) => (placement === undefined || others(placement) < others(atEnd) ? [] : [placement])) : []),
+    atEnd,
+  ];
 };
+
+/**
+ * How many of the item's entries the press doesn't replace, a note or a
+ * reopen among them, the fold accepts on the item, stepping a draft's
+ * entries onto the board: a place for the press that has the fold accept
+ * fewer than another, as an in-place rewrite before a note on a task the
+ * press closes, costs the item what was typed after it.
+ */
+const othersAccepted = (model: ItemShape, grammar: Grammar, on: On, press: Entry, draft: string): number =>
+  projectedOf(model, grammar, on.board, draft)
+    .accepted.slice(on.board.accepted.length)
+    .filter((accepted) => accepted.item === on.item && !replaces(model, on, press, accepted.event as unknown as Entry)).length;
 
 /** An entry as the fold steps it. */
 const queuedOf = (entry: Entry): EventOf<ItemShape> | ItemWords => ({ ...entry, in: "" }) as EventOf<ItemShape> | ItemWords;
@@ -859,6 +909,10 @@ const appliedTo = (model: ItemShape, board: Board<ItemShape>, placed: readonly P
     { board, targets: [] },
   ).targets;
 
+/** Each reference on a draft that the fold applies to an item, as `appliedTo` finds it, in order: its own, and a superseded question's it applies to it. */
+const appliedPlaced = (model: ItemShape, grammar: Grammar, board: Board<ItemShape>, draft: string, item: number): readonly Placed[] =>
+  ((placed) => ((targets) => placed.filter((_, n) => targets[n] === item))(appliedTo(model, board, placed)))(allPlaced(model, grammar, linesOf(model, grammar, draft)));
+
 /**
  * The answers to an item on a draft's lines, each with the take-back's
  * change to it: each reference the fold applies to the item, as
@@ -891,7 +945,9 @@ const answersIn = (
  * but those rewritten, each of which reads as its text alone; else each in
  * turn where that holds, one that wouldn't staying as typed. Only the
  * references' own text changes, so how the line opens, and so every other
- * line, reads as it did; the line is read once where all of them fit.
+ * line, reads as it did. Where all of them fit, it reads two lines once
+ * each, the line as typed and the line with every rewrite spliced in, and
+ * each rewrite's text alone.
  */
 const rewrittenLine = (model: ItemShape, grammar: Grammar, line: Line, row: number, texts: ReadonlyMap<string, string>): string => {
   const edits = line.references.flatMap((reference, k) => ((text) => (text === undefined ? [] : [{ reference, k, text }]))(texts.get(keyOf(row, reference))));
@@ -917,8 +973,10 @@ const rewrittenLine = (model: ItemShape, grammar: Grammar, line: Line, row: numb
  * couldn't change are named kept: one whose rewrite would change how
  * another reference on its line reads, and one that can't be taken off,
  * as where words before it would run on into prose after it, `13: rotated
- * it, 12.A, thanks`, or where taking its line out would move another into
- * a list item's or a block quote's block or out of one.
+ * it, 12.A, thanks`, where taking its line out would move another into a
+ * list item's or a block quote's block or out of one, or where its line,
+ * the answer off, would open a fence round the lines after it,
+ * `` 12.A, ``` `` less A.
  */
 const answersTakenBack = (
   model: ItemShape,
