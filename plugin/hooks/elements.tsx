@@ -6,7 +6,7 @@
 import type { EngineInterface, RenderNode } from "claude-code";
 
 import type { Given, Lead } from "../src/views/box.ts";
-import { codeSpans } from "../src/views/layout.ts";
+import { codeSpans, spanStyle } from "../src/views/layout.ts";
 import type { ItemLink, NotesMode } from "../src/views/view.ts";
 import type { Settings } from "../types/index.d.ts";
 
@@ -125,11 +125,7 @@ export const inlineOf =
     const { Text } = elements;
 
     return codeSpans(line).map((part, n) => (
-      <Text
-        key={`${key}-${n}`}
-        {...props}
-        {...(part.isCode ? { color: s.colors.code } : {})}
-      >
+      <Text key={`${key}-${n}`} {...props} {...spanStyle(part, s.colors.code)}>
         {part.text}
       </Text>
     ));

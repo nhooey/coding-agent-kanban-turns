@@ -55,6 +55,9 @@ function doneRow(
 
   return (
     <Box key={`${refOf(item)}.row`}>
+      {/* The bar is the row's gutter, not its lead: a mark in the settled
+          colour, as a Done item's option gutter lights in it, which
+          nothing presses, so it stays plain Text outside the row's press. */}
       <Text key={`${refOf(item)}.bar`} color={s.colors.settled}>
         {s.marks["settled-bar"]}
       </Text>

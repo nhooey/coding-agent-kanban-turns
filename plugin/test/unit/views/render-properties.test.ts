@@ -16,7 +16,7 @@ import fc from "fast-check";
 
 import type { Board } from "../../../src/items/board.ts";
 import { derived } from "../../../src/items/derived.ts";
-import { pressedIn, withEventIn, withoutEventIn } from "../../../src/items/draft-references.ts";
+import { pressedIn, referenceOf, withEventIn, withoutEventIn, withoutWordsIn } from "../../../src/items/draft-references.ts";
 import { fold, step } from "../../../src/items/fold.ts";
 import { ARG_TYPE, answerRuleOf, argOfType } from "../../../src/protocol/item-model.ts";
 import { GRAMMAR } from "../../../src/protocol/reference-grammar.ts";
@@ -124,19 +124,61 @@ const isHeld = (model: ItemShape, board: Board<ItemShape>, view: RenderView<Item
   );
 };
 
-/** A random view of a random log: a draft of the person's entries on its items, each one they may fire, and a running turn or none. */
+/** Words that stand in for an option's letter in a reference of words, replaced once it's written. */
+const STAND_IN = "stand-in";
+
+/**
+ * A line the person types by hand, as the writer never writes it: a
+ * transition's reference alone, which may repeat one the draft already
+ * holds, on an even pick; an option's letter typed as words, `1: A`, on an
+ * odd one; none where the item has neither.
+ */
+const typedLine = (model: ItemShape, board: Board<ItemShape>, item: Item, pick: number): readonly string[] => {
+  const choices = firable(model, board, item);
+  const choice = choices[pick % Math.max(1, choices.length)];
+  const options = item.response?.options ?? [];
+  const letter = options[pick % Math.max(1, options.length)]?.letter;
+  const line =
+    pick % 2 === 0
+      ? choice === undefined
+        ? undefined
+        : referenceOf(model, GRAMMAR, choice.entry, { board })
+      : letter === undefined
+        ? undefined
+        : referenceOf(model, GRAMMAR, { item: item.id, by: model.person, words: STAND_IN }, { board })?.replace(STAND_IN, letter);
+
+  return line === undefined ? [] : [line];
+};
+
+/**
+ * A random view of a random log: a draft of the person's entries on its
+ * items, each one they may fire, written by the writer, then lines typed
+ * by hand after them; and a running turn or none.
+ */
 const viewArb = (model: ItemShape, settings: RenderSettings): fc.Arbitrary<RenderView<ItemShape>> =>
   fc
-    .tuple(logArb(model), fc.array(fc.nat(), { maxLength: 4 }), fc.option(fc.constantFrom(...TURNS), { nil: undefined }))
-    .map(([log, picks, running]) => {
+    .tuple(
+      logArb(model),
+      fc.array(fc.nat(), { maxLength: 4 }),
+      fc.array(fc.nat(), { maxLength: 3 }),
+      fc.option(fc.constantFrom(...TURNS), { nil: undefined }),
+    )
+    .map(([log, picks, typed, running]) => {
       const board = fold(model, log);
-      const draft = picks.reduce((sofar, pick) => {
-        const item = board.items[pick % Math.max(1, board.items.length)];
+      const itemOf = (pick: number) => board.items[pick % Math.max(1, board.items.length)];
+      const written = picks.reduce((sofar, pick) => {
+        const item = itemOf(pick);
         const choices = item === undefined ? [] : firable(model, board, item);
         const choice = choices[pick % Math.max(1, choices.length)];
 
         return choice === undefined ? sofar : withEventIn(model, GRAMMAR, sofar, choice.entry, { board });
       }, "");
+      const lines = typed.flatMap((pick) => {
+        const item = itemOf(pick);
+
+        return item === undefined ? [] : typedLine(model, board, item, pick);
+      });
+      const draft = [written.trimEnd(), ...lines].filter((line) => line !== "").join("\n");
 
       return { site: SITE, model, board, draft, settings, ...(running === undefined ? {} : { running }) };
     });
@@ -181,8 +223,9 @@ const isPicked = (model: ItemShape, queued: readonly EventOf<ItemShape>[], part:
  * the log has it, with none of the draft's entries stepped onto it, since
  * a press's entry takes the place of the draft's own on its item: an
  * event it accepts on the item as given; an ask whose event it accepts
- * once the words are in, and not before; an entry of the draft, as its parse reads it, that the fold
- * accepts on the item, to take out; or the item itself, to open.
+ * once the words are in, and not before; an entry of the draft, as its
+ * parse reads it, that the fold accepts on the item, to take out or to
+ * take its words off; or the item itself, to open.
  */
 const isTaken = (model: ItemShape, board: Board<ItemShape>, queued: readonly Queued[], item: Item, press: Press): boolean =>
   "open" in press
@@ -190,9 +233,26 @@ const isTaken = (model: ItemShape, board: Board<ItemShape>, queued: readonly Que
     : "event" in press
       ? accepts(model, board, press.event, item.id)
       : "ask" in press
-        ? !isDeepStrictEqual(askedWith(model, press.ask, WORDS), press.ask.event) &&
-          accepts(model, board, askedWith(model, press.ask, WORDS), item.id)
-        : queued.some((each) => isDeepStrictEqual(each.entry, press.unqueue));
+        ? !isDeepStrictEqual(askedWith(press.ask, WORDS), press.ask.event) && accepts(model, board, askedWith(press.ask, WORDS), item.id)
+        : ("unqueue" in press ? press.unqueue : [press.unsay]).length > 0 &&
+          ("unqueue" in press ? press.unqueue : [press.unsay]).every((entry) =>
+            queued.some((each) => isDeepStrictEqual(each.entry, entry)),
+          );
+
+/** The draft after a take-back press, as the writer takes it, against the board as the log has it, each entry in turn; undefined for any other press. */
+const takenBack = (model: ItemShape, view: RenderView<ItemShape>, press: Press): string | undefined =>
+  "unqueue" in press
+    ? press.unqueue.reduce((draft, entry) => withoutEventIn(model, GRAMMAR, draft, entry, { board: view.board }), view.draft)
+    : "unsay" in press
+      ? withoutWordsIn(model, GRAMMAR, view.draft, press.unsay, { board: view.board })
+      : undefined;
+
+/** The line of a layout's text form each row a press reaches opens on, in `targetsOf`'s order: the head's first, then each control's. */
+const rowStarts = (layout: Layout): readonly number[] => {
+  const above = rowHeight(layout.head) + layout.lines.reduce((sum, spans) => sum + heightOf(spansText(spans)), 0);
+
+  return [0, ...layout.controls.map((_, n) => above + layout.controls.slice(0, n).reduce((at, each) => at + rowHeight(each), 0))];
+};
 
 /** How many lines a text takes. */
 const heightOf = (text: string): number => text.split("\n").length;
@@ -207,7 +267,7 @@ const targetsOf = (layout: Layout): readonly Target[] => [layout.head, ...layout
 describe("the renderer's invariants", () => {
   for (const { name, model, settings } of MODELS) {
     describe(`over ${name} item model`, () => {
-      test("the random views draw drafts that pick rows, and running turns that hold items being reassessed", () => {
+      test("the random views draw drafts that pick rows, with lines typed by hand that name an item twice, and running turns that hold items being reassessed", () => {
         const views = fc.sample(viewArb(model, settings), { numRuns: 300, seed: 1 });
         const drawn = views.map((view) => {
           const scene = sceneOf(view);
@@ -216,6 +276,13 @@ describe("the renderer's invariants", () => {
         });
 
         expect(drawn.flat().some((layout) => layout.controls.some((target) => target.chosen))).toBe(true);
+        expect(
+          views.some((view) => {
+            const items = eventsIn(model, GRAMMAR, view.draft).map(({ entry }) => entry.item);
+
+            return new Set(items).size < items.length;
+          }),
+        ).toBe(true);
         expect(drawn.flat().some((layout) => layout.density === "line")).toBe(true);
         expect(views.some((view) => view.running !== undefined)).toBe(true);
       });
@@ -255,7 +322,7 @@ describe("the renderer's invariants", () => {
         );
       });
 
-      test("each press the draft writer writes into the view's draft, against the view's board as the log has it: an event or a completed ask written in, never refused, and a take-back taking its entry out", () => {
+      test("each press the draft writer writes into the view's draft, against the view's board as the log has it: an event or a completed ask written in, never refused, and a take-back leaving its row no longer picked by the fold's reading", () => {
         fc.assert(
           fc.property(viewArb(model, settings), (view) => {
             const scene = sceneOf(view);
@@ -263,15 +330,22 @@ describe("the renderer's invariants", () => {
 
             return view.board.items.every((item) =>
               DENSITIES.every((density) =>
-                targetsOf(render(item, density, scene)).every(({ press }) =>
-                  "event" in press
+                targetsOf(render(item, density, scene)).every((target) => {
+                  const { press } = target;
+                  const after = takenBack(model, view, press);
+
+                  return "event" in press
                     ? "draft" in pressedIn(model, GRAMMAR, view.draft, press.event, writing)
                     : "ask" in press
-                      ? "draft" in pressedIn(model, GRAMMAR, view.draft, askedWith(model, press.ask, WORDS), writing)
-                      : "unqueue" in press
-                        ? withoutEventIn(model, GRAMMAR, view.draft, press.unqueue, writing) !== view.draft
-                        : true,
-                ),
+                      ? "draft" in pressedIn(model, GRAMMAR, view.draft, askedWith(press.ask, WORDS), writing)
+                      : after === undefined ||
+                        (after !== view.draft &&
+                          !isPicked(
+                            model,
+                            queuedOn(model, view.board, { ...view, draft: after }, item.id).map((each) => each.event),
+                            partOf(target, item.id),
+                          ));
+                }),
               ),
             );
           }),
@@ -294,7 +368,7 @@ describe("the renderer's invariants", () => {
                   transition !== undefined &&
                   ("event" in press
                     ? isDeepStrictEqual(press.event, transition.entry)
-                    : "ask" in press && isDeepStrictEqual(askedWith(model, press.ask, WORDS), transition.entry))
+                    : "ask" in press && isDeepStrictEqual(askedWith(press.ask, WORDS), transition.entry))
                 );
               }),
             );
@@ -333,15 +407,18 @@ describe("the renderer's invariants", () => {
             return view.board.items.every((item) => {
               const card = render(item, "card", scene);
               const queued = queuedOn(model, view.board, view, item.id);
-              const above = rowHeight(card.head) + card.lines.reduce((sum, spans) => sum + heightOf(spansText(spans)), 0);
-              const rows = layoutText(card).split("\n").slice(above);
-              const starts = card.controls.map((_, n) => card.controls.slice(0, n).reduce((at, each) => at + rowHeight(each), 0));
+              const lines = layoutText(card).split("\n");
+              const [, ...starts] = rowStarts(card);
+              const keys = card.controls.map((target) => target.key);
 
               return (
                 isDeepStrictEqual(
                   card.controls,
                   cardControls(item, scene).map(({ control, mark }) => controlRow(control, mark)),
                 ) &&
+                // On the layout: one target per control, each its own key,
+                // its lead one mark and, for an option, its letter alone.
+                new Set(keys).size === keys.length &&
                 card.controls.every((target, n) => {
                   const part = partOf(target, item.id);
                   const picked = isPicked(
@@ -349,11 +426,13 @@ describe("the renderer's invariants", () => {
                     queued.map((each) => each.event),
                     part,
                   );
+                  const isOption = (item.response?.options ?? []).some((option) => option.letter === part);
 
                   return (
                     target.chosen === picked &&
+                    isDeepStrictEqual(target.lead.slice(1), isOption ? [part] : []) &&
                     (target.lead[0] ?? "").trimEnd() === (picked ? settings.marks.chosen : ownEmoji(settings, item, part)) &&
-                    rows[starts[n] ?? -1] === `    ${leadText(target.lead)} ${spansText(target.text).split("\n")[0] ?? ""}`
+                    lines[starts[n] ?? -1] === `    ${leadText(target.lead)} ${spansText(target.text).split("\n")[0] ?? ""}`
                   );
                 })
               );
@@ -363,7 +442,7 @@ describe("the renderer's invariants", () => {
         );
       });
 
-      test("every row with a press, at every density, holds its lead inside its target: keyed by its site and item, its lead's parts none empty, written at its line's start", () => {
+      test("every row with a press, at every density, holds its lead inside its target: keyed by its site and item, its lead's parts none empty, written at the start of the row's own line", () => {
         fc.assert(
           fc.property(viewArb(model, settings), (view) => {
             const scene = sceneOf(view);
@@ -372,13 +451,14 @@ describe("the renderer's invariants", () => {
               DENSITIES.every((density) => {
                 const layout = render(item, density, scene);
                 const lines = layoutText(layout).split("\n");
+                const starts = rowStarts(layout);
 
                 return targetsOf(layout).every(
-                  (target) =>
+                  (target, n) =>
                     target.key.startsWith(`${SITE}.item-${item.id}`) &&
                     target.lead.length > 0 &&
                     target.lead.every((part) => part !== "") &&
-                    lines.some((line) => line.trimStart().startsWith(`${leadText(target.lead).trimStart()} `)),
+                    (lines[starts[n] ?? -1] ?? "").trimStart().startsWith(`${leadText(target.lead).trimStart()} `),
                 );
               }),
             );

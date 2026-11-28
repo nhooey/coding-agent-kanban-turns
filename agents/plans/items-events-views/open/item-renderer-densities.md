@@ -32,11 +32,13 @@ touches: [plugin/src/views/, plugin/hooks/, plugin/defaults/config.yaml, plugin/
   A press gives what its row stands for, and nothing else: the renderer writes no draft and sends nothing.
   `Press` is one of:
   - `{ event }`: the person's event, which the fold accepts as given;
-  - `{ ask: { event, arg } }`: an event that takes the person's words, the note's row's and the answer in words', which `askedWith` completes with them in its argument `arg`, and which the fold accepts once it is;
-  - `{ unqueue }`: a second press on a row the draft picks, which takes the pick back: the entry of the draft it is, as the draft's parse read it, its words with it; on a checkbox option with other letters picked, the press is an `event` answering with the rest instead;
+  - `{ ask: { event, arg, takes } }`: an event that takes the person's words, the note's row's and the answer in words', which `askedWith` completes with them in its argument `arg`, whose type in the model `takes` names: `words` for a note, `payload` for an answer, whose words are read as no pick, so words that read as a letter are refused where they're written, with the writer's reason, and never turned into letters by the renderer;
+  - `{ unqueue }`: a second press on a row the draft picks, which takes the pick back: every entry of the draft it stands for, as the draft's parse read them, their words with them, so a row two lines queue is taken back by one press; on a checkbox option with other letters picked, the press is an `event` answering with the rest instead;
+  - `{ unsay }`: a press on the answer in words' row where the queued answer picks letters too: the entry whose words come off, the letters kept and still chosen;
   - `{ open }`: the item a chip or a line opens.
 
   The caller writes the draft from the press and the view's board, which it already holds.
+  A press on an option the draft picks takes the answer's words back with it, `2: fine`, then B, then B again leaving the draft empty; while a closed item's reopen is queued, its card offers Reopen alone, the one control a closed item has; and once a note is queued, the note's row is its take-back.
   A row the draft picks says so, `chosen`, and the renderer decides what its press is.
   A person's control the spec's guards let them fire is offered even where it changes nothing, `↪️ To agent` on a task the agent already owns among them: the guard on `assign` is [the fold](item-event-reducer.md)'s to tighten, and the card follows it with no change of its own.
 - **One shape for every control.**
@@ -85,6 +87,7 @@ touches: [plugin/src/views/, plugin/hooks/, plugin/defaults/config.yaml, plugin/
 - **The status clause** names what the item's links point at, with the target's live state: `blocked by #12`, `blocked by shell b3f1 (running 2m)`, `frees #14`, `PR open, checks passing`.
   A harness entity or an artefact is drawn nowhere else: it gets no row of its own.
   A link is live while its target is open, or where its relation is one that closes its target: a closed blocker blocks nothing, and its clause is left out.
+  The clause naming what links to an item reads the linker's end the same way: a closed item that waited on it is freed by nothing, and is left out, unless its relation is one that closes its target.
   The clause names an item target by its id; a harness or artefact target is named by its type's own form once [harness-observations-as-events](harness-observations-as-events.md) gives the model its target types, and that node wires the form into the clause.
 - **Marks.**
   A kind's, a preset's and a state's glyph and the mark an id opens on, `#`, the spec's `item.id-mark`, are the protocol's, from the spec; the marks the pane adds, such as the chosen mark, the separators the clauses are joined by, `labels.separators`, and every colour are settings.
@@ -94,7 +97,7 @@ touches: [plugin/src/views/, plugin/hooks/, plugin/defaults/config.yaml, plugin/
 
 Checks:
 
-- `reply.tsx`, `item-box.tsx` and `answers.tsx` import none of the box's readers, by the name each is exported as, nor a reader's module whole, and hold no conditional, if, switch, comparison, logical expression or search but those an allow-list names, each one expression with its reason: a shape the engine or the core hands them narrowed, never a choice of what an item shows;
+- `reply.tsx`, `item-box.tsx`, `answers.tsx`, `elements.tsx` and `item-card.tsx` import none of the box's readers, by the name each is exported as, nor a reader's module whole, and hold no conditional, if, switch, comparison, logical expression, `!`, search, computed lookup, optional chain or default but those each module's allow-list names, each one expression written out whole with its reason: a shape the engine or the core hands them narrowed, never a choice of what an item shows;
 
 - unit tests in `plugin/test/unit/views/` for each density of a task and a question, open, active and closed, and as text;
 - a property test over random items that a card's controls are the transitions the person may fire on it, one control each, and that a closed item offers `reopen` alone;

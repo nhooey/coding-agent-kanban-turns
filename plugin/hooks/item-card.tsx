@@ -13,7 +13,7 @@
 
 import type { RenderNode } from "claude-code";
 
-import { LAYOUT } from "../src/views/layout.ts";
+import { LAYOUT, spanStyle } from "../src/views/layout.ts";
 import type { Layout, Press, Span, Target } from "../src/views/render.ts";
 import { leadText, spansText, underCells } from "../src/views/render-text.ts";
 import type { Settings } from "../types/index.d.ts";
@@ -24,7 +24,7 @@ function spanTexts(elements: Pick<Elements, "Text">, colors: Pick<Settings["colo
   const { Text } = elements;
 
   return spans.map((span, n) => (
-    <Text key={`${key}-${n}`} {...(span.isCode ? { color: colors.code } : {})}>
+    <Text key={`${key}-${n}`} {...spanStyle(span, colors.code)}>
       {span.text}
     </Text>
   ));

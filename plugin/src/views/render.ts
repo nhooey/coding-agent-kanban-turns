@@ -69,22 +69,32 @@ export type Span = Readonly<{ text: string; isCode: boolean }>;
 /** The person's event on an item, as a press gives it: no turn yet, which the fold reads it in once it's sent. */
 export type PersonEvent = Omit<EventOf<ItemShape>, "in">;
 
-/** What a press that asks for words gives once they're written: its event, with the words in its argument `arg`. */
-export type Ask = Readonly<{ event: PersonEvent; arg: string }>;
+/**
+ * What a press that asks for words gives once they're written: its event,
+ * with the words in its argument `arg`; and what that argument takes, its
+ * type in the model: words alone, as a note's, or an answer's payload,
+ * whose words sit beside its letters and are read as no pick, so words a
+ * draft would read as a letter are refused where they're written.
+ */
+export type Ask = Readonly<{ event: PersonEvent; arg: string; takes: string }>;
 
 /**
  * What a press gives, which the renderer writes nowhere and sends nowhere:
  * the person's event, `event`; an event that takes the person's words,
- * `ask`, which `askedWith` completes once they're written; the entry of
- * the draft a pick is, as the draft's parse read it, to take out of the
- * draft, its words with it, `unqueue`; or the item a chip or a line
- * opens, `open`. A caller writes the draft from the press and the view's
- * board, which the view already holds.
+ * `ask`, which `askedWith` completes once they're written; the entries of
+ * the draft a row's pick is, as the draft's parse read them, every note
+ * a note's row stands for among them, to take out of the draft, their
+ * words with them, `unqueue`; the entry of the draft an answer
+ * with letters and words is, to take its words off and keep its letters,
+ * `unsay`; or the item a chip or a line opens, `open`. A caller writes
+ * the draft from the press and the view's board, which the view already
+ * holds.
  */
 export type Press =
   | Readonly<{ event: PersonEvent }>
   | Readonly<{ ask: Ask }>
-  | Readonly<{ unqueue: PersonEntry<ItemShape> }>
+  | Readonly<{ unqueue: readonly PersonEntry<ItemShape>[] }>
+  | Readonly<{ unsay: PersonEntry<ItemShape> }>
   | Readonly<{ open: number }>;
 
 /** A line under a row, part of its target: what opens it, `➕` or `➖`, and its text. */
@@ -339,19 +349,18 @@ const personEvent = (model: L, item: LItem, verb: string, args: Readonly<Record<
   ...(Object.keys(args).length === 0 ? {} : { args }),
 });
 
-/** A press that takes a queued entry out of the draft: the entry as the draft's parse read it. */
-const unqueued = (queued: Queued<L>): Press => ({ unqueue: queued.entry });
+/** A press that takes queued entries out of the draft: each entry as the draft's parse read it. */
+const unqueued = (queued: readonly Queued<L>[]): Press => ({ unqueue: queued.map((each) => each.entry) });
 
 /**
  * An ask's event with the person's words in its argument: as the words
- * themselves where the argument's type is words, or as an answer's words,
- * beside whatever the answer already picks, where it's a payload.
+ * themselves where it takes words, or as an answer's words, beside
+ * whatever the answer already picks, where it takes a payload.
  */
-export const askedWith = (model: ItemShape, ask: Ask, words: string): PersonEvent => {
-  const type = model.events[ask.event.verb]?.args?.[ask.arg];
+export const askedWith = (ask: Ask, words: string): PersonEvent => {
   const given = ask.event.args?.[ask.arg];
   const value: Json =
-    type === ARG_TYPE.payload
+    ask.takes === ARG_TYPE.payload
       ? { ...(typeof given === "object" && given !== null && !Array.isArray(given) ? given : {}), words }
       : words;
 
@@ -374,15 +383,20 @@ const labelOf = (settings: RenderSettings, name: string): ControlLabel =>
   own(settings.controls, name) ?? { emoji: "", label: name };
 
 /**
- * A press on a control's row: while the draft queues its event, the
- * queued event, to take out; else, for a control the person types as
- * words, its event asking for them; else its event.
+ * A press on a control's row: while the draft queues its event, every
+ * entry that queues it, to take out, each note of the note's row among
+ * them; else, for a control the person types as words, its event asking
+ * for them; else its event.
  */
-const controlPress = (seen: Seen, form: string | undefined, event: PersonEvent, queued: Queued<L> | undefined): Press => {
+const controlPress = (seen: Seen, form: string | undefined, event: PersonEvent, queued: readonly Queued<L>[]): Press => {
   const rule = seen.model.events[event.verb];
   const arg = form === undefined || rule === undefined ? undefined : argOfType(rule, ARG_TYPE.words);
 
-  return queued !== undefined ? unqueued(queued) : arg === undefined ? { event } : { ask: { event, arg } };
+  return queued.length > 0
+    ? unqueued(queued)
+    : arg === undefined
+      ? { event }
+      : { ask: { event, arg, takes: ARG_TYPE.words } };
 };
 
 /** A row for each of the model's controls whose event the person may fire on the item, in the model's order. */
@@ -390,7 +404,7 @@ const controlsOf = (seen: Seen): readonly Marked[] =>
   Object.entries(seen.model.controls).flatMap(([name, control]) => {
     const args = control.args ?? {};
     const label = labelOf(seen.view.settings, name);
-    const queued = seen.pending.find(({ event }) => gives(event, control.event, args));
+    const queued = seen.pending.filter(({ event }) => gives(event, control.event, args));
 
     return personMayFire(seen.model, seen.item, control.event, args)
       ? [
@@ -400,7 +414,7 @@ const controlsOf = (seen: Seen): readonly Marked[] =>
               label: spansOf(label.label),
               under: [],
               press: controlPress(seen, control.form, personEvent(seen.model, seen.item, control.event, args), queued),
-              chosen: queued !== undefined,
+              chosen: queued.length > 0,
             },
             emoji: label.emoji,
           },
@@ -491,7 +505,7 @@ const optionPress = (seen: Seen, rule: AnswerRule, queued: QueuedAnswer | undefi
     ? lettersAnswer(seen, rule, queued, isMany ? [...picked, letter] : [letter])
     : isMany && rest.length > 0
       ? lettersAnswer(seen, rule, queued, rest)
-      : unqueued(queued.queued);
+      : unqueued([queued.queued]);
 };
 
 /** A row for each of a question's options, in place of one for its answer, then the row for an answer in words. */
@@ -520,8 +534,9 @@ const optionRows = (seen: Seen): readonly Marked[] => {
 
 /**
  * The row for an answer in words: while the draft's answer has words, a
- * press takes the answer out; else it asks for the words, the answer's
- * letters kept beside them.
+ * press takes them off, its letters kept where it picks some, the answer
+ * taken out where it's words alone; else it asks for the words, the
+ * answer's letters kept beside them.
  */
 const wordsRow = (seen: Seen, rule: AnswerRule, queued: QueuedAnswer | undefined): Marked => {
   const { answer } = seen.view.settings;
@@ -535,11 +550,14 @@ const wordsRow = (seen: Seen, rule: AnswerRule, queued: QueuedAnswer | undefined
       under: [],
       press:
         queued !== undefined && words !== ""
-          ? unqueued(queued.queued)
+          ? letters.length > 0
+            ? { unsay: queued.queued.entry }
+            : unqueued([queued.queued])
           : {
               ask: {
                 event: answerEvent(seen, rule, letters.length === 0 ? undefined : { letters }),
                 arg: rule.payloadArg,
+                takes: ARG_TYPE.payload,
               },
             },
       chosen: words !== "",
@@ -607,9 +625,10 @@ const isClosed = (seen: Seen, id: number): boolean => {
 };
 
 /**
- * Whether a link of the relation `rel` to `to` still holds: one to a
- * closed item doesn't, a closed blocker being no blocker, but for a
- * relation whose link closes its target itself.
+ * Whether a link of the relation `rel` still holds by the item `to` at
+ * one end of it, its target's or its linker's: a closed one doesn't, a
+ * closed blocker blocking nothing and a closed waiter freed by nothing,
+ * but for a relation whose link closes its target itself.
  */
 const isLive = (seen: Seen, rel: string, to: number): boolean =>
   seen.model.relations[rel]?.closes !== undefined || !isClosed(seen, to);
@@ -648,7 +667,7 @@ const linkClauses = (seen: Seen): readonly string[] =>
     ),
   );
 
-/** What the items whose links to it still hold make the item, a clause per inverse: `frees #14`. */
+/** What the items whose links to it still hold make the item, a clause per inverse, each linker still live: `frees #14`. */
 const inverseClauses = (seen: Seen): readonly string[] =>
   Object.entries(seen.model.relations).flatMap(([rel, relation]) =>
     relation.inverse === undefined || !isLive(seen, rel, seen.item.id)
@@ -656,7 +675,9 @@ const inverseClauses = (seen: Seen): readonly string[] =>
       : relationClause(
           seen,
           relation.inverse,
-          linkersIn(seen.scene.linkers, seen.item.id, rel).map((linker) => idText(seen, linker.id)),
+          linkersIn(seen.scene.linkers, seen.item.id, rel)
+            .filter((linker) => isLive(seen, rel, linker.id))
+            .map((linker) => idText(seen, linker.id)),
         ),
   );
 

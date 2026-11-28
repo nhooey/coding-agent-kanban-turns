@@ -289,8 +289,13 @@ describe("tool-rows.tsx, the ToolUse and ToolResult hooks", () => {
   });
 });
 
-/** The old drawing of an item's box and a reply's cut lists, whose decisions hooks-split-by-concern's table leaves to the item renderer. */
-const BOX_MODULES = ["reply.tsx", "item-box.tsx", "answers.tsx"] as const;
+/**
+ * The old drawing of an item's box and a reply's cut lists, whose
+ * decisions hooks-split-by-concern's table leaves to the item renderer;
+ * the elements every drawing shares; and the renderer's layout on the
+ * engine's elements.
+ */
+const BOX_MODULES = ["reply.tsx", "item-box.tsx", "answers.tsx", "elements.tsx", "item-card.tsx"] as const;
 
 /** The core's readers those decisions read, which only the core's box module may call: the box's state, what the draft gives an item, and what made it Done. */
 const BOX_READERS = [
@@ -312,32 +317,85 @@ const BOX_READER_MODULES = ["../src/items/raised.ts", "../src/items/answers.ts",
 /** The operators that compare two values or choose between them. */
 const DECIDING_OPERATORS = ["===", "!==", "==", "!=", "<", ">", "<=", ">=", "&&", "||", "??"];
 
-/** The array and string methods that search. */
-const SEARCHES = ["includes", "find", "findIndex", "findLast", "findLastIndex", "some", "every", "filter", "indexOf", "lastIndexOf"];
+/** The array, string, set, map and pattern methods that search. */
+const SEARCHES = [
+  "includes",
+  "find",
+  "findIndex",
+  "findLast",
+  "findLastIndex",
+  "some",
+  "every",
+  "filter",
+  "indexOf",
+  "lastIndexOf",
+  "has",
+  "startsWith",
+  "endsWith",
+  "test",
+  "match",
+];
 
-/** A node as a test reads it: a name, a member of one, a string as JSON, a number or `null` as written, a call by its callee, a comparison by its sides, a choice by its test, and any other by its kind. */
+/** A call's arguments as a test reads them, each as `shownAs` shows it, parted by commas. */
+const argumentsShown = (node: SyntaxNode): string =>
+  fields(node, "arguments")
+    .map((argument) => shownAs(field(argument, "expression")))
+    .join(", ");
+
+/** A member's property as it follows its object: `.name`, or `[key]` where it's computed. */
+const propertyShown = (property: SyntaxNode | undefined, dot: string): string =>
+  property?.type === "Computed"
+    ? `${dot === "." ? "" : dot}[${shownAs(field(property, "expression"))}]`
+    : `${dot}${shownAs(property)}`;
+
+/** A member or a call as it's written, its object or callee then `dot` before its property or arguments: `.` or `?.`. */
+const accessShown = (node: SyntaxNode | undefined, dot: string): string =>
+  node?.type === "MemberExpression"
+    ? `${shownAs(field(node, "object"))}${propertyShown(field(node, "property"), dot)}`
+    : node?.type === "CallExpression"
+      ? `${shownAs(field(node, "callee"))}${dot === "." ? "" : dot}(${argumentsShown(node)})`
+      : shownAs(node);
+
+/**
+ * A node as a test reads it, written out whole: a name, a literal as
+ * written, a string as JSON, a member, a call with its arguments, an
+ * optional chain, a unary, binary or default, an array, an expression in
+ * parentheses, a choice by its test, and any other by its kind.
+ */
 const shownAs = (node: SyntaxNode | undefined): string =>
   node?.type === "Identifier"
     ? (text(node, "value") ?? "")
     : node?.type === "StringLiteral"
       ? JSON.stringify(text(node, "value"))
-      : node?.type === "NumericLiteral"
+      : node?.type === "NumericLiteral" || node?.type === "BooleanLiteral"
         ? String(node["value"])
         : node?.type === "NullLiteral"
           ? "null"
-      : node?.type === "MemberExpression"
-        ? `${shownAs(field(node, "object"))}.${shownAs(field(node, "property"))}`
-        : node?.type === "CallExpression"
-          ? `${shownAs(field(node, "callee"))}()`
-          : node?.type === "BinaryExpression"
-            ? `${shownAs(field(node, "left"))} ${String(node["operator"])} ${shownAs(field(node, "right"))}`
-            : node?.type === "ConditionalExpression"
-              ? `${shownAs(field(node, "test"))} ?`
-              : node?.type === "IfStatement"
-                ? `if ${shownAs(field(node, "test"))}`
-                : node?.type === "SwitchStatement"
-                  ? `switch ${shownAs(field(node, "discriminant"))}`
-                  : String(node?.type ?? "nothing");
+          : node?.type === "MemberExpression" || node?.type === "CallExpression"
+            ? accessShown(node, ".")
+            : node?.type === "OptionalChainingExpression"
+              ? accessShown(field(node, "base"), "?.")
+              : node?.type === "UnaryExpression"
+                ? `${String(node["operator"])}${shownAs(field(node, "argument"))}`
+                : node?.type === "BinaryExpression"
+                  ? `${shownAs(field(node, "left"))} ${String(node["operator"])} ${shownAs(field(node, "right"))}`
+                  : node?.type === "AssignmentPattern"
+                    ? `${shownAs(field(node, "left"))} = ${shownAs(field(node, "right"))}`
+                    : node?.type === "ObjectExpression" && fields(node, "properties").length === 0
+                      ? "{}"
+                      : node?.type === "ArrayExpression"
+                      ? `[${fields(node, "elements")
+                          .map((element) => shownAs(field(element, "expression")))
+                          .join(", ")}]`
+                      : node?.type === "ParenthesisExpression"
+                        ? `(${shownAs(field(node, "expression"))})`
+                        : node?.type === "ConditionalExpression"
+                          ? `${shownAs(field(node, "test"))} ?`
+                          : node?.type === "IfStatement"
+                            ? `if ${shownAs(field(node, "test"))}`
+                            : node?.type === "SwitchStatement"
+                              ? `switch ${shownAs(field(node, "discriminant"))}`
+                              : String(node?.type ?? "nothing");
 
 /** The name an import specifier imports, whatever it's bound to locally; a namespace or default import by its kind. */
 const importedName = (specifier: SyntaxNode): string =>
@@ -351,26 +409,53 @@ const importedFrom = (module: SyntaxNode): readonly (readonly [string, readonly 
     .filter((item) => item.type === "ImportDeclaration")
     .map((item) => [text(field(item, "source"), "value") ?? "", fields(item, "specifiers").map(importedName)]);
 
-/** The tests of a module's conditionals and ifs, which are drawn as the choice they test, not on their own. */
+/** A choice's test and the comparisons, logical expressions, `!`s and parentheses it's built of, which the choice shows whole. */
+const testParts = (node: SyntaxNode | undefined): readonly SyntaxNode[] =>
+  node === undefined
+    ? []
+    : node.type === "BinaryExpression" && DECIDING_OPERATORS.includes(String(node["operator"]))
+      ? [node, ...testParts(field(node, "left")), ...testParts(field(node, "right"))]
+      : (node.type === "UnaryExpression" && node["operator"] === "!") || node.type === "ParenthesisExpression"
+        ? [node, ...testParts(field(node, node.type === "UnaryExpression" ? "argument" : "expression"))]
+        : [];
+
+/** The tests of a module's conditionals and ifs, and what they're built of, which are drawn as the choice they test, not on their own. */
 const choiceTests = (nodes: readonly SyntaxNode[]): ReadonlySet<SyntaxNode> =>
   new Set<SyntaxNode>(
     nodes
       .filter((node) => node.type === "ConditionalExpression" || node.type === "IfStatement")
-      .map((node) => field(node, "test"))
-      .filter((each): each is SyntaxNode => each !== undefined),
+      .flatMap((node) => testParts(field(node, "test"))),
   );
 
-/** Whether a node decides: a conditional, an if or a switch; a comparison or a logical expression; or a search. */
+/** Whether a call's callee is a search method, on a member or an optional chain. */
+const isSearch = (node: SyntaxNode): boolean => {
+  const callee = field(node, "callee");
+  const member = callee?.type === "OptionalChainingExpression" ? field(callee, "base") : callee;
+
+  return member?.type === "MemberExpression" && SEARCHES.includes(text(field(member, "property"), "value") ?? "");
+};
+
+/**
+ * Whether a node decides: a conditional, an if or a switch; a comparison,
+ * a logical expression or a `!`, where it isn't a choice's test, which the
+ * choice shows; a search; a computed lookup; an optional chain; or a
+ * default.
+ */
 const isDecision = (node: SyntaxNode, tests: ReadonlySet<SyntaxNode>): boolean =>
-  ["ConditionalExpression", "IfStatement", "SwitchStatement"].includes(String(node.type)) ||
+  ["ConditionalExpression", "IfStatement", "SwitchStatement", "OptionalChainingExpression", "AssignmentPattern"].includes(
+    String(node.type),
+  ) ||
   (node.type === "BinaryExpression" && DECIDING_OPERATORS.includes(String(node["operator"])) && !tests.has(node)) ||
-  (node.type === "MemberExpression" && SEARCHES.includes(text(field(node, "property"), "value") ?? ""));
+  (node.type === "UnaryExpression" && node["operator"] === "!" && !tests.has(node)) ||
+  (node.type === "CallExpression" && isSearch(node)) ||
+  (node.type === "MemberExpression" && field(node, "property")?.type === "Computed");
 
 /**
  * What a module's source decides on its own: each box reader it imports,
  * by the name it's exported as; each module of the readers it imports
- * whole; and each conditional, if, switch, comparison, logical expression
- * and search, in the source's order.
+ * whole; and each conditional, if, switch, comparison, logical expression,
+ * `!`, search, computed lookup, optional chain and default, written out
+ * whole, in the source's order.
  */
 const decisionsIn = (source: string): readonly string[] => {
   const module = parsedModule(source, true);
@@ -402,14 +487,27 @@ const ALLOWED: Readonly<Record<(typeof BOX_MODULES)[number], readonly (readonly 
   ],
   "item-box.tsx": [
     ["at.onTitle ?", "an optional callback passed on only where it's given, as exactOptionalPropertyTypes asks"],
-    ["hasOptions() ?", "an item's shape narrowed to one with options, the only kind a pick answers"],
+    ["hasOptions(item) ?", "an item's shape narrowed to one with options, the only kind a pick answers"],
     ["onTitle === undefined ?", "an optional callback narrowed: the title takes a press only where it's given one"],
     ["press === undefined ?", "the same press narrowed: a button round the summary only where there's a press"],
     ['view.notes === "none" ?', "the notes mode boxOf chose narrowed to the element it's drawn as"],
     ['view.notes === "button" ?', "the notes mode boxOf chose narrowed to the element it's drawn as"],
     ['view.notes === "focused" ?', "the notes mode boxOf chose narrowed to the prop it's drawn with"],
+    [
+      "ANSWER_VIEWS[feedbackOfItem(item)]",
+      "the feedback the core reads off the item, narrowed to the drawing of its answers, as the notes mode is to its element",
+    ],
   ],
-  "answers.tsx": [["hasOptions() ?", "an item's shape narrowed to one with options, which its rows read"]],
+  "answers.tsx": [["hasOptions(item) ?", "an item's shape narrowed to one with options, which its rows read"]],
+  "elements.tsx": [
+    ["press.dimColor === undefined ?", "an optional prop passed on only where it's given, as exactOptionalPropertyTypes asks"],
+    [
+      "press === undefined || button === undefined ?",
+      "two optionals narrowed: a lead is a button only where leadOf gave it one and the row takes a press",
+    ],
+    ["props = {}", "an optional style, none where a caller gives none"],
+  ],
+  "item-card.tsx": [],
 };
 
 describe("an item's box and a reply's cut lists", () => {
@@ -433,14 +531,45 @@ describe("an item's box and a reply's cut lists", () => {
     ).toEqual([
       "imports isSettled",
       "imports ../src/views/view.ts whole",
-      "b === c || ArrayExpression.includes() ?",
-      "b === c",
-      "ArrayExpression.includes",
-      "e ?? ArrayExpression.some()",
-      "ArrayExpression.some",
+      "b === c || [b].includes(c) ?",
+      "[b].includes(c)",
+      "e ?? [e].some(Boolean)",
+      "[e].some(Boolean)",
       "if g > 1",
       "switch g",
-      "ArrayExpression.filter",
+      "[g].filter(Boolean)",
+    ]);
+  });
+
+  test("a set's, a string's and a pattern's searches, a `!`, a computed lookup, an optional chain and a default are each a decision, written out whole", () => {
+    expect(
+      decisionsIn(
+        [
+          "const a = (b: Set<string>, c: string) => [b.has(c), c.startsWith(\"x\"), c.endsWith(\"y\"), /z/.test(c), c.match(/z/)];",
+          "const d = (e: boolean, f: Record<string, number>, g: string) => [!e, f[g], f?.h, f.i?.(g)];",
+          "const j = (k = 1, l: { m: number } = { m: 2 }) => (!k ? l : k);",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "b.has(c)",
+      'c.startsWith("x")',
+      'c.endsWith("y")',
+      "RegExpLiteral.test(c)",
+      "c.match(RegExpLiteral)",
+      "!e",
+      "f[g]",
+      "f?.h",
+      "f.i?.(g)",
+      "k = 1",
+      "l = ObjectExpression",
+      "!k ?",
+    ]);
+  });
+
+  test("a call is shown with its arguments, so an allow-list entry names one expression, not every call of its callee", () => {
+    expect(decisionsIn("const a = (b: unknown, c: unknown) => [hasOptions(b) ? 1 : 2, hasOptions(c) ? 3 : 4];")).toEqual([
+      "hasOptions(b) ?",
+      "hasOptions(c) ?",
     ]);
   });
 });

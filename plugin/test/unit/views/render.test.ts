@@ -7,6 +7,8 @@ import { describe, test } from "node:test";
 import { expect } from "expect";
 
 import type { Entry } from "../../../src/items/board.ts";
+import { pressedIn, withoutWordsIn } from "../../../src/items/draft-references.ts";
+import { GRAMMAR } from "../../../src/protocol/reference-grammar.ts";
 import { fold, step } from "../../../src/items/fold.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import { cellWidth } from "../../../src/text/cells.ts";
@@ -297,7 +299,7 @@ describe("a press on a row the draft picks", () => {
     const draft = "1.B";
     const queued = { verb: "resolve", item: 1, by: "user", args: { outcome: "answered", payload: { letters: ["B"] } } };
 
-    expect(pressOf([loader], 1, "B", { draft })).toEqual({ unqueue: queued });
+    expect(pressOf([loader], 1, "B", { draft })).toEqual({ unqueue: [queued] });
     expect(pressOf([loader], 1, "A", { draft })).toEqual({
       event: { ...queued, args: { outcome: "answered", payload: { letters: ["A"] } } },
     });
@@ -312,13 +314,13 @@ describe("a press on a row the draft picks", () => {
     });
 
     expect(pressOf([cleanups], 1, "A", { draft: "1.{A,C}" })).toEqual({ event: answer(["C"]) });
-    expect(pressOf([cleanups], 1, "A", { draft: "1.A" })).toEqual({ unqueue: answer(["A"]) });
+    expect(pressOf([cleanups], 1, "A", { draft: "1.A" })).toEqual({ unqueue: [answer(["A"])] });
     expect(pressOf([cleanups], 1, "B", { draft: "1.{A,C}" })).toEqual({ event: answer(["A", "B", "C"]) });
   });
 
   test("on a control, takes its queued event out", () => {
     expect(pressOf([yours], 1, "done", { draft: "1 done" })).toEqual({
-      unqueue: { verb: "resolve", item: 1, by: "user", args: { outcome: "done" } },
+      unqueue: [{ verb: "resolve", item: 1, by: "user", args: { outcome: "done" } }],
     });
     expect(pressOf([yours], 1, "skip", { draft: "1 done" })).toEqual({
       event: { verb: "resolve", item: 1, by: "user", args: { outcome: "dropped" } },
@@ -327,19 +329,52 @@ describe("a press on a row the draft picks", () => {
 
   test("names the entry to take out as the draft's parse reads it, its words with it: the words' row's and the note's", () => {
     expect(pressOf([loader], 1, "words", { draft: "1: for now" })).toEqual({
-      unqueue: { item: 1, by: "user", words: "for now" },
+      unqueue: [{ item: 1, by: "user", words: "for now" }],
     });
     expect(pressOf([yours], 1, "note", { draft: "1: after lunch" })).toEqual({
-      unqueue: { item: 1, by: "user", words: "after lunch" },
+      unqueue: [{ item: 1, by: "user", words: "after lunch" }],
     });
     expect(pressOf([loader], 1, "B", { draft: "1.B: because it's small" })).toEqual({
-      unqueue: {
+      unqueue: [
+        {
+          verb: "resolve",
+          item: 1,
+          by: "user",
+          args: { outcome: "answered", payload: { letters: ["B"], words: "because it's small" } },
+        },
+      ],
+    });
+  });
+
+  test("on the note's row, names every note the draft queues, so one press takes them all out", () => {
+    const press = pressOf([yours], 1, "note", { draft: "1: after lunch\n1: B" });
+
+    expect(press).toEqual({
+      unqueue: [
+        { item: 1, by: "user", words: "after lunch" },
+        { item: 1, by: "user", words: "B" },
+      ],
+    });
+  });
+
+  test("on the words' row of an answer that picks letters too, takes the words off and keeps the letters; of words alone, takes the answer out", () => {
+    const press = pressOf([loader], 1, "words", { draft: "1.B: fine" });
+
+    expect(press).toEqual({
+      unsay: {
         verb: "resolve",
         item: 1,
         by: "user",
-        args: { outcome: "answered", payload: { letters: ["B"], words: "because it's small" } },
+        args: { outcome: "answered", payload: { letters: ["B"], words: "fine" } },
       },
     });
+    // The writer takes those words off, and the pick stays.
+    expect(
+      press !== undefined && "unsay" in press
+        ? withoutWordsIn(MODEL, GRAMMAR, "1.B: fine", press.unsay, { board: viewOf([loader]).board })
+        : undefined,
+    ).toBe("1.B");
+    expect(pressOf([loader], 1, "words", { draft: "1: fine" })).toEqual({ unqueue: [{ item: 1, by: "user", words: "fine" }] });
   });
 
   test("says the row is chosen, and no other", () => {
@@ -355,9 +390,13 @@ describe("a press that asks for words", () => {
     const notePress = pressOf([yours], 1, "note");
     const wordsPress = pressOf([loader], 1, "words");
 
-    expect(notePress).toEqual({ ask: { event: { verb: "note", item: 1, by: "user" }, arg: "words" } });
+    expect(notePress).toEqual({ ask: { event: { verb: "note", item: 1, by: "user" }, arg: "words", takes: "words" } });
     expect(wordsPress).toEqual({
-      ask: { event: { verb: "resolve", item: 1, by: "user", args: { outcome: "answered" } }, arg: "payload" },
+      ask: {
+        event: { verb: "resolve", item: 1, by: "user", args: { outcome: "answered" } },
+        arg: "payload",
+        takes: "payload",
+      },
     });
     const cases: readonly (readonly [Press | undefined, readonly Entry<ItemShape>[]])[] = [
       [notePress, [yours]],
@@ -366,22 +405,23 @@ describe("a press that asks for words", () => {
 
     for (const [press, log] of cases) {
       const board = fold(MODEL, log);
-      const asked = press !== undefined && "ask" in press ? askedWith(MODEL, press.ask, "for now") : undefined;
+      const asked = press !== undefined && "ask" in press ? askedWith(press.ask, "for now") : undefined;
       const after = asked === undefined ? board : step(MODEL, board, { ...asked, in: FIRST });
 
       expect(after.accepted.length).toBe(board.accepted.length + 1);
     }
   });
 
-  test("askedWith gives the words as words to an argument of words, and as an answer's words, beside its letters, to a payload", () => {
-    const note = { event: { verb: "note", item: 1, by: "user" }, arg: "words" } as const;
+  test("askedWith gives the words as words to an ask that takes words, and as an answer's words, beside its letters, to one that takes a payload", () => {
+    const note = { event: { verb: "note", item: 1, by: "user" }, arg: "words", takes: "words" } as const;
     const answer = {
       event: { verb: "resolve", item: 1, by: "user", args: { outcome: "answered", payload: { letters: ["A"] } } },
       arg: "payload",
+      takes: "payload",
     } as const;
 
-    expect(askedWith(MODEL, note, "soon")).toEqual({ verb: "note", item: 1, by: "user", args: { words: "soon" } });
-    expect(askedWith(MODEL, answer, "soon").args).toEqual({ outcome: "answered", payload: { letters: ["A"], words: "soon" } });
+    expect(askedWith(note, "soon")).toEqual({ verb: "note", item: 1, by: "user", args: { words: "soon" } });
+    expect(askedWith(answer, "soon").args).toEqual({ outcome: "answered", payload: { letters: ["A"], words: "soon" } });
   });
 
   test("the words' row keeps the letters the draft picks beside the words it asks for", () => {
@@ -389,7 +429,22 @@ describe("a press that asks for words", () => {
       ask: {
         event: { verb: "resolve", item: 1, by: "user", args: { outcome: "answered", payload: { letters: ["A", "C"] } } },
         arg: "payload",
+        takes: "payload",
       },
+    });
+  });
+
+  test("words that are a pick, given to the answer in words, are refused where they're written, and the ask says it takes a payload", () => {
+    const view = viewOf([loader]);
+    const press = pressOf([loader], 1, "words");
+    const ask = press !== undefined && "ask" in press ? press.ask : undefined;
+
+    expect(ask?.takes).toBe("payload");
+    expect(ask === undefined ? undefined : pressedIn(MODEL, GRAMMAR, "", askedWith(ask, "B"), { board: view.board })).toEqual({
+      refused: "unstated",
+    });
+    expect(ask === undefined ? undefined : pressedIn(MODEL, GRAMMAR, "", askedWith(ask, "for now"), { board: view.board })).toEqual({
+      draft: "1: for now\n",
     });
   });
 });
@@ -411,6 +466,12 @@ describe("the status clause", () => {
 
     expect(textOf([task("user"), deploy, resolved], 2, "line")).toBe("○ ☐ #2 Deploy · agent");
     expect(textOf([task("user"), deploy, resolved], 1, "line")).toBe("● ☐ #1 Run the migration · you · done");
+  });
+
+  test("reads the linker's state from the board: an open item frees no closed item that waited on it", () => {
+    const deployed = event("resolve", AGENT, { item: 2, args: { outcome: "done" } });
+
+    expect(textOf([task("user"), deploy, deployed], 1, "line")).toBe("○ ☐ #1 Run the migration · you");
   });
 
   test("names a target that's no item by itself, with its live state where it has one", () => {
@@ -494,7 +555,7 @@ describe("a row that takes a press", () => {
       { event: { verb: "resolve", item: 1, by: "user", args: { outcome: "dropped" } } },
       { event: { verb: "start", item: 1, by: "user" } },
       { event: { verb: "assign", item: 1, by: "user", args: { owner: "agent" } } },
-      { ask: { event: { verb: "note", item: 1, by: "user" }, arg: "words" } },
+      { ask: { event: { verb: "note", item: 1, by: "user" }, arg: "words", takes: "words" } },
     ]);
   });
 

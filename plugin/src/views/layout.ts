@@ -79,3 +79,7 @@ export const codeSpans = (
       isCode: n % 2 === 1,
     }))
     .filter((part) => part.text !== "");
+
+/** The style a span is drawn in: the code colour `code` for a code span, none for prose. */
+export const spanStyle = (span: Readonly<{ isCode: boolean }>, code: string): Readonly<{ color?: string }> =>
+  span.isCode ? { color: code } : {};
