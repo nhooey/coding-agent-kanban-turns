@@ -23,6 +23,7 @@ import {
   itemOfRef,
   linkedItems,
   linkedSummaries,
+  listedByRef,
   refOfLink,
 } from "../../../src/views/links.ts";
 import type { DecideItem } from "../../../types/index.d.ts";
@@ -301,6 +302,12 @@ describe("questions in a reply", () => {
     expect(itemOfRef(items, "9efb08a1.Decide.3")).toBe(2);
     expect(itemOfRef(items, "9efb08a1.Decide.9")).toBe(-1);
     expect(itemOfRef(items, "")).toBe(-1);
+  });
+
+  test("the item a ref names, itself, none for a ref no item has", () => {
+    expect(listedByRef(items, "9efb08a1.Decide.3")).toBe(items[2]);
+    expect(listedByRef(items, "9efb08a1.Decide.9")).toBeUndefined();
+    expect(listedByRef(items, "")).toBeUndefined();
   });
 
   test("a Todo item a ref names, among the Decide items, by its place", () => {

@@ -31,6 +31,7 @@ import {
   targetType,
   typeOf,
   typesOf,
+  unblockedThrough,
   watchRuleOf,
 } from "../../../src/protocol/targets.ts";
 import type { ItemShape } from "../../../types/index.d.ts";
@@ -206,6 +207,11 @@ describe("a target's statuses", () => {
     expect(actsThrough(MODEL, "shell:b", "blocked-by", undefined)).toBe(true);
     expect(actsThrough(MODEL, "session:x", "blocked-by", undefined)).toBe(false);
     expect(actsThrough(RENAMED, "ticket:o/r#1", "concerns", "check")).toBe(true);
+  });
+
+  test("unblock through the relations the derived fields read a target's category through, and no other", () => {
+    expect(unblockedThrough(MODEL)).toEqual(["blocked-by"]);
+    expect(unblockedThrough({ ...MODEL, derived: {} })).toEqual([]);
   });
 });
 

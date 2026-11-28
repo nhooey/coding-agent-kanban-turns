@@ -76,7 +76,7 @@ describe("holds", () => {
   });
 
   test("tests whether a pending event names the item, by the ids queued", () => {
-    expect([of(1, { "pending-event": "accepted" }, { queued: [1] }), of(2, { "pending-event": "accepted" }, { queued: [1] })]).toEqual([
+    expect([of(1, { "pending-event": "accepted" }, { queued: new Set([1]) }), of(2, { "pending-event": "accepted" }, { queued: new Set([1]) })]).toEqual([
       true,
       false,
     ]);

@@ -3,7 +3,7 @@
 // random draft queuing the person's events and a random running turn: a
 // card's controls are the transitions the person may fire, one each, and
 // each press is what the fold accepts, or asks for the words it accepts,
-// or takes a queued event out, and the draft writer writes it into the
+// or takes a queued event, a letter or the words back, and the draft writer writes it into the
 // view's draft against the view's board; every control is one row, alone on its
 // line, opening on its own emoji or the chosen mark, laid out by the one
 // function; every row with a press holds its lead in its target; and each
@@ -16,7 +16,15 @@ import fc from "fast-check";
 
 import type { Board } from "../../../src/items/board.ts";
 import { derived } from "../../../src/items/derived.ts";
-import { pressedIn, referenceOf, withEventIn, withoutEventIn, withoutWordsIn } from "../../../src/items/draft-references.ts";
+import {
+  pressedIn,
+  referenceOf,
+  withEventIn,
+  withoutAnswerWordsIn,
+  withoutEventIn,
+  withoutLetterIn,
+} from "../../../src/items/draft-references.ts";
+import type { TakenBack } from "../../../src/items/draft-references.ts";
 import { fold, step } from "../../../src/items/fold.ts";
 import { ARG_TYPE, answerRuleOf, argOfType } from "../../../src/protocol/item-model.ts";
 import { GRAMMAR } from "../../../src/protocol/reference-grammar.ts";
@@ -45,8 +53,20 @@ const WORDS = "some words";
 
 type Item = ItemOf<ItemShape>;
 
-/** One transition the person may fire on an item: the part of its row's key, and the entry the person writes for it, words given. */
+/** One transition the person may fire on an item: the part of its row's key, its role then its name, and the entry the person writes for it, words given. */
 type Transition = Readonly<{ part: string; entry: PersonEvent }>;
+
+/** A row's part of its key: a control's, `control.<name>`; an option's, `option.<letter>`; the answer in words', `words`. */
+const CONTROL = "control";
+const OPTION = "option";
+const WORDS_ROW = "words";
+
+/** A part's role and its name among the rows of that role. */
+const roleOf = (part: string): Readonly<{ role: string; name: string }> => {
+  const [role = "", ...name] = part.split(".");
+
+  return { role, name: name.join(".") };
+};
 
 /** The person's event on an item, its arguments left out where it gives none. */
 const pressed = (model: ItemShape, verb: string, item: number, args: Readonly<Record<string, Json>>): PersonEvent => ({
@@ -77,15 +97,15 @@ const firable = (model: ItemShape, board: Board<ItemShape>, item: Item): readonl
     rule === undefined || item.response === undefined
       ? []
       : [
-          ...item.response.options.map((option) => ({ part: option.letter, entry: answer({ letters: [option.letter] }) })),
-          { part: "words", entry: answer({ words: WORDS }) },
+          ...item.response.options.map((option) => ({ part: `${OPTION}.${option.letter}`, entry: answer({ letters: [option.letter] }) })),
+          { part: WORDS_ROW, entry: answer({ words: WORDS }) },
         ];
   const controls = Object.entries(model.controls).map(([name, control]) => {
     const event = model.events[control.event];
     const arg = control.form === undefined || event === undefined ? undefined : argOfType(event, ARG_TYPE.words);
 
     return {
-      part: name,
+      part: `${CONTROL}.${name}`,
       entry: pressed(model, control.event, item.id, { ...control.args, ...(arg === undefined ? {} : { [arg]: WORDS }) }),
     };
   });
@@ -127,25 +147,66 @@ const isHeld = (model: ItemShape, board: Board<ItemShape>, view: RenderView<Item
 /** Words that stand in for an option's letter in a reference of words, replaced once it's written. */
 const STAND_IN = "stand-in";
 
+/** Words of a second answer, other than those the writer gives an answer in words. */
+const OTHER_WORDS = "other words";
+
+/** Words another item's reference opens a line with, before a reference between words, and those after it. */
+const BEFORE = "rotated it";
+const AFTER = "thanks";
+
+/** Words a transition's reference between words is written with. */
+const WHY = "why";
+
 /**
- * A line the person types by hand, as the writer never writes it: a
- * transition's reference alone, which may repeat one the draft already
- * holds, on an even pick; an option's letter typed as words, `1: A`, on an
- * odd one; none where the item has neither.
+ * A line the person types by hand, as the writer never writes it, by the
+ * pick's remainder by six: a transition's reference alone, which may
+ * repeat one the draft already holds; an option's letter typed as words,
+ * `1: A`; an answer in other words, `1: other words`; an answer picking
+ * two letters, its first two options', `1.{A,B}`, whatever the response
+ * picks; a transition's reference between another item's words and more,
+ * `2: rotated it, 1 done, thanks`, which the writer can't take off its
+ * line without running the words on; or the same with words of its own,
+ * `2: rotated it, 1 done: why, thanks`, where its event takes words; none
+ * where the item has none of these.
  */
 const typedLine = (model: ItemShape, board: Board<ItemShape>, item: Item, pick: number): readonly string[] => {
   const choices = firable(model, board, item);
   const choice = choices[pick % Math.max(1, choices.length)];
   const options = item.response?.options ?? [];
   const letter = options[pick % Math.max(1, options.length)]?.letter;
-  const line =
-    pick % 2 === 0
-      ? choice === undefined
+  const rule = answerRuleOf(model);
+  const wordsOn = (id: number, text: string) => referenceOf(model, GRAMMAR, { item: id, by: model.person, words: text }, { board });
+  const words = (text: string) => wordsOn(item.id, text);
+  const other = board.items.find((each) => each.id !== item.id);
+  const between = (reference: string | undefined) =>
+    ((opening) => (opening === undefined || reference === undefined ? undefined : `${opening}, ${reference}, ${AFTER}`))(
+      other === undefined ? undefined : wordsOn(other.id, BEFORE),
+    );
+  const eventRule = choice === undefined ? undefined : model.events[choice.entry.verb];
+  const wordsArg = eventRule === undefined ? undefined : argOfType(eventRule, ARG_TYPE.words);
+  const withWords =
+    choice === undefined || wordsArg === undefined
+      ? undefined
+      : referenceOf(model, GRAMMAR, { ...choice.entry, args: { ...choice.entry.args, [wordsArg]: WHY } }, { board });
+  const line = [
+    () => (choice === undefined ? undefined : referenceOf(model, GRAMMAR, choice.entry, { board })),
+    () => (letter === undefined ? undefined : words(STAND_IN)?.replace(STAND_IN, letter)),
+    () => (options.length === 0 ? undefined : words(OTHER_WORDS)),
+    () =>
+      options.length < 2 || rule === undefined
         ? undefined
-        : referenceOf(model, GRAMMAR, choice.entry, { board })
-      : letter === undefined
-        ? undefined
-        : referenceOf(model, GRAMMAR, { item: item.id, by: model.person, words: STAND_IN }, { board })?.replace(STAND_IN, letter);
+        : referenceOf(
+            model,
+            GRAMMAR,
+            pressed(model, rule.verb, item.id, {
+              [rule.outcomeArg]: rule.outcome,
+              [rule.payloadArg]: { letters: options.slice(0, 2).map((option) => option.letter) },
+            }),
+            { board },
+          ),
+    () => between(choice === undefined ? undefined : referenceOf(model, GRAMMAR, choice.entry, { board })),
+    () => between(withWords),
+  ][pick % 6]?.();
 
   return line === undefined ? [] : [line];
 };
@@ -160,7 +221,7 @@ const viewArb = (model: ItemShape, settings: RenderSettings): fc.Arbitrary<Rende
     .tuple(
       logArb(model),
       fc.array(fc.nat(), { maxLength: 4 }),
-      fc.array(fc.nat(), { maxLength: 3 }),
+      fc.array(fc.nat(), { maxLength: 4 }),
       fc.option(fc.constantFrom(...TURNS), { nil: undefined }),
     )
     .map(([log, picks, typed, running]) => {
@@ -183,19 +244,23 @@ const viewArb = (model: ItemShape, settings: RenderSettings): fc.Arbitrary<Rende
       return { site: SITE, model, board, draft, settings, ...(running === undefined ? {} : { running }) };
     });
 
-/** The part of a row's key after the item's: a control's name, an option's letter, or `words`. */
+/** The part of a row's key after the item's: `control.<name>`, `option.<letter>`, or `words`. */
 const partOf = (target: Target, id: number): string => target.key.slice(`${SITE}.item-${id}.`.length);
 
 /** The emoji a row's part opens on while the draft doesn't pick it: its control's, its option kind's, or the answer in words'. */
-const ownEmoji = (settings: RenderSettings, item: Item, part: string): string =>
-  part === "words"
+const ownEmoji = (settings: RenderSettings, item: Item, part: string): string => {
+  const { role, name } = roleOf(part);
+
+  return role === WORDS_ROW
     ? settings.answer.emoji
-    : (settings.controls[part]?.emoji ??
-      Object.values(SPEC.options.kinds).find((kind) => kind.picks === item.response?.picks)?.glyph ??
-      "");
+    : role === CONTROL
+      ? (settings.controls[name]?.emoji ?? "")
+      : (Object.values(SPEC.options.kinds).find((kind) => kind.picks === item.response?.picks)?.glyph ?? "");
+};
 
 /** Whether the draft picks a row's part: a queued event its control gives, its option's letter in the queued answer, or the answer's words. */
 const isPicked = (model: ItemShape, queued: readonly EventOf<ItemShape>[], part: string): boolean => {
+  const { role, name } = roleOf(part);
   const rule = answerRuleOf(model);
   const answers = queued.flatMap((event) => {
     const payload =
@@ -205,13 +270,14 @@ const isPicked = (model: ItemShape, queued: readonly EventOf<ItemShape>[], part:
       ? [payload as Readonly<{ letters?: readonly string[]; words?: string }>]
       : [];
   });
-  const control = model.controls[part];
+  const control = role === CONTROL ? model.controls[name] : undefined;
 
-  return part === "words"
+  return role === WORDS_ROW
     ? answers.some((answer) => (answer.words ?? "") !== "")
-    : control === undefined
-      ? answers.some((answer) => (answer.letters ?? []).includes(part))
-      : queued.some(
+    : role === OPTION
+      ? answers.some((answer) => (answer.letters ?? []).includes(name))
+      : control !== undefined &&
+        queued.some(
           (event) =>
             event.verb === control.event &&
             Object.entries(control.args ?? {}).every(([arg, value]) => event.args?.[arg] === value),
@@ -223,29 +289,114 @@ const isPicked = (model: ItemShape, queued: readonly EventOf<ItemShape>[], part:
  * the log has it, with none of the draft's entries stepped onto it, since
  * a press's entry takes the place of the draft's own on its item: an
  * event it accepts on the item as given; an ask whose event it accepts
- * once the words are in, and not before; an entry of the draft, as its
- * parse reads it, that the fold accepts on the item, to take out or to
- * take its words off; or the item itself, to open.
+ * once the words are in, and not before; entries of the draft, as its
+ * parse reads them, that the fold accepts on the item, to take out; a
+ * letter of the item's that the fold's reading picks, or the words of the
+ * item's answer where it reads some, to take back; or the item itself, to
+ * open.
  */
-const isTaken = (model: ItemShape, board: Board<ItemShape>, queued: readonly Queued[], item: Item, press: Press): boolean =>
-  "open" in press
+const isTaken = (model: ItemShape, board: Board<ItemShape>, queued: readonly Queued[], item: Item, press: Press): boolean => {
+  const events = queued.map((each) => each.event);
+
+  return "open" in press
     ? press.open === item.id
     : "event" in press
       ? accepts(model, board, press.event, item.id)
       : "ask" in press
         ? !isDeepStrictEqual(askedWith(press.ask, WORDS), press.ask.event) && accepts(model, board, askedWith(press.ask, WORDS), item.id)
-        : ("unqueue" in press ? press.unqueue : [press.unsay]).length > 0 &&
-          ("unqueue" in press ? press.unqueue : [press.unsay]).every((entry) =>
-            queued.some((each) => isDeepStrictEqual(each.entry, entry)),
-          );
+        : "unpick" in press
+          ? press.unpick.item === item.id && isPicked(model, events, `${OPTION}.${press.unpick.letter}`)
+          : "unsay" in press
+            ? press.unsay.item === item.id && isPicked(model, events, WORDS_ROW)
+            : press.unqueue.length > 0 && press.unqueue.every((entry) => queued.some((each) => isDeepStrictEqual(each.entry, entry)));
+};
 
-/** The draft after a take-back press, as the writer takes it, against the board as the log has it, each entry in turn; undefined for any other press. */
-const takenBack = (model: ItemShape, view: RenderView<ItemShape>, press: Press): string | undefined =>
-  "unqueue" in press
-    ? press.unqueue.reduce((draft, entry) => withoutEventIn(model, GRAMMAR, draft, entry, { board: view.board }), view.draft)
-    : "unsay" in press
-      ? withoutWordsIn(model, GRAMMAR, view.draft, press.unsay, { board: view.board })
-      : undefined;
+/** A take-back as a caller reads it: the draft after it, and the items of the answers the writer names kept, each read by the grammar and counted on the item the fold applies it to. */
+type Taken = Readonly<{ draft: string; keptOn: readonly number[] }>;
+
+/** An entry of a text, read by the grammar, and the items the fold applies it to. */
+type Applied = Readonly<{ entry: PersonEntry<ItemShape>; items: readonly number[] }>;
+
+/**
+ * Each entry of a text, read by the grammar, beside the items the fold
+ * applies it to as the text's entries step onto the view's board in the
+ * running turn: those it accepts it on, a superseded question's answer on
+ * its head among them; for one it refuses for the state of a superseded
+ * question's head, that head, where it would apply once the head's state
+ * lets it; or, for one it refuses for any other reason, the item it names.
+ */
+const appliedIn = (model: ItemShape, view: RenderView<ItemShape>, text: string): readonly Applied[] =>
+  eventsIn(model, GRAMMAR, text).reduce<Readonly<{ board: Board<ItemShape>; applied: readonly Applied[] }>>(
+    (sofar, { entry }) => {
+      const after = step(model, sofar.board, { ...entry, in: view.running ?? "" } as EventOf<ItemShape> | ItemWords, view);
+      const accepted = after.accepted.slice(sofar.board.accepted.length).flatMap((each) => (each.item === undefined ? [] : [each.item]));
+      const heads = after.refused
+        .slice(sofar.board.refused.length)
+        .flatMap((each) => (each.reason === "state" && each.head !== undefined ? [each.head] : []));
+      const named = entry.item === undefined ? [] : [entry.item];
+
+      return {
+        board: after,
+        applied: [...sofar.applied, { entry, items: accepted.length > 0 ? accepted : heads.length > 0 ? heads : named }],
+      };
+    },
+    { board: view.board, applied: [] },
+  ).applied;
+
+/** A writer's take-back of answers as a caller reads it: the items its kept answers are applied to. */
+const answersTaken = (model: ItemShape, view: RenderView<ItemShape>, taken: TakenBack): Taken => ({
+  draft: taken.draft,
+  keptOn: taken.kept.flatMap((kept) => appliedIn(model, view, kept.text).flatMap(({ items }) => items)),
+});
+
+/** Whether the draft still reads the entry, by the grammar, as written anywhere in it. */
+const reads = (model: ItemShape, draft: string, entry: PersonEntry<ItemShape>): boolean =>
+  eventsIn(model, GRAMMAR, draft).some((each) => isDeepStrictEqual(each.entry, entry));
+
+/**
+ * Whether the draft holds a reference the fold applies to item `id` that
+ * the writer's `withoutEvent` leaves in place, one between words: taking
+ * out its own entry leaves the draft still reading it.
+ */
+const holdsStuck = (model: ItemShape, view: RenderView<ItemShape>, draft: string, id: number): boolean =>
+  appliedIn(model, view, draft)
+    .filter(({ items }) => items.includes(id))
+    .some(({ entry }) => reads(model, withoutEventIn(model, GRAMMAR, draft, entry, { board: view.board }), entry));
+
+/**
+ * Whether the draft holds a reference the fold applies to item `id`
+ * written on another id, a superseded question's answer the fold moves to
+ * its head, which the writer doesn't find to replace under the head's id.
+ */
+const holdsMoved = (model: ItemShape, view: RenderView<ItemShape>, id: number): boolean =>
+  appliedIn(model, view, view.draft).some(({ entry, items }) => items.includes(id) && entry.item !== id);
+
+/** Whether an event moves its item's state, a transition with a state it goes to. */
+const movesState = (model: ItemShape, verb: string): boolean => model.events[verb]?.to !== undefined;
+
+/**
+ * The draft after a take-back press, as the writer takes it, against the
+ * board as the log has it, and the items of the answers it kept: each
+ * entry in turn for `unqueue`, which names none kept, since whether its
+ * row stays chosen is the fold's reading of the draft after; the letter
+ * off every answer of the item; the words off every answer of the item;
+ * undefined for any other press, and for a letter the writer refuses.
+ */
+const takenBack = (model: ItemShape, view: RenderView<ItemShape>, press: Press): Taken | undefined => {
+  const writing = { board: view.board };
+  const letter =
+    "unpick" in press ? withoutLetterIn(model, GRAMMAR, view.draft, press.unpick.item, press.unpick.letter, writing) : undefined;
+
+  return "unqueue" in press
+    ? { draft: press.unqueue.reduce((draft, entry) => withoutEventIn(model, GRAMMAR, draft, entry, writing), view.draft), keptOn: [] }
+    : letter !== undefined
+      ? "draft" in letter
+        ? answersTaken(model, view, letter)
+        : undefined
+      : "unsay" in press
+        ? answersTaken(model, view, withoutAnswerWordsIn(model, GRAMMAR, view.draft, press.unsay.item, writing))
+        : undefined;
+};
 
 /** The line of a layout's text form each row a press reaches opens on, in `targetsOf`'s order: the head's first, then each control's. */
 const rowStarts = (layout: Layout): readonly number[] => {
@@ -322,32 +473,52 @@ describe("the renderer's invariants", () => {
         );
       });
 
-      test("each press the draft writer writes into the view's draft, against the view's board as the log has it: an event or a completed ask written in, never refused, and a take-back leaving its row no longer picked by the fold's reading", () => {
+      test("each press the draft writer writes into the view's draft, against the view's board as the log has it: an event or a completed ask written in, never refused but as unaccepted, for one moving the item's state while a reference on it stays between words or is written on a superseded question's id; a take-back written, never refused, leaving its row no longer picked by the fold's reading, but where the writer names an answer on the row's item kept, or, for a control's or a note's, where a reference on it stays between words; and a letter's or the words' take-back leaving every other option the answer picked still picked", () => {
         fc.assert(
           fc.property(viewArb(model, settings), (view) => {
             const scene = sceneOf(view);
             const writing = { board: view.board };
 
-            return view.board.items.every((item) =>
-              DENSITIES.every((density) =>
+            return view.board.items.every((item) => {
+              const queued = queuedOn(model, view.board, view, item.id);
+              const before = queued.map((each) => each.event);
+              const letters = (item.response?.options ?? []).map((option) => `${OPTION}.${option.letter}`);
+              const isStuck = holdsStuck(model, view, view.draft, item.id) || holdsMoved(model, view, item.id);
+              // A press the writer can't write while a reference on the item it would replace stays between words, or is written on a superseded id: one moving the item's state, refused as unaccepted.
+              const written = (event: PersonEvent | PersonEntry<ItemShape>) =>
+                ((result) => "draft" in result || (isStuck && "verb" in event && movesState(model, event.verb) && result.refused === "unaccepted"))(
+                  pressedIn(model, GRAMMAR, view.draft, event, writing),
+                );
+
+              return DENSITIES.every((density) =>
                 targetsOf(render(item, density, scene)).every((target) => {
                   const { press } = target;
+                  const part = partOf(target, item.id);
                   const after = takenBack(model, view, press);
+                  const isKept = after !== undefined && after.keptOn.includes(item.id);
+                  const picked = (each: string) =>
+                    isPicked(
+                      model,
+                      queuedOn(model, view.board, { ...view, draft: after?.draft ?? view.draft }, item.id).map((queued) => queued.event),
+                      each,
+                    );
+                  const othersKept = letters.filter((each) => each !== part && isPicked(model, before, each)).every(picked);
+                  // A take-back leaves its row picked only where a reference stays: for a control's or a note's, one on the item between words; for a letter's or the words', one the writer names kept.
+                  const unqueued = (taken: Taken) =>
+                    picked(part) ? holdsStuck(model, view, taken.draft, item.id) : taken.draft !== view.draft;
 
                   return "event" in press
-                    ? "draft" in pressedIn(model, GRAMMAR, view.draft, press.event, writing)
+                    ? written(press.event)
                     : "ask" in press
-                      ? "draft" in pressedIn(model, GRAMMAR, view.draft, askedWith(press.ask, WORDS), writing)
-                      : after === undefined ||
-                        (after !== view.draft &&
-                          !isPicked(
-                            model,
-                            queuedOn(model, view.board, { ...view, draft: after }, item.id).map((each) => each.event),
-                            partOf(target, item.id),
-                          ));
+                      ? written(askedWith(press.ask, WORDS))
+                      : "open" in press ||
+                        (after !== undefined &&
+                          ("unqueue" in press
+                            ? unqueued(after)
+                            : (picked(part) ? isKept : after.draft !== view.draft) && (isKept || othersKept)));
                 }),
-              ),
-            );
+              );
+            });
           }),
           RUNS,
         );
@@ -391,7 +562,7 @@ describe("the renderer's invariants", () => {
               .every((item) =>
                 isDeepStrictEqual(
                   render(item, "card", scene).controls.map((target) => partOf(target, item.id)),
-                  [reopen?.[0]],
+                  [`${CONTROL}.${reopen?.[0] ?? ""}`],
                 ),
               );
           }),
@@ -426,11 +597,11 @@ describe("the renderer's invariants", () => {
                     queued.map((each) => each.event),
                     part,
                   );
-                  const isOption = (item.response?.options ?? []).some((option) => option.letter === part);
+                  const { role, name } = roleOf(part);
 
                   return (
                     target.chosen === picked &&
-                    isDeepStrictEqual(target.lead.slice(1), isOption ? [part] : []) &&
+                    isDeepStrictEqual(target.lead.slice(1), role === OPTION ? [name] : []) &&
                     (target.lead[0] ?? "").trimEnd() === (picked ? settings.marks.chosen : ownEmoji(settings, item, part)) &&
                     lines[starts[n] ?? -1] === `    ${leadText(target.lead)} ${spansText(target.text).split("\n")[0] ?? ""}`
                   );

@@ -19,12 +19,21 @@ import { leadText, spansText, underCells } from "../src/views/render-text.ts";
 import type { Settings } from "../types/index.d.ts";
 import type { Elements } from "./elements.tsx";
 
-/** Spans as Texts, each code span in the code colour. */
-function spanTexts(elements: Pick<Elements, "Text">, colors: Pick<Settings["colors"], "code">, spans: readonly Span[], key: string) {
+/**
+ * An element's key beside the row it draws: its role, then the row's key,
+ * `row:card.item-1.control.done`. A row's Button takes the row's key
+ * itself; every other element opens on a role, one word and its places,
+ * before a `:`, so no two of a drawing's elements share a key, whatever
+ * the model names its controls.
+ */
+const elementKey = (role: string, key: string): string => `${role}:${key}`;
+
+/** Spans as Texts, each code span in the code colour, keyed by their role and their place. */
+function spanTexts(elements: Pick<Elements, "Text">, colors: Pick<Settings["colors"], "code">, spans: readonly Span[], role: string, key: string) {
   const { Text } = elements;
 
   return spans.map((span, n) => (
-    <Text key={`${key}-${n}`} {...spanStyle(span, colors.code)}>
+    <Text key={elementKey(`${role}-${n}`, key)} {...spanStyle(span, colors.code)}>
       {span.text}
     </Text>
   ));
@@ -36,7 +45,7 @@ function targetButton(
   colors: Pick<Settings["colors"], "code">,
   dim: boolean,
   target: Target,
-  onPress: (press: Press) => unknown,
+  onPress: (press: Press, key: string) => unknown,
 ) {
   const { Button, Text } = elements;
   const pad = " ".repeat(underCells(target));
@@ -47,13 +56,13 @@ function targetButton(
       label={`${leadText(target.lead)} ${spansText(target.text)}`}
       plain
       dimColor={dim}
-      onPress={() => onPress(target.press)}
+      onPress={() => onPress(target.press, target.key)}
     >
-      <Text key={`${target.key}-lead`}>{`${leadText(target.lead)} `}</Text>
-      {spanTexts(elements, colors, target.text, `${target.key}-text`)}
+      <Text key={elementKey("lead", target.key)}>{`${leadText(target.lead)} `}</Text>
+      {spanTexts(elements, colors, target.text, "text", target.key)}
       {target.under.flatMap((under, n) => [
-        <Text key={`${target.key}-under-${n}`}>{`\n${pad}${under.lead} `}</Text>,
-        ...spanTexts(elements, colors, under.text, `${target.key}-under-${n}-text`),
+        <Text key={elementKey(`under-${n}`, target.key)}>{`\n${pad}${under.lead} `}</Text>,
+        ...spanTexts(elements, colors, under.text, `under-${n}-text`, target.key),
       ])}
     </Button>
   );
@@ -62,28 +71,29 @@ function targetButton(
 /**
  * An item as the renderer laid it out: its head, then a card's lines and
  * its controls, each `LAYOUT.cardIndent` cells in; what a press on any row
- * gives goes to `onPress`, which the drawing never runs itself.
+ * gives goes to `onPress`, with the row's key, so a caller can read the
+ * row again in the draft it writes; the drawing never runs it itself.
  */
 export function itemDrawing(
   elements: Pick<Elements, "Box" | "Button" | "Text">,
   colors: Pick<Settings["colors"], "code">,
   layout: Layout,
-  onPress: (press: Press) => unknown,
+  onPress: (press: Press, key: string) => unknown,
 ): RenderNode {
   const { Box, Text } = elements;
 
   return (
-    <Box key={`${layout.head.key}-item`} flexDirection="column">
+    <Box key={elementKey("item", layout.head.key)} flexDirection="column">
       {targetButton(elements, colors, layout.dim, layout.head, onPress)}
       {layout.lines.map((spans, n) => (
-        <Box key={`${layout.head.key}-line-${n}`} marginLeft={LAYOUT.cardIndent}>
-          <Text dimColor={layout.dim} wrap="wrap">
-            {spanTexts(elements, colors, spans, `${layout.head.key}-line-${n}`)}
+        <Box key={elementKey(`line-${n}`, layout.head.key)} marginLeft={LAYOUT.cardIndent}>
+          <Text key={elementKey(`line-${n}-text`, layout.head.key)} dimColor={layout.dim} wrap="wrap">
+            {spanTexts(elements, colors, spans, `line-${n}-span`, layout.head.key)}
           </Text>
         </Box>
       ))}
       {layout.controls.map((target) => (
-        <Box key={`${target.key}-row`} marginLeft={LAYOUT.cardIndent}>
+        <Box key={elementKey("row", target.key)} marginLeft={LAYOUT.cardIndent}>
           {targetButton(elements, colors, false, target, onPress)}
         </Box>
       ))}

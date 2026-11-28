@@ -7,7 +7,8 @@ import { describe, test } from "node:test";
 import { expect } from "expect";
 
 import type { Entry } from "../../../src/items/board.ts";
-import { pressedIn, withoutWordsIn } from "../../../src/items/draft-references.ts";
+import { pressedIn, withoutAnswerWordsIn, withoutEventIn, withoutLetterIn } from "../../../src/items/draft-references.ts";
+import type { TakenBack } from "../../../src/items/draft-references.ts";
 import { GRAMMAR } from "../../../src/protocol/reference-grammar.ts";
 import { fold, step } from "../../../src/items/fold.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
@@ -71,9 +72,12 @@ const layoutOf = (
   return render(itemIn(view, id), density, sceneOf(view));
 };
 
-/** The press of the card row keyed `part` of item `id`. */
-const pressOf = (log: readonly Entry<ItemShape>[], id: number, part: string, more: Partial<RenderView<ItemShape>> = {}): Press | undefined =>
-  layoutOf(log, id, "card", more).controls.find((target) => target.key === `test.item-${id}.${part}`)?.press;
+/** The part of a card row's key a test names it by: an option's by its letter, the answer in words' as `words`, and a control's by its name. */
+const rowPart = (name: string): string => (/^[A-Z]$/u.test(name) ? `option.${name}` : name === "words" ? name : `control.${name}`);
+
+/** The press of the card row of item `id` that `rowPart` names `name`. */
+const pressOf = (log: readonly Entry<ItemShape>[], id: number, name: string, more: Partial<RenderView<ItemShape>> = {}): Press | undefined =>
+  layoutOf(log, id, "card", more).controls.find((target) => target.key === `test.item-${id}.${rowPart(name)}`)?.press;
 
 const BODY = "The old one expires on Friday.";
 const yours = task("user", { body: BODY });
@@ -294,18 +298,41 @@ describe("a pending event", () => {
   });
 });
 
+/** A draft after a take-back press, as a caller has the writer take it, against the log's board, with the answers the writer kept; undefined for any other press, and for one the writer refuses. */
+const takenBy = (log: readonly Entry<ItemShape>[], draft: string, press: Press | undefined): TakenBack | undefined => {
+  const writing = { board: fold(MODEL, log) };
+  const letter = press !== undefined && "unpick" in press ? withoutLetterIn(MODEL, GRAMMAR, draft, press.unpick.item, press.unpick.letter, writing) : undefined;
+
+  return press === undefined
+    ? undefined
+    : letter !== undefined
+      ? "draft" in letter
+        ? letter
+        : undefined
+      : "unsay" in press
+        ? withoutAnswerWordsIn(MODEL, GRAMMAR, draft, press.unsay.item, writing)
+        : undefined;
+};
+
+/** The keys of a card's rows the draft picks. */
+const chosenOf = (log: readonly Entry<ItemShape>[], id: number, draft: string): readonly string[] =>
+  layoutOf(log, id, "card", { draft })
+    .controls.filter((target) => target.chosen)
+    .map((target) => target.key);
+
 describe("a press on a row the draft picks", () => {
-  test("on a radio option, takes the queued answer out; on another option, picks that one in its place", () => {
+  test("on a radio option, takes its letter back off the item's answers; on another option, picks that one in its place", () => {
     const draft = "1.B";
     const queued = { verb: "resolve", item: 1, by: "user", args: { outcome: "answered", payload: { letters: ["B"] } } };
 
-    expect(pressOf([loader], 1, "B", { draft })).toEqual({ unqueue: [queued] });
+    expect(pressOf([loader], 1, "B", { draft })).toEqual({ unpick: { item: 1, letter: "B" } });
+    expect(takenBy([loader], draft, pressOf([loader], 1, "B", { draft }))).toEqual({ draft: "", kept: [] });
     expect(pressOf([loader], 1, "A", { draft })).toEqual({
       event: { ...queued, args: { outcome: "answered", payload: { letters: ["A"] } } },
     });
   });
 
-  test("on a checkbox option, drops its letter and keeps the rest, takes the answer out with none left, and adds an unpicked one to the pick", () => {
+  test("on a checkbox option, takes its letter back and keeps the rest, the answer going with none left, and adds an unpicked one to the pick", () => {
     const answer = (letters: readonly string[]) => ({
       verb: "resolve",
       item: 1,
@@ -313,9 +340,70 @@ describe("a press on a row the draft picks", () => {
       args: { outcome: "answered", payload: { letters } },
     });
 
-    expect(pressOf([cleanups], 1, "A", { draft: "1.{A,C}" })).toEqual({ event: answer(["C"]) });
-    expect(pressOf([cleanups], 1, "A", { draft: "1.A" })).toEqual({ unqueue: [answer(["A"])] });
+    expect(pressOf([cleanups], 1, "A", { draft: "1.{A,C}" })).toEqual({ unpick: { item: 1, letter: "A" } });
+    expect(takenBy([cleanups], "1.{A,C}", pressOf([cleanups], 1, "A", { draft: "1.{A,C}" }))?.draft).toBe("1.C");
+    expect(takenBy([cleanups], "1.A", pressOf([cleanups], 1, "A", { draft: "1.A" }))?.draft).toBe("");
     expect(pressOf([cleanups], 1, "B", { draft: "1.{A,C}" })).toEqual({ event: answer(["A", "B", "C"]) });
+  });
+
+  test("on an option, takes its letter back off every answer of the item, not only the one the fold reads, so after `1.A` then `1.{A,C}` the draft is `1.C`, and C shows picked though the fold read only A before", () => {
+    const draft = "1.A\n1.{A,C}";
+    const press = pressOf([cleanups], 1, "A", { draft });
+    const after = takenBy([cleanups], draft, press);
+
+    expect(chosenOf([cleanups], 1, draft)).toEqual(["test.item-1.option.A"]);
+    expect(press).toEqual({ unpick: { item: 1, letter: "A" } });
+    expect(after).toEqual({ draft: "1.C", kept: [] });
+    expect(chosenOf([cleanups], 1, after?.draft ?? "")).toEqual(["test.item-1.option.C"]);
+  });
+
+  test("on the words' row, takes the words back off every answer of the item: `1: fine` then `1: other` leaves nothing, and `1.B: fine` leaves `1.B`, B still chosen", () => {
+    const twice = "1: fine\n1: other";
+    const picked = "1.B: fine";
+
+    expect(pressOf([loader], 1, "words", { draft: twice })).toEqual({ unsay: { item: 1 } });
+    expect(takenBy([loader], twice, pressOf([loader], 1, "words", { draft: twice }))).toEqual({ draft: "", kept: [] });
+    expect(pressOf([loader], 1, "words", { draft: picked })).toEqual({ unsay: { item: 1 } });
+    expect(takenBy([loader], picked, pressOf([loader], 1, "words", { draft: picked }))).toEqual({ draft: "1.B", kept: [] });
+    expect(chosenOf([loader], 1, "1.B")).toEqual(["test.item-1.option.B"]);
+  });
+
+  test("on an option of the question that supersedes another with the same options, an answer written on the superseded one is the head's, chosen on the head's card and taken back off by its own press", () => {
+    const log = [yours, yours, yours, yours, decision(), decision({ links: [{ rel: "supersedes", to: "item:5" }] })];
+    const draft = "5.A";
+    const press = pressOf(log, 6, "A", { draft });
+
+    expect(chosenOf(log, 6, draft)).toEqual(["test.item-6.option.A"]);
+    expect(press).toEqual({ unpick: { item: 6, letter: "A" } });
+    expect(takenBy(log, draft, press)).toEqual({ draft: "", kept: [] });
+  });
+
+  test("on the head of a question it supersedes, a press that moves its state replaces the head's own reference and is written; it is refused, unaccepted, where the writer finds no reference under the head's id to replace, or where an answer under the superseded id, refused before, would close the head after it", () => {
+    const log: readonly Entry<ItemShape>[] = [yours, yours, yours, yours, decision(), decision({ links: [{ rel: "supersedes", to: "item:5" }] })];
+    const writing = { board: fold(MODEL, log) };
+    const wrote = (draft: string, name: string) =>
+      ((press) => (press !== undefined && "event" in press ? pressedIn(MODEL, GRAMMAR, draft, press.event, writing) : press))(
+        pressOf(log, 6, name, { draft }),
+      );
+    const refused = { refused: "unaccepted" };
+
+    expect(["B", "withdraw", "hand-over"].map((name) => wrote("6.A\n5: B", name))).toEqual([
+      { draft: "6.B\n5: B" },
+      { draft: "6 withdraw\n5: B" },
+      refused,
+    ]);
+    expect(["A", "withdraw", "hand-over"].map((name) => wrote("5: B", name))).toEqual([refused, refused, refused]);
+  });
+
+  test("on a control of the head of a question it supersedes, takes out the head's queued event, and the same event under the superseded id, refused before, then queues on the head, its row still chosen", () => {
+    const log: readonly Entry<ItemShape>[] = [yours, yours, yours, yours, decision(), decision({ links: [{ rel: "supersedes", to: "item:5" }] })];
+    const draft = "6 withdraw\n5 withdraw";
+    const press = pressOf(log, 6, "withdraw", { draft });
+    const after = press !== undefined && "unqueue" in press ? press.unqueue.reduce((sofar, entry) => withoutEventIn(MODEL, GRAMMAR, sofar, entry, { board: fold(MODEL, log) }), draft) : draft;
+
+    expect(press).toEqual({ unqueue: [{ verb: "withdraw", item: 6, by: "user" }] });
+    expect(after).toBe("5 withdraw");
+    expect(chosenOf(log, 6, after)).toEqual(["test.item-6.control.withdraw"]);
   });
 
   test("on a control, takes its queued event out", () => {
@@ -327,22 +415,23 @@ describe("a press on a row the draft picks", () => {
     });
   });
 
-  test("names the entry to take out as the draft's parse reads it, its words with it: the words' row's and the note's", () => {
-    expect(pressOf([loader], 1, "words", { draft: "1: for now" })).toEqual({
-      unqueue: [{ item: 1, by: "user", words: "for now" }],
-    });
+  test("on the note's row, names the entry to take out as the draft's parse reads it, its words with it", () => {
     expect(pressOf([yours], 1, "note", { draft: "1: after lunch" })).toEqual({
       unqueue: [{ item: 1, by: "user", words: "after lunch" }],
     });
-    expect(pressOf([loader], 1, "B", { draft: "1.B: because it's small" })).toEqual({
-      unqueue: [
-        {
-          verb: "resolve",
-          item: 1,
-          by: "user",
-          args: { outcome: "answered", payload: { letters: ["B"], words: "because it's small" } },
-        },
-      ],
+  });
+
+  test("on an option an answer with words picks, takes the answer's words with its letter where it picks no other", () => {
+    const draft = "1.B: because it's small";
+
+    expect(takenBy([loader], draft, pressOf([loader], 1, "B", { draft }))).toEqual({ draft: "", kept: [] });
+  });
+
+  test("on the note's row, names every note of a long draft in the draft's order, each beside the entry it came from", () => {
+    const notes = ["a", "b", "c", "d", "e", "f", "g"];
+
+    expect(pressOf([yours], 1, "note", { draft: notes.map((words) => `1: ${words}`).join("\n") })).toEqual({
+      unqueue: notes.map((words) => ({ item: 1, by: "user", words })),
     });
   });
 
@@ -357,30 +446,10 @@ describe("a press on a row the draft picks", () => {
     });
   });
 
-  test("on the words' row of an answer that picks letters too, takes the words off and keeps the letters; of words alone, takes the answer out", () => {
-    const press = pressOf([loader], 1, "words", { draft: "1.B: fine" });
-
-    expect(press).toEqual({
-      unsay: {
-        verb: "resolve",
-        item: 1,
-        by: "user",
-        args: { outcome: "answered", payload: { letters: ["B"], words: "fine" } },
-      },
-    });
-    // The writer takes those words off, and the pick stays.
-    expect(
-      press !== undefined && "unsay" in press
-        ? withoutWordsIn(MODEL, GRAMMAR, "1.B: fine", press.unsay, { board: viewOf([loader]).board })
-        : undefined,
-    ).toBe("1.B");
-    expect(pressOf([loader], 1, "words", { draft: "1: fine" })).toEqual({ unqueue: [{ item: 1, by: "user", words: "fine" }] });
-  });
-
   test("says the row is chosen, and no other", () => {
     const card = layoutOf([loader], 1, "card", { draft: "1.B" });
 
-    expect(card.controls.filter((target) => target.chosen).map((target) => target.key)).toEqual(["test.item-1.B"]);
+    expect(card.controls.filter((target) => target.chosen).map((target) => target.key)).toEqual(["test.item-1.option.B"]);
     expect(card.head.chosen).toBe(false);
   });
 });
@@ -486,14 +555,28 @@ describe("the status clause", () => {
   test("draws a target's status from the log as the predicates read it, the board's final one over a live read", () => {
     const waits = task("user", { links: [{ rel: "blocked-by", to: "shell:b1" }] });
     const observed = (status: string) => event("observe", "external:shell", { in: FIRST, args: { target: "shell:b1", status } });
-    const log = [waits, observed("completed")];
 
-    expect(textOf(log, 1, "line")).toBe("○ ☐ #1 Run the migration · you · blocked by shell:b1 (completed)");
-    expect(textOf(log, 1, "line", { statuses: new Map([["shell:b1", "running"]]) })).toBe(
-      "○ ☐ #1 Run the migration · you · blocked by shell:b1 (completed)",
-    );
-    expect(textOf([waits, observed("running")], 1, "line", { statuses: new Map([["shell:b1", "failed"]]) })).toBe(
+    expect(textOf([waits, observed("running")], 1, "line")).toBe("○ ☐ #1 Run the migration · you · blocked by shell:b1 (running)");
+    expect(textOf([waits, observed("failed")], 1, "line", { statuses: new Map([["shell:b1", "running"]]) })).toBe(
       "○ ☐ #1 Run the migration · you · blocked by shell:b1 (failed)",
+    );
+    expect(textOf([waits, observed("running")], 1, "line", { statuses: new Map([["shell:b1", "killed"]]) })).toBe(
+      "○ ☐ #1 Run the migration · you · blocked by shell:b1 (killed)",
+    );
+  });
+
+  test("leaves out a link an unblocking status acts through once its target's status unblocks the item without warning, and draws every other", () => {
+    const waits = task("user", { links: [{ rel: "blocked-by", to: "shell:b1" }] });
+    const observed = (status: string) => event("observe", "external:shell", { in: FIRST, args: { target: "shell:b1", status } });
+    const about = task("user", { links: [{ rel: "about", to: "github:o/r#1" }] });
+
+    // A completed shell behind `blocked-by` unblocks the item, and warns of nothing.
+    expect(textOf([waits, observed("completed")], 1, "line")).toBe("○ ☐ #1 Run the migration · you");
+    // A failed one unblocks it too, but warns, so the clause says so.
+    expect(textOf([waits, observed("failed")], 1, "line")).toBe("○ ☐ #1 Run the migration · you · blocked by shell:b1 (failed)");
+    // An `about` link blocks nothing, so a merged pull request is still named.
+    expect(textOf([about], 1, "line", { statuses: new Map([["github:o/r#1", "merged"]]) })).toBe(
+      "○ ☐ #1 Run the migration · you · about github:o/r#1 (merged)",
     );
   });
 
@@ -590,8 +673,22 @@ describe("a row that takes a press", () => {
     const pane = layoutOf([yours], 1, "card", { site: "pane" });
     const reply = layoutOf([yours], 1, "card", { site: "reply-9efb08a1" });
 
-    expect([pane.head.key, pane.controls[0]?.key]).toEqual(["pane.item-1", "pane.item-1.done"]);
-    expect([reply.head.key, reply.controls[0]?.key]).toEqual(["reply-9efb08a1.item-1", "reply-9efb08a1.item-1.done"]);
+    expect([pane.head.key, pane.controls[0]?.key]).toEqual(["pane.item-1", "pane.item-1.control.done"]);
+    expect([reply.head.key, reply.controls[0]?.key]).toEqual(["reply-9efb08a1.item-1", "reply-9efb08a1.item-1.control.done"]);
+  });
+
+  test("keys a control, an option and the answer in words apart by their role, so a control named `words` or as a letter shares no key with a row of the card", () => {
+    const withdraw = MODEL.controls["withdraw"];
+    const handOver = MODEL.controls["hand-over"];
+    const clashing: ItemShape = {
+      ...MODEL,
+      controls: { ...MODEL.controls, ...(withdraw === undefined || handOver === undefined ? {} : { words: withdraw, B: handOver }) },
+    };
+    const view = { ...viewOf([loader]), model: clashing };
+    const keys = render(itemIn(view, 1), "card", sceneOf(view)).controls.map((target) => target.key);
+
+    expect(keys).toEqual(expect.arrayContaining(["test.item-1.option.B", "test.item-1.words", "test.item-1.control.words", "test.item-1.control.B"]));
+    expect(new Set(keys).size).toBe(keys.length);
   });
 
   test("a control with no setting is drawn by its name, its label lined up with the others' under blanks as wide as their marks", () => {
@@ -694,7 +791,12 @@ describe("the text form", () => {
 describe("drawing every item of a board", () => {
   // Tasks each blocked by the one before, and decisions among them, the
   // draft queuing a few: a renderer that parses the draft, projects it or
-  // scans the board once per item grows with the square of the items.
+  // scans the board once per item grows with the square of the items. The
+  // draft is held to the same three lines at every size, so the test
+  // measures the renderer's cost in the items alone: stepping each of the
+  // draft's entries onto the board costs the fold time in the board's
+  // size, so a draft grown with the items would measure the fold's cost,
+  // not the renderer's.
   const sized = (n: number): RenderView<ItemShape> =>
     viewOf(
       Array.from({ length: n }, (_, k) =>

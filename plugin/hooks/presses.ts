@@ -20,7 +20,7 @@ import {
 } from "../src/items/answers.ts";
 import { listedItemsOf } from "../src/items/raised.ts";
 import { refOf } from "../src/protocol/options-input.ts";
-import { itemOfRef, refOfLink } from "../src/views/links.ts";
+import { listedByRef, refOfLink } from "../src/views/links.ts";
 import {
   branchOf,
   firstUnansweredIn,
@@ -32,7 +32,7 @@ import {
   withToggled,
 } from "../src/views/sections.ts";
 import type { Toggle } from "../src/views/sections.ts";
-import { notesKey } from "../src/views/view.ts";
+import { keysToggled, notesKey } from "../src/views/view.ts";
 import type { DecideItem, ListedItem, Raised } from "../types/index.d.ts";
 import { dispatch, openPane, refresh, reveal, ringTo } from "./effects.ts";
 import {
@@ -180,7 +180,7 @@ async function showLevels($: EngineInterface, item: ListedItem): Promise<void> {
 
 /** `? Keys`: the keys panel opened, or closed again. */
 export function toggleKeys($: EngineInterface) {
-  return updateKeysOpen($, (isOpen) => !isOpen);
+  return updateKeysOpen($, keysToggled);
 }
 
 /** /answers: re-reads the open items and opens the pane with the keyboard, at the first item the draft doesn't answer. */
@@ -212,8 +212,7 @@ export function showItem($: EngineInterface, href: string): Promise<void> {
  */
 export async function showRef($: EngineInterface, ref: string): Promise<void> {
   const r = await shownNow($);
-  const items = listedItemsOf(r);
-  const item = items[itemOfRef(items, ref)];
+  const item = listedByRef(listedItemsOf(r), ref);
   await openPane($, true);
 
   if (item !== undefined) {

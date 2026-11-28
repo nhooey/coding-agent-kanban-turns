@@ -90,10 +90,10 @@ const argOf = (model: ItemShape, type: string): fc.Arbitrary<Json> =>
                   ? fc.constantFrom(...statusesOf(model), "unheard-of")
                   : fc.constant("record-1");
 
-/** A response with two options, with or without a default. */
+/** A response with two options, that picks one or any of them, with or without a default. */
 const responseArb: fc.Arbitrary<Json> = fc.record(
   {
-    picks: fc.constant("one"),
+    picks: fc.constantFrom("one", "any"),
     options: fc.constant([
       { letter: "A", name: "First" },
       { letter: "B", name: "Second" },

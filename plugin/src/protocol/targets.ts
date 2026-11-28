@@ -219,7 +219,7 @@ export const statusRank = (model: ItemShape, target: string, status: string): nu
 };
 
 /** The relations the derived fields read a link target's category through, `any-link`, which an unblocking status acts on. */
-const unblockedThrough = (model: ItemShape): readonly string[] =>
+export const unblockedThrough = (model: ItemShape): readonly string[] =>
   Object.values(model.derived).flatMap((predicate) => {
     const rel = predicate["any-link"];
 

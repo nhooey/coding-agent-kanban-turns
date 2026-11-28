@@ -35,13 +35,13 @@ export type View<M extends ItemShape = SpecItem> = Context &
 /**
  * Each item's derived fields, by its id, each field by its name in the
  * model, whether it holds: the board read once, and the items an accepted
- * pending event names, `queued`, given, so every item's costs no scan of
- * the others.
+ * pending event names, `queued`, given as a set, so every item's costs no
+ * scan of the others.
  */
 export const derivedByItem = <M extends ItemShape = SpecItem>(
   model: M,
   board: Board<M>,
-  view: Omit<View<M>, "pending"> & Readonly<{ queued: readonly number[] }>,
+  view: Omit<View<M>, "pending"> & Readonly<{ queued: ReadonlySet<number> }>,
 ): ReadonlyMap<number, Readonly<Record<string, boolean>>> => {
   const loose = board as unknown as Board<ItemShape>;
   const index = boardIndex(loose);
@@ -63,7 +63,7 @@ export const derived = <M extends ItemShape = SpecItem>(
   id: number,
   view: View<M>,
 ): Readonly<Record<string, boolean>> =>
-  derivedByItem(model, board, { ...view, queued: queued(model, board, view.pending ?? [], view) }).get(id) ?? {};
+  derivedByItem(model, board, { ...view, queued: new Set(queued(model, board, view.pending ?? [], view)) }).get(id) ?? {};
 
 /** How long a watch may report nothing before the item it's on is stale, in milliseconds, by the setting in minutes; none, so no item is ever stale, for a setting of 0 or less. */
 export const silenceOf = (settings: Settings): number | undefined => {

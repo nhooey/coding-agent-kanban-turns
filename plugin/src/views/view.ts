@@ -579,6 +579,9 @@ export const keyRows = (
   },
 ];
 
+/** Whether the keys panel is open once `? Keys` is pressed: open where it was closed, closed where it was open. */
+export const keysToggled = (isOpen: boolean): boolean => !isOpen;
+
 /** How wide the keys panel's key column is: its widest key, in cells, and the gap before what the key does. */
 export const keysColumnWidth = (rows: readonly KeyRow[]): number =>
   widestCells(rows.map((row) => row.key)) + LAYOUT.labelGap;

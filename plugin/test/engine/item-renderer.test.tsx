@@ -1,12 +1,15 @@
 import { expect, test } from "claude-code/testing";
+import type { Engine } from "claude-code/testing";
 import type { On } from "claude-code";
 
 import { fold } from "../../src/items/fold.ts";
-import { pressed, withoutEvent, withoutWords } from "../../src/items/draft-references.ts";
-import type { Pressed } from "../../src/items/draft-references.ts";
+import { pressed, withoutAnswerWords, withoutEvent, withoutLetter } from "../../src/items/draft-references.ts";
+import type { Kept, TakenBack } from "../../src/items/draft-references.ts";
+import type { PersonEntry } from "../../src/protocol/references.ts";
+import type { ItemShape } from "../../types/index.d.ts";
 import { SPEC } from "../../src/protocol/spec.ts";
 import { askedWith, render, sceneOf } from "../../src/views/render.ts";
-import type { Press, RenderSettings } from "../../src/views/render.ts";
+import type { Press, RenderSettings, Target } from "../../src/views/render.ts";
 import { itemDrawing } from "../../hooks/item-card.tsx";
 
 // The renderer's layout mapped onto the engine's elements, as the hooks
@@ -71,46 +74,110 @@ const BOARD = fold(SPEC.item, [
   },
   { verb: "raise", by: AGENT, in: "t1", args: { kind: "task", owner: "user", summary: "Pin the toolchain" } },
   { verb: "resolve", by: "user", in: "t1", item: 3, args: { outcome: "done" } },
+  {
+    verb: "raise",
+    by: AGENT,
+    in: "t1",
+    args: {
+      preset: "decision",
+      summary: "Which caches to clear",
+      response: {
+        picks: "any",
+        options: [
+          { letter: "A", name: "The build cache" },
+          { letter: "B", name: "The test cache" },
+          { letter: "C", name: "The package cache" },
+        ],
+      },
+    },
+  },
 ]);
 
 /**
  * What the test's plugin holds: the draft its presses write, every press,
- * in order, the words it writes where a press asks for them, and each
- * reason the writer gave for writing nothing.
+ * in order, the words it writes where a press asks for them, each reason
+ * the writer gave for writing nothing, and each answer it kept.
  */
-const held: { draft: string; presses: Press[]; words: string; refused: string[] } = {
+const held: { draft: string; presses: Press[]; words: string; refused: string[]; kept: KeptBack[] } = {
   draft: "",
   presses: [],
   words: WORDS,
   refused: [],
+  kept: [],
 };
 
-/** A test's start: the draft it begins on, no press yet, the caller's words, and no refusal. */
+/** A test's start: the draft it begins on, no press yet, the caller's words, and no refusal or answer kept. */
 const begin = (draft: string) => {
   held.draft = draft;
   held.presses = [];
   held.words = WORDS;
   held.refused = [];
+  held.kept = [];
+};
+
+/** What stayed in the draft after a take-back: an entry a control's or a note's row stands for, or an answer the writer names kept, by its row and its text. */
+type Stayed = PersonEntry<ItemShape> | Kept;
+
+/**
+ * A take-back that fell short: the pressed row, by its key, still chosen
+ * once the draft after is read, and what stayed there.
+ */
+type KeptBack = Readonly<{ key: string; stays: readonly Stayed[] }>;
+
+/** What the writer gives a caller for a press: the draft, with what it kept, or why it wrote nothing. */
+type Written = Readonly<{ draft: string; kept: readonly KeptBack[] } | { refused: string }>;
+
+/** The card row with `key` as the renderer draws it on `draft`, of any item on the board; none where no card has it. */
+const rowOn = (model: ItemShape, draft: string, key: string) => {
+  const scene = sceneOf<ItemShape>({ site: SITE, model, board: BOARD, draft, settings: SETTINGS });
+
+  return BOARD.items.flatMap((item) => render(item, "card", scene).controls).find((target) => target.key === key);
 };
 
 /**
- * What a press gives the draft, as a caller writes it, against the board
- * the view holds: an event written in, or why the writer wrote nothing;
- * an ask's event with the caller's words in, likewise; each queued entry
- * the press names taken out, its words with it; the words taken off the
- * entry it names, its letters kept; the draft as it is for a press that
- * opens an item.
+ * The draft after a take-back of any kind, and the pressed row named kept
+ * exactly where the renderer still draws it chosen on that draft, which is
+ * the fold's reading of the references left; `stays` says which stayed.
  */
-const written = (draft: string, press: Press): Pressed =>
-  "event" in press
-    ? pressed(draft, press.event, { board: BOARD })
+const keptAfter = (model: ItemShape, key: string, draft: string, stays: (row: Target) => readonly Stayed[]): Written =>
+  ((row) => ({ draft, kept: row?.chosen === true ? [{ key, stays: stays(row) }] : [] }))(rowOn(model, draft, key));
+
+/**
+ * What a press on the row with `key` gives the draft, as a caller writes
+ * it, against the board the view holds: an event written in, or why the
+ * writer wrote nothing; an ask's event with the caller's words in,
+ * likewise; and for a take-back, the draft after it, the row named kept
+ * where it's still chosen there: each queued entry the press names taken
+ * out, its words with it, what stayed the entries the row stands for
+ * after; the letter taken back off every answer of the item, or the
+ * words, what stayed the answers the writer names kept; the draft as it
+ * is for a press that opens an item.
+ */
+const written = (model: ItemShape, draft: string, press: Press, key: string): Written => {
+  const writing = { board: BOARD };
+  const said = (result: ReturnType<typeof pressed>): Written => ("draft" in result ? { ...result, kept: [] } : result);
+  const answers = (taken: TakenBack): Written => keptAfter(model, key, taken.draft, () => taken.kept);
+  const letter = "unpick" in press ? withoutLetter(draft, press.unpick.item, press.unpick.letter, writing) : undefined;
+
+  return "event" in press
+    ? said(pressed(draft, press.event, writing))
     : "ask" in press
-      ? pressed(draft, askedWith(press.ask, held.words), { board: BOARD })
+      ? said(pressed(draft, askedWith(press.ask, held.words), writing))
       : "unqueue" in press
-        ? { draft: press.unqueue.reduce((sofar, entry) => withoutEvent(sofar, entry, { board: BOARD }), draft) }
-        : "unsay" in press
-          ? { draft: withoutWords(draft, press.unsay, { board: BOARD }) }
-          : { draft };
+        ? keptAfter(
+            model,
+            key,
+            press.unqueue.reduce((sofar, entry) => withoutEvent(sofar, entry, writing), draft),
+            (row) => ("unqueue" in row.press ? row.press.unqueue : []),
+          )
+        : letter !== undefined
+          ? "draft" in letter
+            ? answers(letter)
+            : letter
+          : "unsay" in press
+            ? answers(withoutAnswerWords(draft, press.unsay.item, writing))
+            : { draft, kept: [] };
+};
 
 const PLUGIN = "coding-agent-kanban-turns";
 const REQUEST = "item-renderer";
@@ -136,17 +203,18 @@ const PANE = {
  * loaded from its source alone, so the drawing is the test's, which can
  * import.
  */
-const drawsItems = (on: On) =>
+const drawsItems = (on: On, model: ItemShape = SPEC.item) =>
   on("ui.render", { component: "Pane", requestId: REQUEST }, ($, e) => {
     const elements = $.ui.resolve(e);
     const { Box } = elements;
-    const scene = sceneOf({ site: SITE, model: SPEC.item, board: BOARD, draft: held.draft, settings: SETTINGS });
-    const onPress = (press: Press) => {
-      const result = written(held.draft, press);
+    const scene = sceneOf<ItemShape>({ site: SITE, model, board: BOARD, draft: held.draft, settings: SETTINGS });
+    const onPress = (press: Press, key: string) => {
+      const result = written(model, held.draft, press, key);
 
       held.presses.push(press);
       held.draft = "draft" in result ? result.draft : held.draft;
       held.refused.push(...("refused" in result ? [result.refused] : []));
+      held.kept.push(...("kept" in result ? result.kept : []));
     };
 
     return (
@@ -164,7 +232,7 @@ const within = (found: Found): readonly Found[] =>
     typeof child === "object" && child !== null && "type" in child ? [child as Found, ...within(child as Found)] : [],
   );
 
-/** A row's key, in the test's site. */
+/** A row's key, in the test's site: an item's head, `item-1`, or a row of its card, by its role and its name, `item-2.option.B`. */
 const keyOf = (part: string): string => `${SITE}.${part}`;
 
 test("a press on a card's control gives the control's event, and nothing else", async ($, on) => {
@@ -172,7 +240,7 @@ test("a press on a card's control gives the control's event, and nothing else", 
   begin("");
   const ui = await $.ui.mount(PANE);
 
-  await ui.press({ key: keyOf("item-1.done"), plugin: DRAWER });
+  await ui.press({ key: keyOf("item-1.control.done"), plugin: DRAWER });
   expect(held.presses).toEqual([{ event: { verb: "resolve", item: 1, by: "user", args: { outcome: "done" } } }]);
   await ui.unmount();
 });
@@ -182,14 +250,14 @@ test("a press on an option gives its answer, and once the draft holds it the opt
   begin("");
   const ui = await $.ui.mount(PANE);
 
-  expect((await ui.find({ type: "Button", key: keyOf("item-2.B") }))?.text).toMatch(/^🔘 B Keep the small loader/);
-  await ui.press({ key: keyOf("item-2.B"), plugin: DRAWER });
+  expect((await ui.find({ type: "Button", key: keyOf("item-2.option.B") }))?.text).toMatch(/^🔘 B Keep the small loader/);
+  await ui.press({ key: keyOf("item-2.option.B"), plugin: DRAWER });
   expect(held.presses).toEqual([
     { event: { verb: "resolve", item: 2, by: "user", args: { outcome: "answered", payload: { letters: ["B"] } } } },
   ]);
   await ui.redraw();
-  expect((await ui.find({ type: "Button", key: keyOf("item-2.B") }))?.text).toMatch(/^👉 B Keep the small loader/);
-  expect((await ui.find({ type: "Button", key: keyOf("item-2.A") }))?.text).toMatch(/^🔘 A Keep the fast loader/);
+  expect((await ui.find({ type: "Button", key: keyOf("item-2.option.B") }))?.text).toMatch(/^👉 B Keep the small loader/);
+  expect((await ui.find({ type: "Button", key: keyOf("item-2.option.A") }))?.text).toMatch(/^🔘 A Keep the fast loader/);
   await ui.unmount();
 });
 
@@ -198,15 +266,14 @@ test("a second press on the option the draft picks takes the pick back, and the 
   begin("");
   const ui = await $.ui.mount(PANE);
 
-  await ui.press({ key: keyOf("item-2.B"), plugin: DRAWER });
+  await ui.press({ key: keyOf("item-2.option.B"), plugin: DRAWER });
   await ui.redraw();
-  await ui.press({ key: keyOf("item-2.B"), plugin: DRAWER });
+  await ui.press({ key: keyOf("item-2.option.B"), plugin: DRAWER });
   await ui.redraw();
-  expect(held.presses.at(-1)).toEqual({
-    unqueue: [{ verb: "resolve", item: 2, by: "user", args: { outcome: "answered", payload: { letters: ["B"] } } }],
-  });
+  expect(held.presses.at(-1)).toEqual({ unpick: { item: 2, letter: "B" } });
   expect(held.draft.trim()).toBe("");
-  expect((await ui.find({ type: "Button", key: keyOf("item-2.B") }))?.text).toMatch(/^🔘 B Keep the small loader/);
+  expect(held.kept).toEqual([]);
+  expect((await ui.find({ type: "Button", key: keyOf("item-2.option.B") }))?.text).toMatch(/^🔘 B Keep the small loader/);
   await ui.unmount();
 });
 
@@ -215,24 +282,197 @@ test("on a draft that answers in words, a press on an option keeps the words, an
   begin("2: fine");
   const ui = await $.ui.mount(PANE);
 
-  await ui.press({ key: keyOf("item-2.B"), plugin: DRAWER });
+  await ui.press({ key: keyOf("item-2.option.B"), plugin: DRAWER });
   expect(held.draft.trim()).toBe("2.B: fine");
   await ui.redraw();
-  expect((await ui.find({ type: "Button", key: keyOf("item-2.B") }))?.text).toMatch(/^👉 B Keep the small loader/);
-  await ui.press({ key: keyOf("item-2.B"), plugin: DRAWER });
-  expect(held.presses.at(-1)).toEqual({
-    unqueue: [
-      {
-        verb: "resolve",
-        item: 2,
-        by: "user",
-        args: { outcome: "answered", payload: { letters: ["B"], words: "fine" } },
-      },
-    ],
-  });
+  expect((await ui.find({ type: "Button", key: keyOf("item-2.option.B") }))?.text).toMatch(/^👉 B Keep the small loader/);
+  await ui.press({ key: keyOf("item-2.option.B"), plugin: DRAWER });
+  expect(held.presses.at(-1)).toEqual({ unpick: { item: 2, letter: "B" } });
   await ui.redraw();
-  expect((await ui.find({ type: "Button", key: keyOf("item-2.B") }))?.text).toMatch(/^🔘 B Keep the small loader/);
+  expect((await ui.find({ type: "Button", key: keyOf("item-2.option.B") }))?.text).toMatch(/^🔘 B Keep the small loader/);
   expect(held.draft.trim()).toBe("");
+  await ui.unmount();
+});
+
+test("a press on an option takes its letter back off every answer of the item: over `4.A` then `4.{A,C}`, a press on A leaves `4.C`, A no longer chosen", async ($, on) => {
+  drawsItems(on);
+  begin("4.A\n4.{A,C}");
+  const ui = await $.ui.mount(PANE);
+
+  expect((await ui.find({ type: "Button", key: keyOf("item-4.option.A") }))?.text).toMatch(/^👉 A The build cache/);
+  await ui.press({ key: keyOf("item-4.option.A"), plugin: DRAWER });
+  expect(held.presses).toEqual([{ unpick: { item: 4, letter: "A" } }]);
+  expect(held.draft.trim()).toBe("4.C");
+  expect(held.kept).toEqual([]);
+  await ui.redraw();
+  expect((await ui.find({ type: "Button", key: keyOf("item-4.option.A") }))?.text).not.toMatch(/^👉/);
+  expect((await ui.find({ type: "Button", key: keyOf("item-4.option.C") }))?.text).toMatch(/^👉 C The package cache/);
+  await ui.unmount();
+});
+
+test("an answer the writer can't take off its line reaches the caller as kept, and its row stays chosen", async ($, on) => {
+  drawsItems(on);
+  begin("1: rotated it, 4.A, thanks");
+  const ui = await $.ui.mount(PANE);
+
+  expect((await ui.find({ type: "Button", key: keyOf("item-4.option.A") }))?.text).toMatch(/^👉 A The build cache/);
+  await ui.press({ key: keyOf("item-4.option.A"), plugin: DRAWER });
+  expect(held.presses).toEqual([{ unpick: { item: 4, letter: "A" } }]);
+  expect(held.kept).toEqual([{ key: keyOf("item-4.option.A"), stays: [{ row: 0, text: "4.A" }] }]);
+  expect(held.draft).toBe("1: rotated it, 4.A, thanks");
+  await ui.redraw();
+  expect((await ui.find({ type: "Button", key: keyOf("item-4.option.A") }))?.text).toMatch(/^👉 A The build cache/);
+  await ui.unmount();
+});
+
+/** Item 1's Done, as the draft's parse reads it, with the words it's written with where it has any. */
+const doneWith = (words?: string) => ({
+  verb: "resolve",
+  item: 1,
+  by: "user",
+  args: { outcome: "done", ...(words === undefined ? {} : { words }) },
+});
+
+/** A press on item 1's Done, then what the caller holds and how Done and Skip are drawn on the draft after. */
+const pressDone = async ($: Engine, on: On, draft: string) => {
+  drawsItems(on);
+  begin(draft);
+  const ui = await $.ui.mount(PANE);
+  const before = (await ui.find({ type: "Button", key: keyOf("item-1.control.done") }))?.text;
+
+  await ui.press({ key: keyOf("item-1.control.done"), plugin: DRAWER });
+  await ui.redraw();
+  const drawn = {
+    before,
+    done: (await ui.find({ type: "Button", key: keyOf("item-1.control.done") }))?.text,
+    skip: (await ui.find({ type: "Button", key: keyOf("item-1.control.skip") }))?.text,
+  };
+
+  await ui.unmount();
+
+  return drawn;
+};
+
+test("a control's pick the writer can't take off its line reaches the caller as kept, its row still chosen on the draft after, which comes back unchanged", async ($, on) => {
+  const drawn = await pressDone($, on, "2: rotated it, 1 done, thanks");
+
+  expect(held.presses).toEqual([{ unqueue: [doneWith()] }]);
+  expect(held.draft).toBe("2: rotated it, 1 done, thanks");
+  expect(held.kept).toEqual([{ key: keyOf("item-1.control.done"), stays: [doneWith()] }]);
+  expect([drawn.before, drawn.done]).toEqual([expect.stringMatching(/^👉 Done/), expect.stringMatching(/^👉 Done/)]);
+});
+
+test("a control's pick written twice, once on a line of its own and once between words, reaches the caller as kept though the draft changed", async ($, on) => {
+  const drawn = await pressDone($, on, "1 done\n2: rotated it, 1 done, thanks");
+
+  expect(held.draft).toBe("2: rotated it, 1 done, thanks");
+  expect(held.kept).toEqual([{ key: keyOf("item-1.control.done"), stays: [doneWith()] }]);
+  expect(drawn.done).toMatch(/^👉 Done/);
+});
+
+test("a control's pick with words, written again without them between words, reaches the caller as kept by the reference without words that stayed", async ($, on) => {
+  const drawn = await pressDone($, on, "1 done: because\n2: rotated it, 1 done, thanks");
+
+  expect(held.presses).toEqual([{ unqueue: [doneWith("because")] }]);
+  expect(held.draft).toBe("2: rotated it, 1 done, thanks");
+  expect(held.kept).toEqual([{ key: keyOf("item-1.control.done"), stays: [doneWith()] }]);
+  expect(drawn.done).toMatch(/^👉 Done/);
+});
+
+test("a control's pick written again with words that run to the line's end is taken off that line too, and nothing is kept", async ($, on) => {
+  const drawn = await pressDone($, on, "1 done\n2: rotated it, 1 done: because, thanks");
+
+  expect(held.presses).toEqual([{ unqueue: [doneWith()] }]);
+  expect(held.draft).toBe("2: rotated it");
+  expect(held.kept).toEqual([]);
+  expect(drawn.done).toMatch(/^✅ Done/);
+});
+
+test("a take-back that lets a refused pick of another control through, and leaves its own between words refused, keeps nothing: the other row is chosen", async ($, on) => {
+  const drawn = await pressDone($, on, "1 done\n1 skip\n2: rotated it, 1 done, thanks");
+
+  expect(held.draft).toBe("1 skip\n2: rotated it, 1 done, thanks");
+  expect(held.kept).toEqual([]);
+  expect([drawn.done, drawn.skip]).toEqual([expect.stringMatching(/^✅ Done/), expect.stringMatching(/^👉 Skip/)]);
+});
+
+test("a letter's take-back the writer names kept between words, past an answer the fold refused that its take-back lets through, keeps nothing: the other option is chosen", async ($, on) => {
+  drawsItems(on);
+  begin("2.A\n2.B\n1: rotated it, 2.A, thanks");
+  const ui = await $.ui.mount(PANE);
+
+  expect((await ui.find({ type: "Button", key: keyOf("item-2.option.A") }))?.text).toMatch(/^👉 A/);
+  await ui.press({ key: keyOf("item-2.option.A"), plugin: DRAWER });
+  expect(held.presses).toEqual([{ unpick: { item: 2, letter: "A" } }]);
+  expect(held.draft).toBe("2.B\n1: rotated it, 2.A, thanks");
+  expect(held.kept).toEqual([]);
+  await ui.redraw();
+  expect((await ui.find({ type: "Button", key: keyOf("item-2.option.A") }))?.text).toMatch(/^🔘 A/);
+  expect((await ui.find({ type: "Button", key: keyOf("item-2.option.B") }))?.text).toMatch(/^👉 B/);
+  await ui.unmount();
+});
+
+test("a note's take-back takes out every note the row stands for, one between words among them, since a note's words run to its line's end, and keeps nothing", async ($, on) => {
+  drawsItems(on);
+  begin("1: why\n2: rotated it, 1: why, thanks");
+  const ui = await $.ui.mount(PANE);
+
+  expect((await ui.find({ type: "Button", key: keyOf("item-1.control.note") }))?.text).toMatch(/^👉 /);
+  await ui.press({ key: keyOf("item-1.control.note"), plugin: DRAWER });
+  expect(held.presses).toEqual([
+    {
+      unqueue: [
+        { item: 1, by: "user", words: "why" },
+        { item: 1, by: "user", words: "why, thanks" },
+      ],
+    },
+  ]);
+  expect(held.draft).toBe("2: rotated it");
+  expect(held.kept).toEqual([]);
+  await ui.unmount();
+});
+
+test("while a pick stays between words, Add a note is still written, on a line above it", async ($, on) => {
+  drawsItems(on);
+  begin("2: rotated it, 1 done, thanks");
+  const ui = await $.ui.mount(PANE);
+
+  await ui.press({ key: keyOf("item-1.control.note"), plugin: DRAWER });
+  expect(held.refused).toEqual([]);
+  expect(held.draft).toBe(`1: ${WORDS}\n2: rotated it, 1 done, thanks`);
+  await ui.redraw();
+  expect((await ui.find({ type: "Button", key: keyOf("item-1.control.done") }))?.text).toMatch(/^👉 Done/);
+  await ui.unmount();
+});
+
+test("a press of another control that moves the item's state, while a pick stays between words, is refused unaccepted, and the pick stays chosen", async ($, on) => {
+  drawsItems(on);
+  begin("2: rotated it, 1 done, thanks");
+  const ui = await $.ui.mount(PANE);
+
+  await ui.press({ key: keyOf("item-1.control.skip"), plugin: DRAWER });
+  expect(held.refused).toEqual(["unaccepted"]);
+  expect(held.draft).toBe("2: rotated it, 1 done, thanks");
+  await ui.redraw();
+  expect((await ui.find({ type: "Button", key: keyOf("item-1.control.done") }))?.text).toMatch(/^👉 Done/);
+  await ui.unmount();
+});
+
+test("every element of a drawing has a key of its own, a control named as another's row with a suffix among them", async ($, on) => {
+  const done = SPEC.item.controls["done"];
+
+  drawsItems(on, { ...SPEC.item, controls: { ...SPEC.item.controls, ...(done === undefined ? {} : { "done-row": done }) } });
+  begin("");
+  const ui = await $.ui.mount(PANE);
+  const keys = [...(await ui.findAll({ type: "Box" })), ...(await ui.findAll({ type: "Button" })), ...(await ui.findAll({ type: "Text" }))]
+    .map((found) => found.key)
+    .filter((key): key is string => key !== undefined);
+
+  // The Button of `done-row` and the Box around `done`'s row have keys of their own: the Box's opens on its role.
+  expect(keys).toEqual(
+    expect.arrayContaining([keyOf("item-1.control.done-row"), `row:${keyOf("item-1.control.done")}`, keyOf("item-1.control.done")]),
+  );
+  expect(new Set(keys).size).toBe(keys.length);
   await ui.unmount();
 });
 
@@ -243,19 +483,10 @@ test("on a draft that picks an option with words, a press on the answer in words
 
   expect((await ui.find({ type: "Button", key: keyOf("item-2.words") }))?.text).toMatch(/^👉 Answer in words/);
   await ui.press({ key: keyOf("item-2.words"), plugin: DRAWER });
-  expect(held.presses).toEqual([
-    {
-      unsay: {
-        verb: "resolve",
-        item: 2,
-        by: "user",
-        args: { outcome: "answered", payload: { letters: ["B"], words: "fine" } },
-      },
-    },
-  ]);
+  expect(held.presses).toEqual([{ unsay: { item: 2 } }]);
   expect(held.draft.trim()).toBe("2.B");
   await ui.redraw();
-  expect((await ui.find({ type: "Button", key: keyOf("item-2.B") }))?.text).toMatch(/^👉 B Keep the small loader/);
+  expect((await ui.find({ type: "Button", key: keyOf("item-2.option.B") }))?.text).toMatch(/^👉 B Keep the small loader/);
   expect((await ui.find({ type: "Button", key: keyOf("item-2.words") }))?.text).toMatch(/^✏️ Answer in words/);
   await ui.unmount();
 });
@@ -286,7 +517,7 @@ test("a press on the note's row or the answer in words hands the caller an ask, 
   begin("");
   const ui = await $.ui.mount(PANE);
 
-  await ui.press({ key: keyOf("item-1.note"), plugin: DRAWER });
+  await ui.press({ key: keyOf("item-1.control.note"), plugin: DRAWER });
   await ui.press({ key: keyOf("item-2.words"), plugin: DRAWER });
   expect(held.presses).toEqual([
     { ask: { event: { verb: "note", item: 1, by: "user" }, arg: "words", takes: "words" } },
@@ -300,7 +531,7 @@ test("a press on the note's row or the answer in words hands the caller an ask, 
   ]);
   expect(held.draft.split("\n").filter((line) => line !== "")).toEqual([`1: ${WORDS}`, `2: ${WORDS}`]);
   await ui.redraw();
-  expect((await ui.find({ type: "Button", key: keyOf("item-1.note") }))?.text).toMatch(/^👉 Add a note/);
+  expect((await ui.find({ type: "Button", key: keyOf("item-1.control.note") }))?.text).toMatch(/^👉 Add a note/);
   expect((await ui.find({ type: "Button", key: keyOf("item-2.words") }))?.text).toMatch(/^👉 Answer in words/);
   await ui.unmount();
 });
@@ -310,8 +541,8 @@ test("a row's lead, its emoji or mark and its letter, is inside the one button i
   begin("");
   const ui = await $.ui.mount(PANE);
   const rows = [
-    { key: keyOf("item-1.done"), lead: "✅", text: "Done" },
-    { key: keyOf("item-2.A"), lead: "🔘 A", text: "Keep the fast loader" },
+    { key: keyOf("item-1.control.done"), lead: "✅", text: "Done" },
+    { key: keyOf("item-2.option.A"), lead: "🔘 A", text: "Keep the fast loader" },
     { key: keyOf("item-1"), lead: "○ ☐ #1", text: "Rotate the deploy token" },
   ];
 
@@ -329,7 +560,7 @@ test("a row's lead, its emoji or mark and its letter, is inside the one button i
   }
 
   // A press anywhere on the row, its lead among it, is the press on its text.
-  await ui.press({ key: keyOf("item-2.A"), plugin: DRAWER });
+  await ui.press({ key: keyOf("item-2.option.A"), plugin: DRAWER });
   await ui.press({ key: keyOf("item-1"), plugin: DRAWER });
   expect(held.presses).toEqual([
     { event: { verb: "resolve", item: 2, by: "user", args: { outcome: "answered", payload: { letters: ["A"] } } } },
@@ -342,11 +573,13 @@ test("an option's ➕ and ➖ lines are part of its row's one target", async ($,
   drawsItems(on);
   begin("");
   const ui = await $.ui.mount(PANE);
-  const option = await ui.find({ type: "Button", key: keyOf("item-2.A") });
+  const option = await ui.find({ type: "Button", key: keyOf("item-2.option.A") });
 
   expect(option?.text).toContain("➕ faster cold starts");
   expect(option?.text).toContain("➖ disk use");
-  expect((await ui.findAll({ type: "Button", text: /faster cold starts/ })).map((found) => found.key)).toEqual([keyOf("item-2.A")]);
+  expect((await ui.findAll({ type: "Button", text: /faster cold starts/ })).map((found) => found.key)).toEqual([
+    keyOf("item-2.option.A"),
+  ]);
   await ui.unmount();
 });
 
@@ -356,7 +589,7 @@ test("a closed item's head is dim, and its control, which still takes a press, i
   const ui = await $.ui.mount(PANE);
 
   expect((await ui.find({ type: "Button", key: keyOf("item-3") }))?.props["dimColor"]).toBe(true);
-  expect((await ui.find({ type: "Button", key: keyOf("item-3.reopen") }))?.props["dimColor"]).toBe(false);
+  expect((await ui.find({ type: "Button", key: keyOf("item-3.control.reopen") }))?.props["dimColor"]).toBe(false);
   expect((await ui.find({ type: "Button", key: keyOf("item-1") }))?.props["dimColor"]).toBe(false);
   await ui.unmount();
 });

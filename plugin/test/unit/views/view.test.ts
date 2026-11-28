@@ -18,6 +18,7 @@ import {
   isSubmitInert,
   keyRows,
   keysColumnWidth,
+  keysToggled,
   reassessGlyph,
   itemTitle,
   noItemsText,
@@ -640,6 +641,10 @@ describe("the keys panel", () => {
       keysColumnWidth([{ key: "↑ ↓ tab", does: "" }]),
       keysColumnWidth([{ key: "表", does: "" }]),
     ]).toEqual([8 + LAYOUT.labelGap, 7 + LAYOUT.labelGap, 2 + LAYOUT.labelGap]);
+  });
+
+  test("opens on `? Keys` where it was closed, and closes where it was open", () => {
+    expect([keysToggled(false), keysToggled(true)]).toEqual([true, false]);
   });
 
   test("shows a rebound key as rebound", () => {

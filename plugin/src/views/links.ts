@@ -116,6 +116,10 @@ export const refOfLink = (href: string): string =>
 export const itemOfLink = (items: readonly ListedItem[], href: string): number =>
   itemOfRef(items, refOfLink(href));
 
+/** The item with the ref, of any list the pane draws, itself; none when no item has it. */
+export const listedByRef = (items: readonly ListedItem[], ref: string): ListedItem | undefined =>
+  items.find((item) => refOf(item) === ref);
+
 /** The items a reply's links name, once each, in the reply's order. */
 export const linkedItems = (
   items: readonly ListedItem[],

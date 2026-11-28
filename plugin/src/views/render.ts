@@ -43,6 +43,7 @@ import { eventsIn } from "../protocol/references.ts";
 import type { PersonEntry } from "../protocol/references.ts";
 import { SPEC } from "../protocol/spec.ts";
 import type { Spec } from "../protocol/spec.ts";
+import { statusRule, unblockedThrough } from "../protocol/targets.ts";
 import { cellWidth, padToCells } from "../text/cells.ts";
 import type {
   Answer,
@@ -77,25 +78,29 @@ export type PersonEvent = Omit<EventOf<ItemShape>, "in">;
  * whose words sit beside its letters and are read as no pick, so words a
  * draft would read as a letter are refused where they're written.
  */
-export type Ask = Readonly<{ event: PersonEvent; arg: string; takes: string }>;
+export type Ask = Readonly<{ event: PersonEvent; arg: string; takes: typeof ARG_TYPE.words | typeof ARG_TYPE.payload }>;
 
 /**
  * What a press gives, which the renderer writes nowhere and sends nowhere:
  * the person's event, `event`; an event that takes the person's words,
  * `ask`, which `askedWith` completes once they're written; the entries of
- * the draft a row's pick is, as the draft's parse read them, every note
- * a note's row stands for among them, to take out of the draft, their
- * words with them, `unqueue`; the entry of the draft an answer
- * with letters and words is, to take its words off and keep its letters,
- * `unsay`; or the item a chip or a line opens, `open`. A caller writes
- * the draft from the press and the view's board, which the view already
- * holds.
+ * the draft a control's row or a note's row stands for, as the draft's
+ * parse read them, every note among them, to take out of the draft, their
+ * words with them, `unqueue`; a letter to take back off every answer of
+ * the item in the draft, `unpick`, as the writer's `withoutLetter` takes
+ * it; the words to take back off every answer of the item in the draft,
+ * `unsay`, as the writer's `withoutAnswerWords` takes them; or the item a
+ * chip or a line opens, `open`. A caller writes the draft from the press
+ * and the view's board, which the view already holds, and says where the
+ * writer refused a press or kept an answer it couldn't change, the row
+ * still chosen.
  */
 export type Press =
   | Readonly<{ event: PersonEvent }>
   | Readonly<{ ask: Ask }>
   | Readonly<{ unqueue: readonly PersonEntry<ItemShape>[] }>
-  | Readonly<{ unsay: PersonEntry<ItemShape> }>
+  | Readonly<{ unpick: Readonly<{ item: number; letter: string }> }>
+  | Readonly<{ unsay: Readonly<{ item: number }> }>
   | Readonly<{ open: number }>;
 
 /** A line under a row, part of its target: what opens it, `➕` or `➖`, and its text. */
@@ -231,31 +236,29 @@ export type Scene<M extends ItemShape = SpecItem> = Readonly<{
   linkers: Linkers<M>;
 }>;
 
-/** The board so far as the draft's entries step onto it, and each entry it accepted, with the accepted events it gave. */
-type Walk = Readonly<{
-  board: Board<L>;
-  accepted: readonly Readonly<{ entry: PersonEntry<L>; accepted: Board<L>["accepted"][number] }>[];
-}>;
+/** An accepted event of the draft's, beside the entry it came from. */
+type Walked = Readonly<{ entry: PersonEntry<L>; accepted: Board<L>["accepted"][number] }>;
+
+/** The board after the draft's entries so far, and what each of them gave, a run per entry, in order. */
+type Walk = Readonly<{ board: Board<L>; runs: readonly (readonly Walked[])[] }>;
 
 /**
  * The draft's entries, read by the model's own words, stepped onto the
- * board each in the running turn, as the fold reads pending entries, each
- * accepted event kept beside the entry it came from.
+ * board each in the running turn, as the fold reads pending entries, and
+ * each accepted event beside the entry it came from. Each entry adds its
+ * own run to the list of runs, and the runs are flattened once at the
+ * end, so the accepted events so far are never copied at an entry.
  */
-const walked = (view: RenderView<L>): Walk =>
-  eventsIn(view.model, GRAMMAR, view.draft).reduce<Walk>(
-    (sofar, { entry }) => {
-      const board = step(view.model, sofar.board, { ...entry, in: view.running ?? "" } as LEvent | ItemWords, view);
-
-      return {
-        board,
-        accepted: [
-          ...sofar.accepted,
-          ...board.accepted.slice(sofar.board.accepted.length).map((accepted) => ({ entry, accepted })),
-        ],
-      };
-    },
-    { board: view.board, accepted: [] },
+const walked = (view: RenderView<L>): Readonly<{ board: Board<L>; accepted: readonly Walked[] }> =>
+  ((walk) => ({ board: walk.board, accepted: walk.runs.flat() }))(
+    eventsIn(view.model, GRAMMAR, view.draft).reduce<Walk>(
+      (sofar, { entry }) =>
+        ((after) => ({
+          board: after,
+          runs: [...sofar.runs, after.accepted.slice(sofar.board.accepted.length).map((accepted) => ({ entry, accepted }))],
+        }))(step(view.model, sofar.board, { ...entry, in: view.running ?? "" } as LEvent | ItemWords, view)),
+      { board: view.board, runs: [] },
+    ),
   );
 
 /** The view read once: the draft parsed and stepped onto the board, and the board's lookups built, for every item a site draws. */
@@ -273,7 +276,7 @@ export const sceneOf = <M extends ItemShape = SpecItem>(view: RenderView<M>): Sc
     ),
     derived: derivedByItem(loose.model, loose.board, {
       ...loose,
-      queued: [...new Set(walk.accepted.flatMap(({ accepted }) => accepted.names))],
+      queued: new Set(walk.accepted.flatMap(({ accepted }) => accepted.names)),
     }),
     linkers: linkersByTarget(loose.board.items),
   };
@@ -375,9 +378,17 @@ const gives = (event: LEvent, verb: string, args: Readonly<Record<string, Json>>
 /** A control and the emoji its row opens on while the draft doesn't pick it. */
 type Marked = Readonly<{ control: Control; emoji: string }>;
 
-/** A row's key: the site's, the item's, and the part of it the row is. */
-const keyOf = (seen: Seen, part: string): string =>
-  `${seen.view.site}.item-${seen.item.id}${part === "" ? "" : `.${part}`}`;
+/**
+ * What a card's rows are, each opening its rows' part of a key: a
+ * control's, by its name; an option's, by its letter; and the answer in
+ * words', alone. A key's role is one word with no `.`, so no two rows of
+ * a card share a key, whatever the model names its controls.
+ */
+const ROW = { control: "control", option: "option", words: "words" } as const;
+
+/** A row's key: the site's, the item's, then the row's role and its name among those rows, where it's a row of the card's; the item's alone for its head. */
+const keyOf = (seen: Seen, ...part: readonly string[]): string =>
+  [seen.view.site, `item-${seen.item.id}`, ...part].join(".");
 
 /** The control a setting draws, its label and emoji; a control with none is drawn by its name, opening on blanks as wide as the card's marks. */
 const labelOf = (settings: RenderSettings, name: string): ControlLabel =>
@@ -411,7 +422,7 @@ const controlsOf = (seen: Seen): readonly Marked[] =>
       ? [
           {
             control: {
-              key: keyOf(seen, name),
+              key: keyOf(seen, ROW.control, name),
               label: spansOf(label.label),
               under: [],
               press: controlPress(seen, control.form, personEvent(seen.model, seen.item, control.event, args), queued),
@@ -469,7 +480,12 @@ const answerEvent = (seen: Seen, rule: AnswerRule, payload: Payload | undefined)
 /** The answer the draft queues for the item, and the entry it is; none where it queues none. */
 type QueuedAnswer = Readonly<{ queued: Queued<L>; answer: Answer }>;
 
-/** The draft's answer on the item, the first it queues. */
+/**
+ * The draft's answer on the item the card reads: the first of the answers
+ * the fold accepts on it, as the draft's entries step onto the board, so
+ * with `1.A`, `1 reopen` and `1.B`, which the fold accepts both answers
+ * of, it reads `1.A`.
+ */
 const queuedAnswer = (seen: Seen, rule: AnswerRule): QueuedAnswer | undefined =>
   seen.pending.flatMap((queued) => {
     const answer = answerIn(rule, queued.event);
@@ -493,20 +509,17 @@ const lettersAnswer = (seen: Seen, rule: AnswerRule, queued: QueuedAnswer | unde
 /**
  * A press on an option's row, which changes the draft's pick or takes it
  * back with one press: an option it doesn't pick picks it, beside the
- * letters already picked where the response picks any; one it picks drops
- * its letter, the rest kept where the response picks any and some are
- * left, and takes the queued answer out where none is.
+ * letters already picked where the response picks any; one it picks takes
+ * its letter back off every answer of the item, each answer's other
+ * letters and words kept, and an answer left with no letter taken out.
  */
 const optionPress = (seen: Seen, rule: AnswerRule, queued: QueuedAnswer | undefined, letter: string): Press => {
   const picked = queued?.answer.letters ?? [];
   const isMany = seen.item.response?.picks === PICKS.any;
-  const rest = picked.filter((each) => each !== letter);
 
-  return queued === undefined || !picked.includes(letter)
-    ? lettersAnswer(seen, rule, queued, isMany ? [...picked, letter] : [letter])
-    : isMany && rest.length > 0
-      ? lettersAnswer(seen, rule, queued, rest)
-      : unqueued([queued.queued]);
+  return picked.includes(letter)
+    ? { unpick: { item: seen.item.id, letter } }
+    : lettersAnswer(seen, rule, queued, isMany ? [...picked, letter] : [letter]);
 };
 
 /** A row for each of a question's options, in place of one for its answer, then the row for an answer in words. */
@@ -520,7 +533,7 @@ const optionRows = (seen: Seen): readonly Marked[] => {
     : [
         ...response.options.map((option) => ({
           control: {
-            key: keyOf(seen, option.letter),
+            key: keyOf(seen, ROW.option, option.letter),
             label: optionLabel(seen, option),
             letter: option.letter,
             under: optionUnder(option),
@@ -535,9 +548,9 @@ const optionRows = (seen: Seen): readonly Marked[] => {
 
 /**
  * The row for an answer in words: while the draft's answer has words, a
- * press takes them off, its letters kept where it picks some, the answer
- * taken out where it's words alone; else it asks for the words, the
- * answer's letters kept beside them.
+ * press takes the words back off every answer of the item, each answer's
+ * letters kept and one in words alone taken out; else it asks for the
+ * words, the answer's letters kept beside them.
  */
 const wordsRow = (seen: Seen, rule: AnswerRule, queued: QueuedAnswer | undefined): Marked => {
   const { answer } = seen.view.settings;
@@ -546,14 +559,12 @@ const wordsRow = (seen: Seen, rule: AnswerRule, queued: QueuedAnswer | undefined
 
   return {
     control: {
-      key: keyOf(seen, "words"),
+      key: keyOf(seen, ROW.words),
       label: spansOf(answer.label),
       under: [],
       press:
-        queued !== undefined && words !== ""
-          ? letters.length > 0
-            ? { unsay: queued.queued.entry }
-            : unqueued([queued.queued])
+        words !== ""
+          ? { unsay: { item: seen.item.id } }
           : {
               ask: {
                 event: answerEvent(seen, rule, letters.length === 0 ? undefined : { letters }),
@@ -634,14 +645,37 @@ const isClosed = (seen: Seen, id: number): boolean => {
 const isLive = (seen: Seen, rel: string, to: number): boolean =>
   seen.model.relations[rel]?.closes !== undefined || !isClosed(seen, to);
 
+/** A target's latest status, the board's joined by those the view knows from elsewhere, as the predicates read it. */
+const targetStatus = (seen: Seen, to: string): string | undefined =>
+  statusOf(seen.model, seen.view.board.statuses, to, seen.view.statuses);
+
 /**
- * A link's target as a row names it: an item by its id, anything else by
- * itself, with its latest status where it has one, the board's joined by
- * those the view knows from elsewhere, as the predicates read it.
+ * Whether a link of the relation `rel` to `to` is drawn: to an item, as
+ * `isLive` says; to anything else, but where its relation is one an
+ * unblocking status acts through, as `unblockedThrough` names them, and
+ * its latest status unblocks the item without warning of it: a completed
+ * shell behind `blocked-by` is left out, a failed one, which warns, is
+ * drawn with its status, and an `about` link, which nothing unblocks, is
+ * drawn whatever its target's status.
+ */
+const isLiveTarget = (seen: Seen, rel: string, to: string): boolean => {
+  const id = itemOfTarget(to);
+  const status = id === undefined ? targetStatus(seen, to) : undefined;
+  const rule = status === undefined ? undefined : statusRule(seen.model, to, status);
+
+  return id !== undefined
+    ? isLive(seen, rel, id)
+    : !unblockedThrough(seen.model).includes(rel) || rule?.unblocks !== true || rule.warns === true;
+};
+
+/**
+ * A link's target as a row names it: an item by its id; anything else as
+ * the link holds it, in its type's form, `shell:b1`, with its latest
+ * status where it has one.
  */
 const targetText = (seen: Seen, to: string): string => {
   const id = itemOfTarget(to);
-  const status = id === undefined ? statusOf(seen.model, seen.view.board.statuses, to, seen.view.statuses) : undefined;
+  const status = id === undefined ? targetStatus(seen, to) : undefined;
 
   return id !== undefined ? idText(seen, id) : status === undefined ? to : `${to} (${status})`;
 };
@@ -663,11 +697,7 @@ const linkClauses = (seen: Seen): readonly string[] =>
       seen,
       rel,
       seen.item.links
-        .filter((link) => {
-          const id = itemOfTarget(link.to);
-
-          return link.rel === rel && (id === undefined || isLive(seen, rel, id));
-        })
+        .filter((link) => link.rel === rel && isLiveTarget(seen, rel, link.to))
         .map((link) => targetText(seen, link.to)),
     ),
   );
@@ -775,7 +805,7 @@ const headOf = (seen: Seen, density: Density): Target => {
       : [...(showsOwner(seen) ? [actorText(seen.view.settings, seen.item.owner)] : []), ...clauses(seen)];
 
   return {
-    key: keyOf(seen, ""),
+    key: keyOf(seen),
     press: { open: seen.item.id },
     lead: [
       seen.model.states[seen.drawn.state]?.mark ?? seen.drawn.state,

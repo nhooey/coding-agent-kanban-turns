@@ -53,8 +53,8 @@ export const boardIndex = (board: Board<ItemShape>): BoardIndex => {
 /** What a predicate reads besides the board: the fold's context, and what the view adds to it. */
 export type Reading = Context &
   Readonly<{
-    /** The items an accepted pending event names. */
-    queued?: readonly number[];
+    /** The items an accepted pending event names, as a set, which each item's test looks itself up in. */
+    queued?: ReadonlySet<number>;
     /** The turn that's running, by id, if one is. */
     running?: string;
     /** The latest turn, by id. */
@@ -210,7 +210,7 @@ const testHolds = (
                   : test === "watch"
                     ? watchHolds(model, index, item.id, value, reading)
                     : test === "pending-event"
-                      ? value === ACCEPTED && (reading.queued ?? []).includes(item.id)
+                      ? value === ACCEPTED && reading.queued?.has(item.id) === true
                       : test === "covered-by"
                         ? coveredHolds(model, index, item.id, predicate, reading)
                         : test === "target" || test === "turn" || test === "unless";
