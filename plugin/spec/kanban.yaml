@@ -530,10 +530,13 @@ skill:
 #       `ordered.digits` then an `ordered.after` mark, each with white
 #       space after it, and a `quote` mark. A fence after them opens a
 #       block too, which the next fence line of its character, as long or
-#       longer, closes, whatever its indent or the marks before it; this
-#       is all of a list item's or block quote's structure the grammar
-#       reads, so the lines of its code block are prose, and the lines
-#       after it are not;
+#       longer, closes, whatever its indent or the marks before it, and
+#       which ends where its container does, closed or not: a block
+#       quote's at a non-blank line not opening on the `quote` mark, past
+#       white space, a list item's at a non-blank line indented no further
+#       than its mark; that line is read as any other. This is all of a
+#       list item's or block quote's structure the grammar reads, so the
+#       lines of its code block are prose, and the lines after it are not;
 #     a block closes on a line of its opening character alone, as many of
 #     it or more, white space after it and `indent` spaces before it at
 #     most.

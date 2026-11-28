@@ -246,11 +246,18 @@ export const referencesOfLine = (grammar: Grammar, words: readonly string[], lin
 export type Line = Readonly<{ body: string; cr: string; references: readonly Reference[] }>;
 
 /**
- * A fence that opened a code block: its character, how many of it opened
- * the block, and whether it stood in a list item or a block quote, after
- * the marks of one.
+ * The container a fence stood in, after the marks of one: a block quote,
+ * where its marks open on the quote's, or else a list item, and the white
+ * space before its marks.
  */
-type Fence = Readonly<{ char: string; length: number; contained: boolean }>;
+type Within = Readonly<{ quote: boolean; column: number }>;
+
+/**
+ * A fence that opened a code block: its character, how many of it opened
+ * the block, and the list item or block quote it stood in, where it stood
+ * in one.
+ */
+type Fence = Readonly<{ char: string; length: number; within?: Within }>;
 
 /** How many of `char` a text opens with, read from its start alone. */
 const runOf = (char: string, text: string): number => new RegExp(`^(?:${escaped(char)})*`, "u").exec(text)?.[0].length ?? 0;
@@ -283,8 +290,27 @@ const fenceOf = (grammar: Grammar, body: string): Fence | undefined => {
 
   return text === undefined || char === undefined || (char === grammar.fences["inline-code"] && text.slice(length).includes(char))
     ? undefined
-    : { char, length, contained: marks !== "" };
+    : {
+        char,
+        length,
+        ...(marks === ""
+          ? {}
+          : { within: { quote: marks.trimStart().startsWith(grammar.fences.containers.quote), column: marks.length - marks.trimStart().length } }),
+      };
 };
+
+/** How much white space a line opens on. */
+const indentOf = (body: string): number => body.length - body.trimStart().length;
+
+/**
+ * Whether a line stays in the container a block stood in: a blank line, a
+ * block quote's line that opens on its quote mark, past white space, or a
+ * list item's line indented past the item's marker. Any other line, a
+ * list item's next marker among them, ends the container, and the block.
+ */
+const staysIn = (grammar: Grammar, within: Within, body: string): boolean =>
+  body.trim() === "" ||
+  (within.quote ? body.trimStart().startsWith(grammar.fences.containers.quote) : indentOf(body) > within.column);
 
 /**
  * Whether a line closes the block `fence` opened: its character alone, as
@@ -293,7 +319,7 @@ const fenceOf = (grammar: Grammar, body: string): Fence | undefined => {
  * any indent.
  */
 const closes = (grammar: Grammar, fence: Fence, body: string): boolean => {
-  const text = fence.contained ? body.slice(containersOf(grammar, body).length).trimStart() : pastIndent(grammar, body);
+  const text = fence.within !== undefined ? body.slice(containersOf(grammar, body).length).trimStart() : pastIndent(grammar, body);
   const length = text === undefined ? 0 : runOf(fence.char, text);
 
   return text !== undefined && length >= fence.length && text.slice(length).trim() === "";
@@ -305,15 +331,16 @@ const UNFENCED = "u";
 
 /**
  * Which lines of a text a fenced code block holds, its fences among them,
- * each line's in order; a block never closed runs to the text's end. Each
- * line's mark is added to a string, which grows in constant time where an
- * array would be copied.
+ * each line's in order; a block never closed runs to the text's end, or,
+ * in a list item or a block quote, to the line that ends its container,
+ * which is read as any other. Each line's mark is added to a string, which
+ * grows in constant time where an array would be copied.
  */
 const fencedLines = (grammar: Grammar, bodies: readonly string[]): readonly boolean[] =>
   Array.from(
     bodies.reduce<Readonly<{ open: Fence | undefined; marks: string }>>(
       (sofar, body) =>
-        sofar.open === undefined
+        sofar.open === undefined || (sofar.open.within !== undefined && !staysIn(grammar, sofar.open.within, body))
           ? ((open) => ({ open, marks: sofar.marks + (open === undefined ? UNFENCED : FENCED) }))(fenceOf(grammar, body))
           : { open: closes(grammar, sofar.open, body) ? undefined : sofar.open, marks: sofar.marks + FENCED },
       { open: undefined, marks: "" },

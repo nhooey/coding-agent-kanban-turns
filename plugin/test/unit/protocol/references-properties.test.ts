@@ -45,18 +45,17 @@ describe("reading a text", () => {
     expect(grew).toBeLessThan(LINEAR_GROWTH.most);
   });
 
-  // Words holding long runs of white space that don't end them, so a
-  // reader that trims them by a pattern tried at each place in a run grows
-  // with the square of it. A linear reader passes a run in one native
-  // scan, too quick to time below runs this long; a quadratic one doesn't
-  // finish them, and fails by the test's timeout.
+  // Words holding runs of white space that don't end them, so a reader
+  // that trims them by a pattern tried at each place in a run grows with
+  // the square of it. A linear reader passes a run in one native scan, far
+  // quicker than it reads a reference, so its time hardly grows with runs
+  // a quadratic reader finishes: the test holds the growth under the
+  // linear bound alone, at runs where a reader trimming by `/\s+$/` grew
+  // by 12 and finished in 13 s, and this one's by 1.0.
   const spaced = (n: number): string => `1: a${" ".repeat(n)}b, 2: c${"\t".repeat(n)}d`;
 
-  test("costs time linear in the white space inside a reference's words", { timeout: 60_000 }, () => {
-    const grew = growth((text: string) => eventsOf(text), spaced, 100_000, { repeats: 1500, rounds: 5 });
-
-    expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
-    expect(grew).toBeLessThan(LINEAR_GROWTH.most);
+  test("costs time no more than linear in the white space inside a reference's words", () => {
+    expect(growth((text: string) => eventsOf(text), spaced, 200, { repeats: 3000, rounds: 5 })).toBeLessThan(LINEAR_GROWTH.most);
   });
 
   test("costs time linear in a text of fences", () => {

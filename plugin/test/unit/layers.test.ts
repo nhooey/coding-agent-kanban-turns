@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import { expect } from "expect";
 import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 
 import { cruise } from "dependency-cruiser";
 import type { ICruiseResult } from "dependency-cruiser";
@@ -190,24 +190,69 @@ type Graph = ReadonlyMap<string, readonly string[]>;
 /** The declarations that import or re-export a module. */
 const MODULE_DECLARATIONS = ["ImportDeclaration", "ExportNamedDeclaration", "ExportAllDeclaration"];
 
+/** A value as a syntax node, where it is one. */
+const nodeOf = (value: unknown): SyntaxNode | undefined =>
+  typeof value === "object" && value !== null && "type" in value ? (value as SyntaxNode) : undefined;
+
+/** Whether a node is a call of `createRequire`, which makes a require. */
+const makesRequire = (value: unknown): boolean =>
+  ((node) => node?.["type"] === "CallExpression" && ((callee) => callee?.["type"] === "Identifier" && callee["value"] === "createRequire")(nodeOf(node["callee"])))(
+    nodeOf(value),
+  );
+
+/** The names a module binds to a require made by `createRequire`. */
+const requiresIn = (nodes: readonly SyntaxNode[]): ReadonlySet<string> =>
+  new Set(
+    nodes
+      .filter((node) => node["type"] === "VariableDeclarator" && makesRequire(node["init"]))
+      .flatMap((node) => ((id) => (id?.["type"] === "Identifier" && typeof id["value"] === "string" ? [id["value"]] : []))(nodeOf(node["id"]))),
+  );
+
+/** Whether a call loads the module its first argument names: a dynamic import, or a require made by `createRequire`, called at once or by a name `requires` binds. */
+const loadsByCall = (requires: ReadonlySet<string>, node: SyntaxNode): boolean =>
+  node["type"] === "CallExpression" &&
+  ((callee) =>
+    callee?.["type"] === "Import" ||
+    makesRequire(callee) ||
+    (callee?.["type"] === "Identifier" && typeof callee["value"] === "string" && requires.has(callee["value"])))(nodeOf(node["callee"]));
+
+/** A call's first argument, where it's a string. */
+const firstString = (node: SyntaxNode): readonly string[] =>
+  ((first) => (first?.["type"] === "StringLiteral" && typeof first["value"] === "string" ? [first["value"]] : []))(
+    nodeOf((node["arguments"] as readonly SyntaxNode[] | undefined)?.[0]?.["expression"]),
+  );
+
 /**
  * The specifiers a module's text loads at run time: each of its imports
  * and re-exports from a module but one declared type-only whole, `import
- * type` or `export type`, which alone `verbatimModuleSyntax` erases.
+ * type` or `export type`, which alone `verbatimModuleSyntax` erases; and
+ * each module a dynamic import, or a require made by `createRequire`,
+ * names by a string. A name bound to a require is read module-wide, its
+ * scope aside.
  */
-const loadedSpecifiers =(text: string): ReadonlySet<string> =>
-  new Set(
-    nodesIn(parsedModule(text))
+const loadedSpecifiers = (text: string): ReadonlySet<string> => {
+  const nodes = nodesIn(parsedModule(text));
+  const requires = requiresIn(nodes);
+
+  return new Set([
+    ...nodes
       .filter((node) => MODULE_DECLARATIONS.includes(String(node["type"])) && node["typeOnly"] !== true)
-      .flatMap((node) => ((source) => (typeof source?.["value"] === "string" ? [source["value"]] : []))(node["source"] as SyntaxNode | undefined)),
-  );
+      .flatMap((node) => ((source) => (typeof source?.["value"] === "string" ? [source["value"]] : []))(nodeOf(node["source"]))),
+    ...nodes.filter((node) => loadsByCall(requires, node)).flatMap(firstString),
+  ]);
+};
+
+/** The module a specifier of `source` loads: the one the cruise resolved it to, or else, for a relative one, its path from `source`'s folder; undefined for neither. */
+const resolvedOf = (source: string, dependencies: ICruiseResult["modules"][number]["dependencies"], specifier: string): string | undefined =>
+  dependencies.find((dependency) => dependency.module === specifier)?.resolved ??
+  (specifier.startsWith(".") ? posix.normalize(posix.join(posix.dirname(source), specifier)) : undefined);
 
 const runtimeGraph = (result: ICruiseResult, baseDir: string): Graph =>
   new Map(
     result.modules.map((module) => {
       const specifiers = module.coreModule === true || module.couldNotResolve === true ? new Set<string>() : loadedSpecifiers(readFileSync(join(baseDir, module.source), "utf8"));
 
-      return [module.source, module.dependencies.filter((dependency) => specifiers.has(dependency.module)).map((dependency) => dependency.resolved)];
+      return [module.source, [...specifiers].flatMap((specifier) => resolvedOf(module.source, module.dependencies, specifier) ?? [])];
     }),
   );
 
@@ -241,18 +286,32 @@ describe("loadedSpecifiers", () => {
 
     expect([...loadedSpecifiers(text)].toSorted()).toEqual(["./b.ts", "./c.ts", "./d.ts", "./f.ts", "./g.ts"]);
   });
+
+  test("names a dynamic import's module and a require's made by createRequire, called at once or bound to a name, and no other call's", () => {
+    const text = [
+      'import { createRequire } from "node:module";',
+      "const load = createRequire(import.meta.url);",
+      'await import("./a.ts");',
+      'createRequire(import.meta.url)("./b.ts");',
+      'load("./c.ts");',
+      'other("./d.ts");',
+      "await import(name);",
+    ].join("\n");
+
+    expect([...loadedSpecifiers(text)].toSorted()).toEqual(["./a.ts", "./b.ts", "./c.ts", "node:module"]);
+  });
 });
 
 describe("the spec's compiler", () => {
-  test("is told apart from a module that loads the generated spec module, through another or by an inline type import", async () => {
+  test("is told apart from a module that loads the generated spec module, through another, by an inline type import, a dynamic import or a require", async () => {
     const graph = await runtimeGraphOf(["tools"], FIXTURES);
-    const modules = ["tools/spec/compile.ts", "tools/spec/load.ts", "tools/spec/reaches-spec.ts", "tools/spec/inline.ts", GENERATED_SPEC];
+    const loading = ["tools/spec/reaches-spec.ts", "tools/spec/inline.ts", "tools/spec/dynamic.ts", "tools/spec/required.ts"];
+    const modules = ["tools/spec/compile.ts", "tools/spec/load.ts", ...loading, GENERATED_SPEC];
 
     expect(modules.filter((module) => !graph.has(module))).toEqual([]);
     expect(loaded(graph, ["tools/spec/compile.ts"]).has(GENERATED_SPEC)).toBe(false);
     expect(loaded(graph, ["tools/spec/load.ts"]).has(GENERATED_SPEC)).toBe(false);
-    expect(loaded(graph, ["tools/spec/reaches-spec.ts"]).has(GENERATED_SPEC)).toBe(true);
-    expect(loaded(graph, ["tools/spec/inline.ts"]).has(GENERATED_SPEC)).toBe(true);
+    expect(loading.filter((module) => !loaded(graph, [module]).has(GENERATED_SPEC))).toEqual([]);
   });
 
   test("and all it imports never load the generated spec module at run time", async () => {

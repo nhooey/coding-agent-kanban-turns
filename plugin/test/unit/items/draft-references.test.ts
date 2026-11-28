@@ -1,20 +1,59 @@
 // The user's entries written into a draft as references, by the one
-// grammar eventsOf reads them by: where a reference goes, what is kept of
-// one already there, what a press replaces and what it leaves, and what an
-// entry is compared with once written.
+// grammar eventsOf reads them by, against the board the draft's entries
+// are stepped onto: where a reference goes, what is kept of one already
+// there, what a press replaces and what it leaves, what the fold refuses,
+// and what an entry is compared with once written.
 
 import { describe, test } from "node:test";
 import { expect } from "expect";
 
+import type { Board } from "../../../src/items/board.ts";
 import { normalized, pressed, referenceOf, withEvent, withoutEvent, withoutItem } from "../../../src/items/draft-references.ts";
+import type { Writing } from "../../../src/items/draft-references.ts";
+import { fold } from "../../../src/items/fold.ts";
 import { GRAMMAR } from "../../../src/protocol/reference-grammar.ts";
 import { eventsOf } from "../../../src/protocol/references.ts";
 import type { Candidate } from "../../../src/protocol/references.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
+import type { ItemShape, Response } from "../../../types/index.d.ts";
+import { decision, event, task } from "../../fixtures/events.ts";
+import { LINEAR_GROWTH, growth } from "../../fixtures/growth.ts";
 
 const MODEL = SPEC.item;
-const QUESTION = { kind: "question" } as const;
-const TASK = { kind: "task" } as const;
+
+/** A question's options, A to C, picking `picks`. */
+const options = (picks: "one" | "any"): Response => ({
+  picks,
+  options: [
+    { letter: "A", name: "Keep the fast loader" },
+    { letter: "B", name: "Keep the safe loader" },
+    { letter: "C", name: "Keep both" },
+  ],
+});
+
+/** How item 12 stands on a board: a question picking any of A to C, or the user's task, open or closed. */
+type Twelve = Readonly<{ kind: "question" | "task"; closed?: boolean }>;
+
+/** A board of items 1 to 14: the user's tasks, but item 12 as `twelve` says, 13 the user's task, and 14 a question picking one of A to C. */
+const boardOf = ({ kind, closed = false }: Twelve): Board =>
+  fold(MODEL, [
+    ...Array.from({ length: 11 }, () => task("user")),
+    kind === "question" ? decision({ response: options("any") }) : task("user"),
+    task("user"),
+    decision({ response: options("one") }),
+    ...(closed
+      ? [
+          kind === "question"
+            ? event("resolve", "user", { item: 12, args: { outcome: "answered", payload: { letters: ["A"] } } })
+            : event("resolve", "user", { item: 12, args: { outcome: "done" } }),
+        ]
+      : []),
+  ]);
+
+const QUESTION: Writing = { board: boardOf({ kind: "question" }) };
+const TASK: Writing = { board: boardOf({ kind: "task" }) };
+const CLOSED_QUESTION: Writing = { board: boardOf({ kind: "question", closed: true }) };
+const CLOSED_TASK: Writing = { board: boardOf({ kind: "task", closed: true }) };
 
 /** The entries a text reads as, without their lines. */
 const entries = (text: string): readonly Candidate["entry"][] => eventsOf(text).map((candidate) => candidate.entry);
@@ -26,6 +65,7 @@ const pickC = { ...answer, args: { outcome: "answered", payload: { letters: ["C"
 const done = { verb: "resolve", item: 13, by: "user", args: { outcome: "done" } } as const;
 const done12 = { ...done, item: 12 } as const;
 const dropped = { verb: "resolve", item: 12, by: "user", args: { outcome: "dropped" } } as const;
+const start12 = { verb: "start", item: 12, by: "user" } as const;
 const inWords = { verb: "resolve", item: 12, by: "user", args: { outcome: "answered", payload: { words: "fine" } } } as const;
 const note = { verb: "note", item: 12, by: "user", args: { words: "rotated it" } } as const;
 
@@ -55,7 +95,7 @@ describe("withEvent", () => {
     expect(withEvent("13 done, 12 skip\n", done12, TASK)).toBe("13 done\n12 done\n");
   });
 
-  test("takes the item's other references that move its state out, so the draft reads as the new one alone for its state", () => {
+  test("takes the item's other references that move its state from where the press's does out", () => {
     expect(withEvent("12.B\n12.C, 13 done\n", pickA, QUESTION)).toBe("13 done\n12.A\n");
     expect(withEvent("12.B, 14 skip\nmore\n12.C\n", pickA, QUESTION)).toBe("14 skip\nmore\n12.A\n");
     expect(entries(withEvent("12.B\n12.C, 13 done\n", pickA, QUESTION)).filter((entry) => entry.item === 12)).toEqual([pickA]);
@@ -67,6 +107,13 @@ describe("withEvent", () => {
 
   test("leaves another item's reference on the line of the item's note as it is", () => {
     expect(withEvent("12: how would B work?, 13: later\n12.A\n", pickC, QUESTION)).toBe("12: how would B work?, 13: later\n12.C\n");
+  });
+
+  test("leaves a reopen, which fires from closed, before an answer, a start or a done, so the fold accepts each on the closed item", () => {
+    expect(withEvent("12 reopen\n", answer, CLOSED_QUESTION)).toBe("12 reopen\n12.B\n");
+    expect(withEvent("12 reopen\n12.B\n", pickC, CLOSED_QUESTION)).toBe("12 reopen\n12.C\n");
+    expect(withEvent("12 reopen\n", start12, CLOSED_TASK)).toBe("12 reopen\n12 start\n");
+    expect(withEvent("12 reopen\n", done12, CLOSED_TASK)).toBe("12 reopen\n12 done\n");
   });
 
   test("leaves the draft as it is for an entry the grammar can't write", () => {
@@ -88,13 +135,19 @@ describe("pressed", () => {
     expect(pressed("", answer, QUESTION)).toEqual({ draft: "12.B\n" });
   });
 
-  test("refuses an entry no reference states on an item of its kind, as unstated", () => {
-    expect(pressed("x\n", note, QUESTION)).toEqual({ refused: "unstated" });
+  test("refuses an entry no reference states on its item, or one on no item of the board, as unstated", () => {
     expect(pressed("x\n", { ...done, by: "agent:main" }, TASK)).toEqual({ refused: "unstated" });
+    expect(pressed("x\n", { ...done, item: 40 }, TASK)).toEqual({ refused: "unstated" });
   });
 
-  test("refuses where the draft wouldn't read what's written where the fold steps it, as unplaced", () => {
+  test("refuses where the draft wouldn't read what's written, as unplaced", () => {
     expect(pressed("```\n", answer, QUESTION)).toEqual({ refused: "unplaced" });
+  });
+
+  test("refuses what the fold wouldn't accept where it's written, as unaccepted", () => {
+    expect(pressed("", answer, CLOSED_QUESTION)).toEqual({ refused: "unaccepted" });
+    expect(pressed("", start12, CLOSED_TASK)).toEqual({ refused: "unaccepted" });
+    expect(pressed("12.B, ```\n13 done\n12.C\n", pickA, QUESTION)).toEqual({ refused: "unaccepted" });
   });
 });
 
@@ -110,18 +163,26 @@ describe("an answer in words and a note on a task", () => {
     expect(withEvent("", { item: 12, by: "user", words: "fine" }, TASK)).toBe("12: fine\n");
   });
 
-  test("are compared with the entry by the item's kind", () => {
+  test("are compared with the entry as the fold decides it on the item", () => {
     expect(withEvent("x\n", inWords, TASK)).toBe("x\n");
     expect(withEvent("x\n", note, QUESTION)).toBe("x\n");
   });
 
-  test("a note on a question is written where its words ask a question, which no line answers", () => {
-    expect(withEvent("", { ...note, args: { words: "how would B work?" } }, QUESTION)).toBe("12: how would B work?\n");
+  test("an answer in words that are a pick the question doesn't take is written, as the fold reads it", () => {
+    const words = (said: string) => ({ verb: "resolve", item: 14, by: "user", args: { outcome: "answered", payload: { words: said } } }) as const;
+
+    expect(withEvent("", words("A, C"), QUESTION)).toBe("14: A, C\n");
+    expect(withEvent("", words("B"), QUESTION)).toBe("");
   });
 
-  test("a note goes before the item's reference that moves its state, and leaves the item's other notes as they are", () => {
+  test("a note goes before the item's reference that closes it, and leaves the item's other notes as they are", () => {
     expect(withEvent("12 done\n", { item: 12, by: "user", words: "rotated it" }, TASK)).toBe("12: rotated it\n12 done\n");
     expect(withEvent("12: old\n", { ...note, args: { words: "new" } }, TASK)).toBe("12: old\n12: new\n");
+  });
+
+  test("a note goes after the item's last reference that opens it, where the fold steps it on the open item", () => {
+    expect(withEvent("12 reopen\n", note, CLOSED_TASK)).toBe("12 reopen\n12: rotated it\n");
+    expect(withEvent("12 done\n12 reopen\n", note, TASK)).toBe("12 done\n12 reopen\n12: rotated it\n");
   });
 });
 
@@ -156,6 +217,14 @@ describe("what withEvent keeps of the item's line", () => {
     expect(withEvent("12.B: keep it\n", { item: 12, by: "user", words: "drop it" }, QUESTION)).toBe("12.B: drop it\n");
   });
 
+  test("an answer in words the fold doesn't read as a pick, beside the new letters", () => {
+    expect(withEvent("14: A, C\n", { ...answer, item: 14 }, QUESTION)).toBe("14.B: A, C\n");
+  });
+
+  test("the words on a reference the press took off, where the new one states them", () => {
+    expect(withEvent("12 done: rotated the key\n12 skip\n", done12, TASK)).toBe("12 done: rotated the key\n");
+  });
+
   test("nothing of a control's word that would make the line do other than the press", () => {
     expect(withEvent("12 done\n", inWords, QUESTION)).toBe("12: fine\n");
   });
@@ -171,7 +240,6 @@ describe("what withEvent keeps of the item's line", () => {
 
   test("nothing of a note, which stays on its line, the new reference after it", () => {
     expect(withEvent("12: rotated it\n", done12, TASK)).toBe("12: rotated it\n12 done\n");
-    expect(withEvent("12: still fails\n", { verb: "reopen", item: 12, by: "user" }, TASK)).toBe("12: still fails\n12 reopen\n");
   });
 
   test("nothing of a line that asks a question, whose words are a note", () => {
@@ -180,57 +248,82 @@ describe("what withEvent keeps of the item's line", () => {
 });
 
 describe("referenceOf", () => {
+  const anyModel = (writing: Writing): Writing<ItemShape> => writing as unknown as Writing<ItemShape>;
+
   test("writes the first way of stating the entry that reads back as it alone", () => {
-    expect(referenceOf(MODEL, GRAMMAR, dropped, TASK)).toBe("12 skip");
-    expect(referenceOf(MODEL, GRAMMAR, { verb: "note", item: 4, by: "user", args: { words: "later" } }, TASK)).toBe("4: later");
-    expect(
-      referenceOf(MODEL, GRAMMAR, { verb: "resolve", item: 4, by: "user", args: { outcome: "answered", payload: { letters: ["A", "C"] } } }, {
-        ...QUESTION,
-        context: "Which",
-      }),
-    ).toBe("4.{A,C} (Which)");
+    expect(referenceOf(MODEL, GRAMMAR, dropped, anyModel(TASK))).toBe("12 skip");
+    expect(referenceOf(MODEL, GRAMMAR, { verb: "note", item: 4, by: "user", args: { words: "later" } }, anyModel(TASK))).toBe("4: later");
+    expect(referenceOf(MODEL, GRAMMAR, both, anyModel({ ...QUESTION, context: "Which" }))).toBe("12.{A,C} (Which)");
   });
 
   test("writes nothing for an entry that isn't the user's, names no item, or whose words would read as more", () => {
-    expect(referenceOf(MODEL, GRAMMAR, { verb: "resolve", item: 4, by: "agent:main", args: { outcome: "done" } }, TASK)).toBeUndefined();
-    expect(referenceOf(MODEL, GRAMMAR, { verb: "raise", by: "user", args: { summary: "x" } }, TASK)).toBeUndefined();
-    expect(referenceOf(MODEL, GRAMMAR, { verb: "note", item: 4, by: "user", args: { words: "fine, 5 done" } }, TASK)).toBeUndefined();
-    expect(referenceOf(MODEL, GRAMMAR, { verb: "note", item: 4, by: "user", args: { words: "why?" } }, TASK)).toBe("4: why?");
+    expect(referenceOf(MODEL, GRAMMAR, { verb: "resolve", item: 4, by: "agent:main", args: { outcome: "done" } }, anyModel(TASK))).toBeUndefined();
+    expect(referenceOf(MODEL, GRAMMAR, { verb: "raise", by: "user", args: { summary: "x" } }, anyModel(TASK))).toBeUndefined();
+    expect(referenceOf(MODEL, GRAMMAR, { verb: "note", item: 4, by: "user", args: { words: "fine, 5 done" } }, anyModel(TASK))).toBeUndefined();
+    expect(referenceOf(MODEL, GRAMMAR, { verb: "note", item: 4, by: "user", args: { words: "why?" } }, anyModel(TASK))).toBe("4: why?");
   });
 
-  test("writes a task's note of words that are exactly a pick, and neither a question's note nor an answer in such words, which the fold reads as the letters", () => {
-    expect(referenceOf(MODEL, GRAMMAR, { verb: "note", item: 4, by: "user", args: { words: "A, C" } }, TASK)).toBe("4: A, C");
-    expect(referenceOf(MODEL, GRAMMAR, { verb: "note", item: 4, by: "user", args: { words: "A" } }, TASK)).toBe("4: A");
-    expect(referenceOf(MODEL, GRAMMAR, { verb: "note", item: 4, by: "user", args: { words: "A, C" } }, QUESTION)).toBeUndefined();
-    expect(
-      referenceOf(MODEL, GRAMMAR, { verb: "resolve", item: 4, by: "user", args: { outcome: "answered", payload: { words: "B" } } }, QUESTION),
-    ).toBeUndefined();
+  test("writes a task's note of words that are exactly a pick, and neither a question's note nor an answer in words the fold reads as letters", () => {
+    expect(referenceOf(MODEL, GRAMMAR, { verb: "note", item: 4, by: "user", args: { words: "A, C" } }, anyModel(TASK))).toBe("4: A, C");
+    expect(referenceOf(MODEL, GRAMMAR, { verb: "note", item: 12, by: "user", args: { words: "A, C" } }, anyModel(QUESTION))).toBeUndefined();
+    expect(referenceOf(MODEL, GRAMMAR, { ...inWords, args: { outcome: "answered", payload: { words: "B" } } }, anyModel(QUESTION))).toBeUndefined();
   });
 });
 
 describe("withoutEvent", () => {
   test("takes a pick back from a line of its own, the line with it", () => {
-    expect(withoutEvent("Before\n12.B\nAfter\n", answer)).toBe("Before\nAfter\n");
-    expect(withoutEvent("12.{A,C}\n", { ...answer, args: { outcome: "answered", payload: { letters: ["C", "A"] } } })).toBe("");
+    expect(withoutEvent("Before\n12.B\nAfter\n", answer, QUESTION)).toBe("Before\nAfter\n");
+    expect(withoutEvent("12.{A,C}\n", { ...answer, args: { outcome: "answered", payload: { letters: ["C", "A"] } } }, QUESTION)).toBe("");
   });
 
   test("takes a pick back from a line it shares, with its separator, the rest kept", () => {
-    expect(withoutEvent("12.B, 13 done\n", answer)).toBe("13 done\n");
-    expect(withoutEvent("13 done; 12.B; 14 skip\n", answer)).toBe("13 done; 14 skip\n");
+    expect(withoutEvent("12.B, 13 done\n", answer, QUESTION)).toBe("13 done\n");
+    expect(withoutEvent("13 done; 12.B; 14 skip\n", answer, QUESTION)).toBe("13 done; 14 skip\n");
   });
 
   test("takes a queued control back and leaves the item's note", () => {
-    expect(withoutEvent("12: rotated it\n12 done\n", done12)).toBe("12: rotated it\n");
+    expect(withoutEvent("12: rotated it\n12 done\n", done12, TASK)).toBe("12: rotated it\n");
   });
 
   test("takes the words typed after an answer's letters with the answer", () => {
-    expect(withoutEvent("12.B: because it's small\n", { ...answer, args: { outcome: "answered", payload: { letters: ["B"], words: "because it's small" } } })).toBe("");
+    expect(
+      withoutEvent("12.B: because it's small\n", { ...answer, args: { outcome: "answered", payload: { letters: ["B"], words: "because it's small" } } }, QUESTION),
+    ).toBe("");
+  });
+
+  test("takes back an entry typed as words, compared as the fold decides both", () => {
+    expect(withoutEvent("14: B\n", { ...answer, item: 14 }, QUESTION)).toBe("");
+    expect(withoutEvent("12: rotated it\n", note, TASK)).toBe("");
+    expect(withoutEvent("12: fine\n", inWords, QUESTION)).toBe("");
   });
 
   test("leaves a draft with no reference that reads as the entry as it is", () => {
-    expect(withoutEvent("12.B\n", pickC)).toBe("12.B\n");
-    expect(withoutEvent("```\n12.B\n```\n", answer)).toBe("```\n12.B\n```\n");
-    expect(withoutEvent("I think 12.B is right\n", answer)).toBe("I think 12.B is right\n");
+    expect(withoutEvent("12.B\n", pickC, QUESTION)).toBe("12.B\n");
+    expect(withoutEvent("```\n12.B\n```\n", answer, QUESTION)).toBe("```\n12.B\n```\n");
+    expect(withoutEvent("I think 12.B is right\n", answer, QUESTION)).toBe("I think 12.B is right\n");
+  });
+});
+
+describe("the writer's cost in the item's references", () => {
+  // A draft of k references to item 12, half of them answers the press
+  // replaces, each beside another item's note, half the item's questions,
+  // which stay: a writer that takes the answers off one at a time, reading
+  // the draft again after each, grows with the square of k.
+  const drafts = (k: number): string =>
+    Array.from({ length: k }, (_, n) => (n % 2 === 0 ? `12.B, 13: note ${n}` : `12: why ${n}?`)).join("\n") + "\n";
+
+  test("withEvent's is linear", () => {
+    const grew = growth((draft: string) => withEvent(draft, pickA, QUESTION), drafts, 50, { repeats: 10, rounds: 5 });
+
+    expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
+    expect(grew).toBeLessThan(LINEAR_GROWTH.most);
+  });
+
+  test("withoutEvent's is linear", () => {
+    const grew = growth((draft: string) => withoutEvent(draft, answer, QUESTION), drafts, 50, { repeats: 40, rounds: 5 });
+
+    expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
+    expect(grew).toBeLessThan(LINEAR_GROWTH.most);
   });
 });
 
@@ -244,6 +337,10 @@ describe("withoutItem", () => {
     expect(withoutItem("12.B, 13 done\n", 12)).toBe("13 done\n");
     expect(withoutItem("13 done, 12.B\n", 12)).toBe("13 done\n");
     expect(withoutItem("13 done; 12.B; 14 skip\n", 12)).toBe("13 done; 14 skip\n");
+  });
+
+  test("leaves a reference whose taking off would change how another reads", () => {
+    expect(withoutItem("12: how would B work?, 13: later\n", 12)).toBe("12: how would B work?, 13: later\n");
   });
 
   test("leaves a draft with no reference to the item, or one only in a fenced code block, as it is", () => {

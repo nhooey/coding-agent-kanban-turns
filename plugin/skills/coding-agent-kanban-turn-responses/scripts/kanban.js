@@ -8316,10 +8316,16 @@ var fenceOf = (grammar, body) => {
   const text = pastIndent(grammar, body.slice(marks.length));
   const char = text === void 0 ? void 0 : grammar.fences.opens.find((fence) => text.startsWith(fence))?.charAt(0);
   const length = text === void 0 || char === void 0 ? 0 : runOf(char, text);
-  return text === void 0 || char === void 0 || char === grammar.fences["inline-code"] && text.slice(length).includes(char) ? void 0 : { char, length, contained: marks !== "" };
+  return text === void 0 || char === void 0 || char === grammar.fences["inline-code"] && text.slice(length).includes(char) ? void 0 : {
+    char,
+    length,
+    ...marks === "" ? {} : { within: { quote: marks.trimStart().startsWith(grammar.fences.containers.quote), column: marks.length - marks.trimStart().length } }
+  };
 };
+var indentOf = (body) => body.length - body.trimStart().length;
+var staysIn = (grammar, within, body) => body.trim() === "" || (within.quote ? body.trimStart().startsWith(grammar.fences.containers.quote) : indentOf(body) > within.column);
 var closes = (grammar, fence, body) => {
-  const text = fence.contained ? body.slice(containersOf(grammar, body).length).trimStart() : pastIndent(grammar, body);
+  const text = fence.within !== void 0 ? body.slice(containersOf(grammar, body).length).trimStart() : pastIndent(grammar, body);
   const length = text === void 0 ? 0 : runOf(fence.char, text);
   return text !== void 0 && length >= fence.length && text.slice(length).trim() === "";
 };
@@ -8327,7 +8333,7 @@ var FENCED = "f";
 var UNFENCED = "u";
 var fencedLines = (grammar, bodies) => Array.from(
   bodies.reduce(
-    (sofar, body) => sofar.open === void 0 ? ((open) => ({ open, marks: sofar.marks + (open === void 0 ? UNFENCED : FENCED) }))(fenceOf(grammar, body)) : { open: closes(grammar, sofar.open, body) ? void 0 : sofar.open, marks: sofar.marks + FENCED },
+    (sofar, body) => sofar.open === void 0 || sofar.open.within !== void 0 && !staysIn(grammar, sofar.open.within, body) ? ((open) => ({ open, marks: sofar.marks + (open === void 0 ? UNFENCED : FENCED) }))(fenceOf(grammar, body)) : { open: closes(grammar, sofar.open, body) ? void 0 : sofar.open, marks: sofar.marks + FENCED },
     { open: void 0, marks: "" }
   ).marks,
   (mark) => mark === FENCED
@@ -8851,8 +8857,8 @@ var lexemesOf = (lines) => {
     (lex, n) => read[n + 1]?.kind === "rule" && TITLES.includes(lex.kind) ? { kind: "title", line: lex.line } : lex
   );
 };
-var indentOf = (line) => line.length - line.trimStart().length;
-var isUnder = (head, lex) => lex.kind === "text" || lex.kind === "underline" || lex.kind === "code" && !(lex.opens && indentOf(lex.line) < head.lead.length);
+var indentOf2 = (line) => line.length - line.trimStart().length;
+var isUnder = (head, lex) => lex.kind === "text" || lex.kind === "underline" || lex.kind === "code" && !(lex.opens && indentOf2(lex.line) < head.lead.length);
 var bodyLineOf = (lex) => ({
   line: lex.line,
   isCode: lex.kind === "code",
@@ -9355,7 +9361,7 @@ var START = {
   isFirstItem: false,
   lastNumber: {}
 };
-var indentOf2 = (text) => text.length - text.replace(/^ +/, "").length;
+var indentOf3 = (text) => text.length - text.replace(/^ +/, "").length;
 var found = (state, line, rule, detail) => ({
   ...state,
   findings: [
@@ -9503,7 +9509,7 @@ var itemStep = (state, number, line, item) => {
   };
 };
 var textStep = (state, line) => {
-  const indent = indentOf2(line);
+  const indent = indentOf3(line);
   const options = state.options !== void 0 && indent < state.options ? void 0 : state.options;
   const grew = grown(popped({ ...state, options }, (item) => indent <= item.indent));
   return { ...grew, fence: FENCE.exec(line)?.[1] ?? grew.fence };
@@ -9528,7 +9534,7 @@ var step2 = (before, raw, at2) => {
   }
   const sep = SEP_LINE.exec(line);
   const first = state.items[state.stack[0] ?? -1];
-  const endsList = first !== void 0 && !ITEM2.test(line) && indentOf2(line) < first.column;
+  const endsList = first !== void 0 && !ITEM2.test(line) && indentOf3(line) < first.column;
   const afterBlank = state.blankUnderSep !== void 0 && !(endsList && sep === null) ? found(state, state.blankUnderSep, "blank-beside-separator") : state;
   const cleared = { ...afterBlank, blankUnderSep: void 0 };
   const isRow = ROW.test(line);
