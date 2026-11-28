@@ -382,10 +382,30 @@ const fenceProblems = (spec: SpecShape): readonly string[] => {
 };
 
 /**
+ * The item's id mark where the reference grammar uses it too, as one of
+ * its marks or a separator, so a drawn id, `#12`, would read as part of a
+ * reference.
+ */
+const idMarkProblems = (spec: SpecShape): readonly string[] => {
+  const mark = spec.item["id-mark"];
+  const shown = JSON.stringify(mark);
+
+  return [
+    ...marksOf(spec)
+      .filter((each) => each.mark === mark)
+      .map((each) => `the item's id mark ${shown} is ${each.what} too`),
+    ...spec.reference.separators
+      .filter((separator) => separator === mark)
+      .map(() => `the item's id mark ${shown} is a separator too`),
+  ];
+};
+
+/**
  * What's inconsistent in the spec's reference: a turn id's shortest prefix
  * longer than the id, a letter range that runs backwards, an ordinal's
- * digits repeated or opening on no zero, a mark two pieces share, and an
- * inline-code character no fence is made of.
+ * digits repeated or opening on no zero, a mark two pieces share, an
+ * inline-code character no fence is made of, and an item's id mark the
+ * grammar uses.
  */
 export const referenceProblems = (spec: SpecShape): readonly string[] => [
   ...turnIdProblems(spec),
@@ -393,6 +413,7 @@ export const referenceProblems = (spec: SpecShape): readonly string[] => [
   ...ordinalProblems(spec),
   ...markProblems(spec),
   ...fenceProblems(spec),
+  ...idMarkProblems(spec),
 ];
 
 // The item section's primitives, beyond those src/protocol/item-model.ts

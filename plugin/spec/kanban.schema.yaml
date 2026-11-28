@@ -359,6 +359,7 @@ properties:
         kinds,
         presets,
         fields,
+        id-mark,
         states,
         outcomes,
         actors,
@@ -399,6 +400,9 @@ properties:
                   links,
                 ]
             - { $ref: "#/definitions/item-names" }
+      # One mark, which the loader holds apart from every mark the
+      # reference grammar uses.
+      id-mark: { $ref: "#/definitions/mark" }
       states:
         type: object
         propertyNames: { $ref: "#/definitions/item-name" }

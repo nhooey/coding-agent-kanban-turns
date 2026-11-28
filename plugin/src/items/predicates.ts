@@ -2,13 +2,45 @@
 // event's `covers` are: each test a primitive, read over the board, the
 // item's links and their targets, and what the view knows that the log
 // doesn't: the targets' statuses, the pending events' items, the running
-// turn and the latest, and the time.
+// turn and the latest, and the time. The board is read once into an
+// index, so a predicate asked of every item scans none of them.
 
 import { CLOSED, OPEN, WATCH, hasEffect, isSession } from "../protocol/item-model.ts";
 import type { Category, ItemOf, ItemShape, LinkedFrom, Predicate } from "../../types/index.d.ts";
 import { classOf } from "./actors.ts";
-import type { Board, Context } from "./board.ts";
-import { itemOfTarget, linkersOf } from "./links.ts";
+import type { Accepted, Board, Context } from "./board.ts";
+import { groupedBy } from "./grouped.ts";
+import { itemOfTarget, linkersByTarget, linkersIn } from "./links.ts";
+import type { Linkers } from "./links.ts";
+
+/** An accepted event, with its place among the accepted. */
+type Touch = Readonly<{ at: number; accepted: Accepted<ItemShape> }>;
+
+/**
+ * The board read once, for the predicates over every item of it: each item
+ * by its id; the items linking to each, by the relation; and the accepted
+ * events on each item, and those naming it, each with its place, in order.
+ */
+export type BoardIndex = Readonly<{
+  items: ReadonlyMap<number, ItemOf<ItemShape>>;
+  linkers: Linkers<ItemShape>;
+  touched: ReadonlyMap<number, readonly Touch[]>;
+  named: ReadonlyMap<number, readonly Touch[]>;
+}>;
+
+/** The board read once, as `BoardIndex` holds it. */
+export const boardIndex = (board: Board<ItemShape>): BoardIndex => {
+  const touches = board.accepted.map((accepted, at) => ({ at, accepted }));
+
+  return {
+    items: new Map(board.items.map((item) => [item.id, item] as const)),
+    linkers: linkersByTarget(board.items),
+    touched: groupedBy(
+      touches.flatMap((touch) => (touch.accepted.item === undefined ? [] : [[touch.accepted.item, touch] as const])),
+    ),
+    named: groupedBy(touches.flatMap((touch) => [...new Set(touch.accepted.names)].map((id) => [id, touch] as const))),
+  };
+};
 
 /** What a predicate reads besides the board: the fold's context, and what the view adds to it. */
 export type Reading = Context &
@@ -35,32 +67,34 @@ const RUNNING = "running";
 export const categoryOf = (model: ItemShape, state: string): string | undefined => model.states[state]?.category;
 
 /** A link target's category: an item's state's, or a target's status, a target with none never closed. */
-const targetCategory = (model: ItemShape, board: Board<ItemShape>, to: string, reading: Reading): Category => {
+const targetCategory = (model: ItemShape, index: BoardIndex, to: string, reading: Reading): Category => {
   const id = itemOfTarget(to);
-  const item = id === undefined ? undefined : board.items.find((each) => each.id === id);
+  const item = id === undefined ? undefined : index.items.get(id);
   const category = item === undefined ? reading.statusOf?.(to) : categoryOf(model, item.state);
 
   return category === CLOSED ? CLOSED : OPEN;
 };
 
-/** The accepted events on an item whose rule has the effect `primitive`, with their place among the accepted, in order. */
+/** Of an item's accepted events, those whose rule has the effect `primitive`, with their place among the accepted, in order. */
 const withEffect = (
   model: ItemShape,
-  board: Board<ItemShape>,
-  id: number,
+  touches: readonly Touch[],
   primitive: string,
 ): readonly Readonly<{ at: number; when?: string }>[] =>
-  board.accepted.flatMap((accepted, at) => {
+  touches.flatMap(({ accepted, at }) => {
     const rule = model.events[accepted.event.verb];
 
-    return accepted.item === id && rule !== undefined && hasEffect(rule, primitive)
+    return rule !== undefined && hasEffect(rule, primitive)
       ? [{ at, ...(accepted.event.at === undefined ? {} : { when: accepted.event.at }) }]
       : [];
   });
 
+/** The accepted events on the item `id`, from the index. */
+const touchesOf = (index: BoardIndex, id: number): readonly Touch[] => index.touched.get(id) ?? [];
+
 /** Whether an item has a watch, `any`, or has one silent for longer than the reading allows, `silent`. */
-const watchHolds = (model: ItemShape, board: Board<ItemShape>, id: number, value: string, reading: Reading): boolean => {
-  const watches = withEffect(model, board, id, WATCH);
+const watchHolds = (model: ItemShape, index: BoardIndex, id: number, value: string, reading: Reading): boolean => {
+  const watches = withEffect(model, touchesOf(index, id), WATCH);
   const last = watches.at(-1)?.when;
 
   return value === ANY_WATCH
@@ -72,6 +106,10 @@ const watchHolds = (model: ItemShape, board: Board<ItemShape>, id: number, value
         reading.now - Date.parse(last) > reading.silence;
 };
 
+/** Whether, of an item's accepted events, one with the effect `primitive` came after the accepted event at `at`. */
+const touchedAfter = (model: ItemShape, touches: readonly Touch[], at: number, primitive: string): boolean =>
+  withEffect(model, touches, primitive).some((touched) => touched.at > at);
+
 /**
  * Whether a session event of the verb `verb` covers the item, among those
  * the board accepted: while its turn runs, where the predicate asks it, and
@@ -80,12 +118,12 @@ const watchHolds = (model: ItemShape, board: Board<ItemShape>, id: number, value
  */
 const coveredHolds = (
   model: ItemShape,
-  board: Board<ItemShape>,
+  index: BoardIndex,
   id: number,
   predicate: Predicate,
   reading: Reading,
 ): boolean =>
-  board.accepted.some((accepted, at) => {
+  (index.named.get(id) ?? []).some(({ accepted, at }) => {
     const rule = model.events[accepted.event.verb];
     const unless = predicate["unless"];
 
@@ -93,15 +131,14 @@ const coveredHolds = (
       accepted.event.verb === predicate["covered-by"] &&
       rule !== undefined &&
       isSession(rule) &&
-      accepted.names.includes(id) &&
       (predicate["turn"] !== RUNNING || accepted.event.in === reading.running) &&
-      (typeof unless !== "string" || !touchedSince(model, board, id, at, unless))
+      (typeof unless !== "string" || !touchedAfter(model, touchesOf(index, id), at, unless))
     );
   });
 
 /** Whether some item with a link of the test's relation to the item, of the owner's class and the category given, is on the board. */
-const linkedFromHolds = (model: ItemShape, board: Board<ItemShape>, id: number, test: LinkedFrom): boolean =>
-  linkersOf(board.items, id, [test.rel]).some(
+const linkedFromHolds = (model: ItemShape, index: BoardIndex, id: number, test: LinkedFrom): boolean =>
+  linkersIn(index.linkers, id, test.rel).some(
     (item) =>
       (test.owner === undefined || classOf(item.owner) === test.owner) &&
       (test.category === undefined || categoryOf(model, item.state) === test.category),
@@ -110,7 +147,7 @@ const linkedFromHolds = (model: ItemShape, board: Board<ItemShape>, id: number, 
 /** Whether one test of a predicate holds of the item; a test another reads with it, `target`, `turn` or `unless`, holds alone. */
 const testHolds = (
   model: ItemShape,
-  board: Board<ItemShape>,
+  index: BoardIndex,
   item: ItemOf<ItemShape>,
   predicate: Predicate,
   test: string,
@@ -118,9 +155,9 @@ const testHolds = (
   reading: Reading,
 ): boolean =>
   typeof value === "boolean"
-    ? holds(model, board, item, model.derived[test] ?? {}, reading) === value
+    ? holdsIn(model, index, item, model.derived[test] ?? {}, reading) === value
     : typeof value === "object"
-      ? test === "linked-from" && linkedFromHolds(model, board, item.id, value)
+      ? test === "linked-from" && linkedFromHolds(model, index, item.id, value)
       : test === "state"
         ? item.state === value
         : test === "category"
@@ -135,15 +172,25 @@ const testHolds = (
                   ? item.links.some(
                       (link) =>
                         link.rel === value &&
-                        targetCategory(model, board, link.to, reading) === predicate["target"],
+                        targetCategory(model, index, link.to, reading) === predicate["target"],
                     )
                   : test === "watch"
-                    ? watchHolds(model, board, item.id, value, reading)
+                    ? watchHolds(model, index, item.id, value, reading)
                     : test === "pending-event"
                       ? value === ACCEPTED && (reading.queued ?? []).includes(item.id)
                       : test === "covered-by"
-                        ? coveredHolds(model, board, item.id, predicate, reading)
+                        ? coveredHolds(model, index, item.id, predicate, reading)
                         : test === "target" || test === "turn" || test === "unless";
+
+/** Whether a predicate holds of an item, over the board read once: each of its tests does. */
+export const holdsIn = (
+  model: ItemShape,
+  index: BoardIndex,
+  item: ItemOf<ItemShape>,
+  predicate: Predicate,
+  reading: Reading,
+): boolean =>
+  Object.entries(predicate).every(([test, value]) => testHolds(model, index, item, predicate, test, value, reading));
 
 /** Whether a predicate holds of an item on the board: each of its tests does. */
 export const holds = (
@@ -152,8 +199,7 @@ export const holds = (
   item: ItemOf<ItemShape>,
   predicate: Predicate,
   reading: Reading,
-): boolean =>
-  Object.entries(predicate).every(([test, value]) => testHolds(model, board, item, predicate, test, value, reading));
+): boolean => holdsIn(model, boardIndex(board), item, predicate, reading);
 
 /** Whether an item had an event with the effect `primitive` after the accepted event at `at`. */
 export const touchedSince = (
@@ -162,4 +208,10 @@ export const touchedSince = (
   id: number,
   at: number,
   primitive: string,
-): boolean => withEffect(model, board, id, primitive).some((touched) => touched.at > at);
+): boolean =>
+  touchedAfter(
+    model,
+    board.accepted.flatMap((accepted, place) => (accepted.item === id ? [{ at: place, accepted }] : [])),
+    at,
+    primitive,
+  );

@@ -132,7 +132,8 @@ describe("a Todo item's box and Done row", () => {
     ]);
     expect(
       actionsOf(TOKEN, {
-        note: { label: "Comment" },
+        ...SETTINGS.actions,
+        note: { emoji: "✏️", label: "Comment" },
         todo: { done: { label: "Did it", settled: "did" }, skip: { label: "Drop", settled: "dropped" } },
       }).map((action) => action.label),
     ).toEqual(["Did it", "Drop"]);

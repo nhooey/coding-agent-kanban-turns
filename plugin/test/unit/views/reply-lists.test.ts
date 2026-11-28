@@ -303,6 +303,22 @@ describe("a reply's drawing", () => {
     expect(listsOf(replyDrawing(reply([], colon), [cache], true))).toEqual([["Decide", ["9efb08a1.Decide.1"], true]]);
   });
 
+  test("gives each list's part the items whose boxes go in its place, and no part for a list with none", () => {
+    const drawing = replyDrawing(reply(TODO), [rotate, cache], true);
+    const boxed = drawing?.parts.flatMap((part) =>
+      part.kind === "list" ? [[part.list, part.items.map((item) => item.ref)] as const] : [],
+    );
+
+    expect(boxed).toEqual([
+      ["Decide", ["9efb08a1.Decide.1"]],
+      ["Todo", ["9efb08a1.Todo.1"]],
+    ]);
+    // The reply prints a Todo list, but no raised item is of it: no part stands for it.
+    expect(
+      replyDrawing(reply(TODO), [cache], true)?.parts.flatMap((part) => (part.kind === "list" ? [part.list] : [])),
+    ).toEqual(["Decide"]);
+  });
+
   test("cuts nothing while it isn't cutting, without settings, every summary a link", () => {
     const drawing = replyDrawing(reply(TODO), [rotate, announce, cache], false);
     expect(partsOf(drawing)).toEqual(["questions", "Todo", "Decide"]);
@@ -324,25 +340,25 @@ describe("a summary's text as an item keeps it", () => {
 
 describe("a reply's text in parts round the lists cut out of it", () => {
   const text = reply(TODO);
-  const spans = [decideSpan(text, [cache]), todoSpan(text, [rotate, announce])].flatMap(
-    (span) => span ?? [],
-  );
+  /** Each list found intact, with its items. */
+  const cutOf = (body: string) =>
+    [
+      { span: decideSpan(body, [cache]), items: [cache] },
+      { span: todoSpan(body, [rotate, announce]), items: [rotate, announce] },
+    ].flatMap(({ span, items }) => (span === undefined ? [] : [{ span, items }]));
 
-  test("draws each list in its place, in the text's order, the text between trimmed", () => {
-    expect(replyParts(text, spans)).toEqual([
+  test("draws each list in its place, with its items, in the text's order, the text between trimmed", () => {
+    expect(replyParts(text, cutOf(text))).toEqual([
       { kind: "text", key: "before", text: "Some work.\n\n🚧 **Pending:**  \n1. **Rework the loader**" },
-      { kind: "list", list: "Todo" },
-      { kind: "list", list: "Decide" },
+      { kind: "list", list: "Todo", items: [rotate, announce] },
+      { kind: "list", list: "Decide", items: [cache] },
       { kind: "text", key: "after", text: "📌 Outstanding: 🚧 1 · 👉 2 · 🧠 1" },
     ]);
   });
 
   test("keys text between two lists by the lists above it", () => {
     const between = reply([...TODO, "", "Then:"]);
-    const cut = [todoSpan(between, [rotate, announce]), decideSpan(between, [cache])].flatMap(
-      (span) => span ?? [],
-    );
-    expect(replyParts(between, cut).map((part) => (part.kind === "text" ? part.key : part.list))).toEqual([
+    expect(replyParts(between, cutOf(between)).map((part) => (part.kind === "text" ? part.key : part.list))).toEqual([
       "before",
       "Todo",
       "between-1",
@@ -353,9 +369,7 @@ describe("a reply's text in parts round the lists cut out of it", () => {
 
   test("leaves out empty text either side, and keeps the text whole with no list cut", () => {
     const bare = TODO.join("\n");
-    expect(replyParts(bare, [todoSpan(bare, [rotate, announce])].flatMap((span) => span ?? []))).toEqual([
-      { kind: "list", list: "Todo" },
-    ]);
+    expect(replyParts(bare, cutOf(bare))).toEqual([{ kind: "list", list: "Todo", items: [rotate, announce] }]);
     expect(replyParts(" Some work. \n", [])).toEqual([{ kind: "text", key: "questions", text: " Some work. \n" }]);
     expect(replyParts("", [])).toEqual([]);
   });

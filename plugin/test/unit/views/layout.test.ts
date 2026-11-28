@@ -15,6 +15,7 @@ describe("the pane's layout", () => {
       titleGap: 1,
       labelGap: 2,
       boxPadding: 1,
+      cardIndent: 4,
       border: "round",
       blockGap: 1,
       controlGap: 2,

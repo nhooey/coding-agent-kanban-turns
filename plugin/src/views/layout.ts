@@ -21,6 +21,8 @@
 export const LAYOUT = {
   /** Columns an option sits in from its item's summary, and its ➕ and ➖ lines from the option. */
   indent: 3,
+  /** Columns a card's lines and its controls sit in from its head, as the renderer draws an item. */
+  cardIndent: 4,
   /**
    * The column left of an option's lines that lights while the pointer is
    * over the option, or stays lit beside an answered option once its item

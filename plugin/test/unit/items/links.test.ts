@@ -5,10 +5,13 @@ import {
   closesCycle,
   closingRelations,
   headOf,
+  inverseIn,
   inverseOf,
   itemOfTarget,
   itemTarget,
   linkedIds,
+  linkersByTarget,
+  linkersIn,
   linkersOf,
 } from "../../../src/items/links.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
@@ -89,6 +92,47 @@ describe("inverseOf", () => {
     const items = [itemWith(1), itemWith(2, [{ rel: "blocked-by", to: "item:1" }])];
 
     expect([inverseOf(MODEL, items, 1), inverseOf(MODEL, items, 2)]).toEqual([{ frees: [2] }, { frees: [] }]);
+  });
+});
+
+describe("linkersByTarget, linkersIn and inverseIn", () => {
+  const items = [
+    itemWith(1),
+    itemWith(2, [
+      { rel: "blocked-by", to: "item:1" },
+      { rel: "blocked-by", to: "item:1" },
+      { rel: "about", to: "github:o/r#1" },
+    ]),
+    itemWith(3, [{ rel: "blocked-by", to: "item:1" }, { rel: "supersedes", to: "item:2" }]),
+  ];
+  const linkers = linkersByTarget(items);
+
+  test("give, from the items read once, what linkersOf and inverseOf give of each item, a linker once", () => {
+    for (const id of [1, 2, 3, 4]) {
+      for (const rel of Object.keys(MODEL.relations)) {
+        expect(linkersIn(linkers, id, rel)).toEqual(linkersOf(items, id, [rel]));
+      }
+      expect(inverseIn(MODEL, linkers, id)).toEqual(inverseOf(MODEL, items, id));
+    }
+    expect(linkersIn(linkers, 1, "blocked-by").map((item) => item.id)).toEqual([2, 3]);
+  });
+
+  test("are read in time linear in the items, each blocked by the one before it", () => {
+    const chain = (n: number) =>
+      Array.from({ length: n }, (_, k) => itemWith(k + 1, k === 0 ? [] : [{ rel: "blocked-by", to: `item:${k}` }]));
+    const grew = growth(
+      (items: readonly Item[]) => {
+        const read = linkersByTarget(items);
+
+        return items.map((item) => inverseIn(MODEL, read, item.id));
+      },
+      chain,
+      4000,
+      { repeats: 10 },
+    );
+
+    expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
+    expect(grew).toBeLessThan(LINEAR_GROWTH.most);
   });
 });
 

@@ -332,11 +332,14 @@ export const listCut = (
  * them, trimmed, keyed `before` ahead of every list, `after` past every one
  * and `between-<n>` after the `n`th, from 1, or `questions` where no list
  * is cut out, the whole text as written, whichever lists it prints; or a
- * list, by its header, its items' boxes standing in its place.
+ * list, by its header, with the items whose boxes stand in its place.
  */
 export type ReplyPart = Readonly<
-  { kind: "text"; key: string; text: string } | { kind: "list"; list: string }
+  { kind: "text"; key: string; text: string } | { kind: "list"; list: string; items: readonly ListedItem[] }
 >;
+
+/** A list cut out of a reply: where it stands, and the items whose boxes go in its place. */
+export type CutList = Readonly<{ span: ListSpan; items: readonly ListedItem[] }>;
 
 /** A part of text's key, by how many lists come before it, of `count`. */
 const textKey = (before: number, count: number): string =>
@@ -352,31 +355,28 @@ const textKey = (before: number, count: number): string =>
 const textPart = (key: string, text: string): readonly ReplyPart[] =>
   text === "" ? [] : [{ kind: "text", key, text }];
 
-/** A list's boxes, by its header. */
-const listPart = (list: string): ReplyPart => ({ kind: "list", list });
+/** A list's boxes, by its header, with its items. */
+const listPart = (list: string, items: readonly ListedItem[]): ReplyPart => ({ kind: "list", list, items });
 
 /**
- * The reply's text cut round `spans`, in the text's order: each stretch of
- * text, trimmed, the empty ones left out, and each list in its place. With
- * no spans, the text whole, as written.
+ * The reply's text cut round the lists `cut`, in the text's order: each
+ * stretch of text, trimmed, the empty ones left out, and each list in its
+ * place, with its items. With no list cut, the text whole, as written.
  */
-export const replyParts = (
-  text: string,
-  spans: readonly ListSpan[],
-): readonly ReplyPart[] => {
+export const replyParts = (text: string, cut: readonly CutList[]): readonly ReplyPart[] => {
   const lines = text.split("\n");
-  const ordered = [...spans].sort((a, b) => a.start - b.start);
-  const starts = [0, ...ordered.map((span) => span.end)];
-  const ends = [...ordered.map((span) => span.start), lines.length];
+  const ordered = cut.toSorted((a, b) => a.span.start - b.span.start);
+  const starts = [0, ...ordered.map((each) => each.span.end)];
+  const ends = [...ordered.map((each) => each.span.start), lines.length];
 
   return ordered.length === 0
     ? textPart(textKey(0, 0), text)
     : starts.flatMap((from, n) => {
-        const span = ordered[n];
+        const list = ordered[n];
 
         return [
           ...textPart(textKey(n, ordered.length), lines.slice(from, ends[n]).join("\n").trim()),
-          ...(span === undefined ? [] : [listPart(span.list)]),
+          ...(list === undefined ? [] : [listPart(list.span.list, list.items)]),
         ];
       });
 };
@@ -433,9 +433,9 @@ export const replyDrawing = (
         parts: [
           ...replyParts(
             linked.text,
-            lists.flatMap((each) => each.span ?? []),
+            lists.flatMap((each) => (each.span === undefined ? [] : [{ span: each.span, items: each.items }])),
           ),
-          ...uncut.map((each) => listPart(each.list.header)),
+          ...uncut.map((each) => listPart(each.list.header, each.items)),
         ],
         hrefs: linked.hrefs,
         lists,

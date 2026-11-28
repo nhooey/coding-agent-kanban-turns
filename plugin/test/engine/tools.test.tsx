@@ -88,11 +88,25 @@ const DEFAULTS = JSON.stringify({
   pane: { "close-when-all-submitted": true },
   notes: { rows: 3 },
   actions: {
-    note: { label: "Add a note" },
+    note: { emoji: "✏️", label: "Add a note" },
     todo: {
       done: { label: "Done", settled: "done" },
       skip: { label: "Skip", settled: "skipped" },
     },
+    done: { emoji: "✅", label: "Done" },
+    skip: { emoji: "🚫", label: "Skip" },
+    start: { emoji: "▶️", label: "Start" },
+    withdraw: { emoji: "🗑️", label: "Withdraw" },
+    "hand-over": { emoji: "↪️", label: "To agent" },
+    reopen: { emoji: "🔁", label: "Reopen" },
+    answer: { emoji: "✏️", label: "Answer in words" },
+  },
+  labels: {
+    actors: { user: "you", agent: "agent" },
+    relations: { "blocked-by": "blocked by", frees: "frees", supersedes: "supersedes", about: "about" },
+    special: { "blocks-agent": "blocks the agent", reassessing: "being reassessed" },
+    queued: "queued",
+    separators: { label: ": ", list: ", ", word: " " },
   },
   marks: {
     sent: "✅",

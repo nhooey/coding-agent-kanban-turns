@@ -37,6 +37,7 @@ import type {
   Json,
   Link,
   Payload,
+  Predicate,
   Resolution,
   Response,
   Turn,
@@ -45,7 +46,7 @@ import { classOf, rolesOf, sessionRolesOf } from "./actors.ts";
 import { emptyBoard, isTurnEnd, isWords } from "./board.ts";
 import type { Board, Context, Entry, Reason, TurnEnd } from "./board.ts";
 import { closesCycle, closingRelations, headOf, itemOfTarget, itemTarget, linkersOf } from "./links.ts";
-import { categoryOf, holds, touchedSince } from "./predicates.ts";
+import { boardIndex, categoryOf, holdsIn, touchedSince } from "./predicates.ts";
 import {
   ARG,
   FIELD_TYPE,
@@ -720,8 +721,15 @@ const judgeSession = (model: L, board: LBoard, rule: EventRule, event: LEvent, c
             names:
               covers === undefined
                 ? []
-                : board.items.filter((item) => holds(model, board, item, covers, context)).map((item) => item.id),
+                : coveredBy(model, board, covers, context),
           };
+};
+
+/** The items a session event's `covers` holds of, over the board read once. */
+const coveredBy = (model: L, board: LBoard, covers: Predicate, context: Context): readonly number[] => {
+  const index = boardIndex(board);
+
+  return board.items.filter((item) => holdsIn(model, index, item, covers, context)).map((item) => item.id);
 };
 
 /** Whether a value names an actor of the model, as an event's `by` must. */

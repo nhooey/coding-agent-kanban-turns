@@ -17,11 +17,25 @@ export const SETTINGS_SHAPE: Shape = {
   pane: { "close-when-all-submitted": "boolean" },
   notes: { rows: "number" },
   actions: {
-    note: { label: "string" },
+    note: { emoji: "string", label: "string" },
     todo: {
       done: { label: "string", settled: "string" },
       skip: { label: "string", settled: "string" },
     },
+    done: { emoji: "string", label: "string" },
+    skip: { emoji: "string", label: "string" },
+    start: { emoji: "string", label: "string" },
+    withdraw: { emoji: "string", label: "string" },
+    "hand-over": { emoji: "string", label: "string" },
+    reopen: { emoji: "string", label: "string" },
+    answer: { emoji: "string", label: "string" },
+  },
+  labels: {
+    actors: { user: "string", agent: "string" },
+    relations: { "blocked-by": "string", frees: "string", supersedes: "string", about: "string" },
+    special: { "blocks-agent": "string", reassessing: "string" },
+    queued: "string",
+    separators: { label: "string", list: "string", word: "string" },
   },
   marks: {
     sent: "mark",

@@ -289,6 +289,162 @@ describe("tool-rows.tsx, the ToolUse and ToolResult hooks", () => {
   });
 });
 
+/** The old drawing of an item's box and a reply's cut lists, whose decisions hooks-split-by-concern's table leaves to the item renderer. */
+const BOX_MODULES = ["reply.tsx", "item-box.tsx", "answers.tsx"] as const;
+
+/** The core's readers those decisions read, which only the core's box module may call: the box's state, what the draft gives an item, and what made it Done. */
+const BOX_READERS = [
+  "isSettled",
+  "settlementOf",
+  "noteFor",
+  "lettersFor",
+  "wordFor",
+  "sentLetters",
+  "sentWord",
+  "notesMode",
+  "boxLines",
+  "itemTitle",
+];
+
+/** The modules that export the box's readers, which a box module may not import whole. */
+const BOX_READER_MODULES = ["../src/items/raised.ts", "../src/items/answers.ts", "../src/views/view.ts"];
+
+/** The operators that compare two values or choose between them. */
+const DECIDING_OPERATORS = ["===", "!==", "==", "!=", "<", ">", "<=", ">=", "&&", "||", "??"];
+
+/** The array and string methods that search. */
+const SEARCHES = ["includes", "find", "findIndex", "findLast", "findLastIndex", "some", "every", "filter", "indexOf", "lastIndexOf"];
+
+/** A node as a test reads it: a name, a member of one, a string as JSON, a number or `null` as written, a call by its callee, a comparison by its sides, a choice by its test, and any other by its kind. */
+const shownAs = (node: SyntaxNode | undefined): string =>
+  node?.type === "Identifier"
+    ? (text(node, "value") ?? "")
+    : node?.type === "StringLiteral"
+      ? JSON.stringify(text(node, "value"))
+      : node?.type === "NumericLiteral"
+        ? String(node["value"])
+        : node?.type === "NullLiteral"
+          ? "null"
+      : node?.type === "MemberExpression"
+        ? `${shownAs(field(node, "object"))}.${shownAs(field(node, "property"))}`
+        : node?.type === "CallExpression"
+          ? `${shownAs(field(node, "callee"))}()`
+          : node?.type === "BinaryExpression"
+            ? `${shownAs(field(node, "left"))} ${String(node["operator"])} ${shownAs(field(node, "right"))}`
+            : node?.type === "ConditionalExpression"
+              ? `${shownAs(field(node, "test"))} ?`
+              : node?.type === "IfStatement"
+                ? `if ${shownAs(field(node, "test"))}`
+                : node?.type === "SwitchStatement"
+                  ? `switch ${shownAs(field(node, "discriminant"))}`
+                  : String(node?.type ?? "nothing");
+
+/** The name an import specifier imports, whatever it's bound to locally; a namespace or default import by its kind. */
+const importedName = (specifier: SyntaxNode): string =>
+  specifier.type === "ImportSpecifier"
+    ? (text(field(specifier, "imported") ?? field(specifier, "local"), "value") ?? "")
+    : String(specifier.type);
+
+/** Each module a source imports, with the names it imports from it. */
+const importedFrom = (module: SyntaxNode): readonly (readonly [string, readonly string[]])[] =>
+  fields(module, "body")
+    .filter((item) => item.type === "ImportDeclaration")
+    .map((item) => [text(field(item, "source"), "value") ?? "", fields(item, "specifiers").map(importedName)]);
+
+/** The tests of a module's conditionals and ifs, which are drawn as the choice they test, not on their own. */
+const choiceTests = (nodes: readonly SyntaxNode[]): ReadonlySet<SyntaxNode> =>
+  new Set<SyntaxNode>(
+    nodes
+      .filter((node) => node.type === "ConditionalExpression" || node.type === "IfStatement")
+      .map((node) => field(node, "test"))
+      .filter((each): each is SyntaxNode => each !== undefined),
+  );
+
+/** Whether a node decides: a conditional, an if or a switch; a comparison or a logical expression; or a search. */
+const isDecision = (node: SyntaxNode, tests: ReadonlySet<SyntaxNode>): boolean =>
+  ["ConditionalExpression", "IfStatement", "SwitchStatement"].includes(String(node.type)) ||
+  (node.type === "BinaryExpression" && DECIDING_OPERATORS.includes(String(node["operator"])) && !tests.has(node)) ||
+  (node.type === "MemberExpression" && SEARCHES.includes(text(field(node, "property"), "value") ?? ""));
+
+/**
+ * What a module's source decides on its own: each box reader it imports,
+ * by the name it's exported as; each module of the readers it imports
+ * whole; and each conditional, if, switch, comparison, logical expression
+ * and search, in the source's order.
+ */
+const decisionsIn = (source: string): readonly string[] => {
+  const module = parsedModule(source, true);
+  const imports = importedFrom(module);
+  const nodes = nodesIn(module);
+  const tests = choiceTests(nodes);
+
+  return [
+    ...imports.flatMap(([, names]) => names.filter((name) => BOX_READERS.includes(name)).map((name) => `imports ${name}`)),
+    ...imports
+      .filter(([from, names]) => BOX_READER_MODULES.includes(from) && names.includes("ImportNamespaceSpecifier"))
+      .map(([from]) => `imports ${from} whole`),
+    ...nodes.filter((node) => isDecision(node, tests)).map(shownAs),
+  ];
+};
+
+/**
+ * The decisions the box's modules may make, each one expression as
+ * `decisionsIn` shows it and why it's the hooks' to make: what the engine
+ * hands them narrowed to the shape the core takes, never a choice of what
+ * an item shows.
+ */
+const ALLOWED: Readonly<Record<(typeof BOX_MODULES)[number], readonly (readonly [string, string])[]>> = {
+  "reply.tsx": [
+    ["s !== null", "settings narrowing: whether the settings loaded, without which no list is cut"],
+    ["if drawing === undefined", "the core's result narrowed: no drawing, so the engine draws the reply its own way"],
+    ["s === null ?", "settings narrowing: no settings, no boxes"],
+    ['part.kind === "list" ?', "a reply part's shape narrowed: a list's boxes or a text's Markdown"],
+  ],
+  "item-box.tsx": [
+    ["at.onTitle ?", "an optional callback passed on only where it's given, as exactOptionalPropertyTypes asks"],
+    ["hasOptions() ?", "an item's shape narrowed to one with options, the only kind a pick answers"],
+    ["onTitle === undefined ?", "an optional callback narrowed: the title takes a press only where it's given one"],
+    ["press === undefined ?", "the same press narrowed: a button round the summary only where there's a press"],
+    ['view.notes === "none" ?', "the notes mode boxOf chose narrowed to the element it's drawn as"],
+    ['view.notes === "button" ?', "the notes mode boxOf chose narrowed to the element it's drawn as"],
+    ['view.notes === "focused" ?', "the notes mode boxOf chose narrowed to the prop it's drawn with"],
+  ],
+  "answers.tsx": [["hasOptions() ?", "an item's shape narrowed to one with options, which its rows read"]],
+};
+
+describe("an item's box and a reply's cut lists", () => {
+  for (const name of BOX_MODULES) {
+    test(`${name} holds none of the decisions hooks-split-by-concern's table leaves to the item renderer, but those its allow-list gives a reason for: it reads no box's state, and chooses, compares and searches nothing else`, () => {
+      expect(decisionsIn(readFileSync(join(HOOKS, name), "utf8"))).toEqual(ALLOWED[name].map(([decision]) => decision));
+    });
+  }
+
+  test("a decision is found where a module makes one, a reader by the name it's exported as", () => {
+    expect(
+      decisionsIn(
+        [
+          'import { isSettled as settled } from "x";',
+          'import * as view from "../src/views/view.ts";',
+          "const a = (b: string, c: string) => (b === c || [b].includes(c) ? b : c);",
+          "const d = (e: string | undefined) => e ?? [e].some(Boolean);",
+          "function f(g: number) { if (g > 1) { switch (g) { default: return 2; } } return [g].filter(Boolean); }",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "imports isSettled",
+      "imports ../src/views/view.ts whole",
+      "b === c || ArrayExpression.includes() ?",
+      "b === c",
+      "ArrayExpression.includes",
+      "e ?? ArrayExpression.some()",
+      "ArrayExpression.some",
+      "if g > 1",
+      "switch g",
+      "ArrayExpression.filter",
+    ]);
+  });
+});
+
 describe("the hooks' modules", () => {
   test(`are each at most ${MOST_LINES} lines`, () => {
     expect(

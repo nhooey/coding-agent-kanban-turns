@@ -339,32 +339,41 @@ export const settledText = (
   said: WordSaid = (word) => word,
 ): string => (settlement === undefined ? DONE.header : textOf(settlement, said));
 
-/** What a Done row says each settling word did, by the lists' `actions` settings, the note button's aside: the word's `settled`, else the word itself. */
+/** Each list's actions, by the list's key and then by word: its button's label, and what a Done row says the word did. */
+type ListActions = Readonly<Record<string, Readonly<Record<string, Readonly<{ label: string; settled: string }>>>>>;
+
+/** `record`'s own value at `key`; undefined where it has none, so no key reaches what every object inherits. */
+const own = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined =>
+  Object.hasOwn(record, key) ? record[key] : undefined;
+
+/** The `actions` settings of the lists the pane draws, by each list's key: the controls' rows beside them, keyed by the controls' names, left out. */
+const listActionsOf = (actions: Settings["actions"]): ListActions =>
+  Object.fromEntries(
+    PANE_LISTS.flatMap((list) => {
+      const held = own<unknown>(actions, listKeyOf(list));
+
+      return held === undefined ? [] : [[listKeyOf(list), held]];
+    }),
+  ) as ListActions;
+
+/** What a Done row says each settling word did, by the lists' `actions` settings: the word's `settled`, else the word itself. */
 export const wordSaidBy =
-  ({ note: _note, ...lists }: Settings["actions"]): WordSaid =>
+  (actions: Settings["actions"]): WordSaid =>
   (word) =>
-    Object.values(lists).flatMap((list) =>
+    Object.values(listActionsOf(actions)).flatMap((list) =>
       Object.entries(list).flatMap(([each, action]) => (each === word ? [action.settled] : [])),
     )[0] ?? word;
 
 /** One of an item's actions: the settling word its button writes, and the button's label. */
 export type Action = Readonly<{ word: string; label: string }>;
 
-/** Each list's action labels, by the list's key and then by word, as the `actions` settings give them. */
-type ActionLabels = Readonly<Record<string, Readonly<Record<string, Readonly<{ label: string }>>>>>;
-
-/** `record`'s own value at `key`; undefined where it has none, so no key reaches what every object inherits. */
-const own = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined =>
-  Object.hasOwn(record, key) ? record[key] : undefined;
-
 /** An item's actions: each settling word the spec gives its list, in the spec's order, labelled as the list's `actions` settings say, by the list's key, else by the word; none for a list without settling words. */
 export const actionsOf = (
   item: ListedItem,
-  { note: _note, ...lists }: Settings["actions"],
+  actions: Settings["actions"],
 ): readonly Action[] => {
   const list = listOf(item);
-  const labels: ActionLabels = lists;
-  const ofList = (list === undefined ? undefined : own(labels, listKeyOf(list))) ?? {};
+  const ofList = (list === undefined ? undefined : own(listActionsOf(actions), listKeyOf(list))) ?? {};
 
   return settlingWordsOfItem(item).map((word) => ({
     word,

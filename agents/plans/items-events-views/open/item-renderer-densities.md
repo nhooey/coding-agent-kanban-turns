@@ -4,7 +4,7 @@ state: approved
 kind: implementation
 part-of: items-events-views
 needs: [item-event-reducer, hooks-split-by-concern]
-touches: [plugin/src/pane/, plugin/hooks/, plugin/defaults/config.yaml, plugin/src/config/config.ts, plugin/types/index.d.ts, plugin/test/unit/pane/, plugin/test/engine/]
+touches: [plugin/src/views/, plugin/hooks/, plugin/defaults/config.yaml, plugin/src/config/config.ts, plugin/types/index.d.ts, plugin/test/unit/views/, plugin/test/engine/]
 ---
 
 # One renderer draws an item as a chip, a line or a card, its marks from the spec and its controls from the transition table
@@ -15,8 +15,9 @@ touches: [plugin/src/pane/, plugin/hooks/, plugin/defaults/config.yaml, plugin/s
   The state is its mark and, for a closed item, dimming; the kind is its glyph, or its preset's where it has one; the owner is the word after the summary, left out under a node that already groups by owner.
   No glyph stands for two fields at once.
 - **Three densities of one function.**
-  `render(item, density, view)` gives a neutral layout, which the hooks map onto the engine's elements and the tool's result writes as text:
-  - a **chip**: the mark, the glyph and the id, with the summary where there's room;
+  `render(item, density, scene)` gives a neutral layout, which the hooks map onto the engine's elements and the tool's result writes as text, from a scene, `sceneOf(view)`, that reads the view once for every item a site draws: the draft parsed and stepped onto the board, each item's derived fields and the links to each item.
+  Every row's key opens on the view's `site`, so two sites' rows never share a key:
+  - a **chip**: the mark, the glyph and the id, with the summary, which the renderer gives whole and the site that draws the chip cuts to the room it has;
   - a **line**: the row grammar;
   - a **card**: the line, the body, and the controls.
 
@@ -28,7 +29,16 @@ touches: [plugin/src/pane/, plugin/hooks/, plugin/defaults/config.yaml, plugin/s
 - **The controls come from the transition table.**
   A card draws one control for each of the spec's `controls` whose event the person may fire on the item, as [the fold](item-event-reducer.md)'s guards say, in the spec's order.
   The guards are asked of the item as the log has it, so a queued item, drawn in the state its pending event gives it, keeps the controls it had, and its pick is changed or taken back with one press.
-  A press gives the control's event, and nothing else: the renderer writes no draft and sends nothing.
+  A press gives what its row stands for, and nothing else: the renderer writes no draft and sends nothing.
+  `Press` is one of:
+  - `{ event }`: the person's event, which the fold accepts as given;
+  - `{ ask: { event, arg } }`: an event that takes the person's words, the note's row's and the answer in words', which `askedWith` completes with them in its argument `arg`, and which the fold accepts once it is;
+  - `{ unqueue }`: a second press on a row the draft picks, which takes the pick back: the entry of the draft it is, as the draft's parse read it, its words with it; on a checkbox option with other letters picked, the press is an `event` answering with the rest instead;
+  - `{ open }`: the item a chip or a line opens.
+
+  The caller writes the draft from the press and the view's board, which it already holds.
+  A row the draft picks says so, `chosen`, and the renderer decides what its press is.
+  A person's control the spec's guards let them fire is offered even where it changes nothing, `↪️ To agent` on a task the agent already owns among them: the guard on `assign` is [the fold](item-event-reducer.md)'s to tighten, and the card follows it with no change of its own.
 - **One shape for every control.**
   Each control is a line of its own that opens on its emoji, then its label, and a card's controls are a column of such lines, whatever the item's kind:
 
@@ -64,7 +74,7 @@ touches: [plugin/src/pane/, plugin/hooks/, plugin/defaults/config.yaml, plugin/s
     Its `resolve` gives one control per option in place of one for the transition, each in the shape above, with the option's ➕ and ➖ lines under its row as part of the same target.
     A field for an answer in words follows where `picks` allows it, as a note's row follows a task's controls.
   - **An item that blocks the agent** carries that in its status clause, and the tree sorts it first.
-  - **An item being reassessed** is drawn dim, at line density, with the clause `being reassessed` and no control, wherever it's drawn ([reassess-holds-items-until-done](reassess-holds-items-until-done.md)).
+  - **An item being reassessed** is drawn dim, at line density whatever density it's asked for, a chip's and a card's alike, with the clause `being reassessed` and no control, wherever it's drawn ([reassess-holds-items-until-done](reassess-holds-items-until-done.md)).
 
   The renderer looks each up by its name in a table whose keys are the spec's `special` entries, and has no other branch on what an item is.
 - **A pending event is drawn the same everywhere.**
@@ -74,16 +84,19 @@ touches: [plugin/src/pane/, plugin/hooks/, plugin/defaults/config.yaml, plugin/s
   The renderer takes the item as the fold has it, so an old reply's row for an item since closed is dim and carries its resolution, `answered B`.
 - **The status clause** names what the item's links point at, with the target's live state: `blocked by #12`, `blocked by shell b3f1 (running 2m)`, `frees #14`, `PR open, checks passing`.
   A harness entity or an artefact is drawn nowhere else: it gets no row of its own.
+  A link is live while its target is open, or where its relation is one that closes its target: a closed blocker blocks nothing, and its clause is left out.
+  The clause names an item target by its id; a harness or artefact target is named by its type's own form once [harness-observations-as-events](harness-observations-as-events.md) gives the model its target types, and that node wires the form into the clause.
 - **Marks.**
-  A kind's, a preset's and a state's glyph are the protocol's, from the spec; the marks the pane adds, such as the chosen mark, and every colour are settings.
+  A kind's, a preset's and a state's glyph and the mark an id opens on, `#`, the spec's `item.id-mark`, are the protocol's, from the spec; the marks the pane adds, such as the chosen mark, the separators the clauses are joined by, `labels.separators`, and every colour are settings.
+  A card's row's emoji is padded to the widest of its card's emojis and the chosen mark, so a pick moves no text.
 
 **Refactored as it goes:** the decisions [hooks-split-by-concern](../../items-events-views-refactor/closed/hooks-split-by-concern.md)'s table leaves in an item's box and a reply's cut lists, which list's boxes go in a cut list's place and none for a list with no items, a Done item's settlement, note and note's press, whether an item's notes field takes the focus, whether an option or an action is chosen or sent, and a separator only where there's something to part, each move into the core as a pure function with a test, or are deleted with the box they belong to.
 
 Checks:
 
-- no condition the table names in `reply.tsx`, `item-box.tsx` or `answers.tsx` is left in a hooks module;
+- `reply.tsx`, `item-box.tsx` and `answers.tsx` import none of the box's readers, by the name each is exported as, nor a reader's module whole, and hold no conditional, if, switch, comparison, logical expression or search but those an allow-list names, each one expression with its reason: a shape the engine or the core hands them narrowed, never a choice of what an item shows;
 
-- unit tests in `plugin/test/unit/pane/` for each density of a task and a question, open, active and closed, and as text;
+- unit tests in `plugin/test/unit/views/` for each density of a task and a question, open, active and closed, and as text;
 - a property test over random items that a card's controls are the transitions the person may fire on it, one control each, and that a closed item offers `reopen` alone;
 - a property test over random items of every kind that each control of a card is one row, alone on its line, opening on its emoji, and that a task's rows and a question's come from the one layout function;
 - a test that the control's layout function takes a control and its mark, and no item, kind or preset;

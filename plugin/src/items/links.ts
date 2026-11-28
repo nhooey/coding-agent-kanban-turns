@@ -4,6 +4,7 @@
 // close a cycle of a relation that holds none.
 
 import type { ItemOf, ItemShape, Link } from "../../types/index.d.ts";
+import { groupedBy } from "./grouped.ts";
 import { EMPTY_ORDINALS, hasOrdinal, withOrdinal } from "./ordinal-set.ts";
 import type { OrdinalSet } from "./ordinal-set.ts";
 
@@ -71,19 +72,52 @@ export const headOf = <M extends ItemShape>(model: M, items: readonly ItemOf<M>[
   ).id;
 };
 
-/** What an item is to the items linking to it, by each relation's inverse's label: what it frees, the items blocked by it. */
-export const inverseOf = <M extends ItemShape>(
+/** The items with a link to each item, by the relation and the item, oldest first: what `linkersOf` finds, read once over the items. */
+export type Linkers<M extends ItemShape> = ReadonlyMap<string, readonly ItemOf<M>[]>;
+
+/** A relation and an item, as `Linkers` keys them. */
+const linkerKey = (rel: string, id: number): string => JSON.stringify([rel, id]);
+
+/** The items with a link to each item, by the relation, each linker once for each relation and target its links give. */
+export const linkersByTarget = <M extends ItemShape>(items: readonly ItemOf<M>[]): Linkers<M> =>
+  groupedBy(
+    items.flatMap((item) =>
+      [
+        ...new Set(
+          item.links.flatMap((link) => {
+            const id = itemOfTarget(link.to);
+
+            return id === undefined ? [] : [linkerKey(link.rel, id)];
+          }),
+        ),
+      ].map((key) => [key, item] as const),
+    ),
+  );
+
+/** The items with a `rel` link to `id`, from the linkers read once, oldest first. */
+export const linkersIn = <M extends ItemShape>(linkers: Linkers<M>, id: number, rel: string): readonly ItemOf<M>[] =>
+  linkers.get(linkerKey(rel, id)) ?? [];
+
+/** What an item is to the items linking to it, by each relation's inverse's label, from the linkers read once. */
+export const inverseIn = <M extends ItemShape>(
   model: M,
-  items: readonly ItemOf<M>[],
+  linkers: Linkers<M>,
   id: number,
 ): Readonly<Record<string, readonly number[]>> =>
   Object.fromEntries(
     Object.entries(model.relations).flatMap(([rel, relation]) =>
       relation.inverse === undefined
         ? []
-        : [[relation.inverse, linkersOf(items, id, [rel]).map((item) => item.id)] as const],
+        : [[relation.inverse, linkersIn(linkers, id, rel).map((item) => item.id)] as const],
     ),
   );
+
+/** What an item is to the items linking to it, by each relation's inverse's label: what it frees, the items blocked by it. */
+export const inverseOf = <M extends ItemShape>(
+  model: M,
+  items: readonly ItemOf<M>[],
+  id: number,
+): Readonly<Record<string, readonly number[]>> => inverseIn(model, linkersByTarget(items), id);
 
 /** The items a search has yet to visit, newest first: a persistent stack, each push sharing the stack below it. */
 type Frontier = Readonly<{ id: number; below: Frontier | undefined }> | undefined;

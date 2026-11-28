@@ -68,16 +68,27 @@ notes:
   # drawn as 1.
   rows: 3
 
-# The buttons an item's box carries: the one every list's open item has
-# under a reply, then each list's own, each named by the word it writes
-# after the item's reference, `9efb08a1.Todo.3: done`, which settles the
-# item; a second press takes the word out again. The words are the
-# protocol's, so only what each button says is a setting.
+# The rows an item's card draws for what you may do with it, and the
+# buttons an item's box carries. A card draws one row for each of the
+# protocol's controls whose event you may fire on the item, each a
+# line of its own that opens on its emoji, then its label, such as
+# `✅ Done`, keyed here by the control's name; the emoji turns to
+# `marks.chosen` while the draft picks it. A question's options open on
+# their option kind's glyph, the protocol's, and take no setting.
+#
+# A box's buttons: the one every list's open item has under a reply, then
+# each list's own, each named by the word it writes after the item's
+# reference, `9efb08a1.Todo.3: done`, which settles the item; a second
+# press takes the word out again. The words are the protocol's, so only
+# what each button says is a setting.
 actions:
-  # The button under a reply, in place of the pane's notes field, which
-  # opens the pane at that field; it writes nothing itself.
+  # The note control's row, and the button under a reply, in place of
+  # the pane's notes field, which opens the pane at that field; it writes
+  # nothing itself.
   note:
-    # The button's text, after `marks.note`.
+    # What the row opens on.
+    emoji: ✏️
+    # The row's text, and the button's, after `marks.note`.
     label: Add a note
   # A 👉 Todo item's buttons.
   todo:
@@ -94,6 +105,97 @@ actions:
       label: Skip
       # What the item's Done row says, such as `Done: skipped`.
       settled: skipped
+  # The item done: the `done` control.
+  done:
+    # What the row opens on.
+    emoji: ✅
+    # The row's text.
+    label: Done
+  # The item not to be done: the `skip` control.
+  skip:
+    # What the row opens on.
+    emoji: 🚫
+    # The row's text.
+    label: Skip
+  # Work on the item begun: the `start` control.
+  start:
+    # What the row opens on.
+    emoji: ▶️
+    # The row's text.
+    label: Start
+  # The question taken back: the `withdraw` control.
+  withdraw:
+    # What the row opens on.
+    emoji: 🗑️
+    # The row's text.
+    label: Withdraw
+  # The item handed to the agent: the `hand-over` control.
+  hand-over:
+    # What the row opens on.
+    emoji: ↪️
+    # The row's text.
+    label: To agent
+  # A closed item opened again: the `reopen` control.
+  reopen:
+    # What the row opens on.
+    emoji: 🔁
+    # The row's text.
+    label: Reopen
+  # The row under a question's options for an answer in your own words.
+  answer:
+    # What the row opens on.
+    emoji: ✏️
+    # The row's text.
+    label: Answer in words
+
+# The words an item's row says after its summary, `○ ? #12 Which loader
+# to keep · you · frees #14`: its owner, then its status clause, which
+# names what its links point at, what makes it special and what the draft
+# queues for it. A name the protocol gives that isn't here is drawn as
+# the protocol writes it.
+labels:
+  # An actor, by its class; an actor of a class not here is drawn by its
+  # own name, `github` for `external:github`.
+  actors:
+    # You.
+    user: you
+    # The agent, the main loop and every subagent alike.
+    agent: agent
+  # A link, by its relation, `blocked by #12`, or by the inverse its
+  # target reads it by, `frees #14`.
+  relations:
+    # The items an item waits on.
+    blocked-by: blocked by
+    # The items waiting on an item, which its close frees.
+    frees: frees
+    # The items an item takes the place of.
+    supersedes: supersedes
+    # What an item is about outside the board, such as an issue, with its
+    # live state where one is known.
+    about: about
+  # What sets an item apart, by the protocol's name for it.
+  special:
+    # An open item an open item of the agent's is blocked by.
+    blocks-agent: blocks the agent
+    # An item a reassess still running covers: drawn dim, with no rows.
+    reassessing: being reassessed
+  # What opens the clause naming what the draft queues for the item,
+  # `queued: B` or `queued: done`.
+  queued: queued
+  # What parts the pieces of a row's words.
+  separators:
+    # A name from what it says: an option's name from its consequence,
+    # `Keep the fast loader: it survives restarts`, an answer's letters
+    # from its words, `B: for now`, and the queued clause's opening from
+    # what it names, `queued: B`.
+    label: ": "
+    # The items one clause names, `blocked by #12, #13`, and the events
+    # the queued clause names, `queued: start, done`.
+    list: ", "
+    # A clause's word from what it names: a relation's label from its
+    # items, `blocked by #12`, and an outcome from its answer, `answered
+    # B`.
+    word: " "
 
 # The marks the pane draws, each a short string, such as an emoji or one
 # character, drawn as it is on one line: an empty one, or one holding a
@@ -101,7 +203,8 @@ actions:
 # would read as something else, such as ">" or "-". An option's mark is
 # padded to the widest of `chosen`, `sent` and its item's glyphs, and a
 # toggle's, each branch's header and each turn's, to the wider of
-# `collapsed` and `expanded`, so a pick or a toggle moves no text.
+# `collapsed` and `expanded`, and a card's row's emoji to the widest of
+# its card's and `chosen`, so a pick or a toggle moves no text.
 marks:
   # A Done item's options that the answer which made it Done picked,
   # drawn at full strength in the dimmed item, with no underline, beside
@@ -111,7 +214,8 @@ marks:
   sent: ✅
   # An option the draft picks, in place of its glyph beside its letter,
   # the option's line underlined; also the glyph of 🔄 Reassess while the
-  # draft ends on the `reassess` line.
+  # draft ends on the `reassess` line; and the emoji of a card's row the
+  # draft picks, an option's or a control's.
   chosen: ✅
   # The label of the notes field under each open item in the pane, the
   # glyph of the ✏️ Add a note button under a reply, and what opens the

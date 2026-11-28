@@ -10,7 +10,7 @@ import type { SpecItem } from "../protocol/item-model.ts";
 import type { EventOf, ItemShape, ItemWords, Note } from "../../types/index.d.ts";
 import type { Board, Context } from "./board.ts";
 import { queued } from "./fold.ts";
-import { holds } from "./predicates.ts";
+import { boardIndex, holdsIn } from "./predicates.ts";
 import { ARG } from "./shapes.ts";
 
 /**
@@ -28,23 +28,38 @@ export type View<M extends ItemShape = SpecItem> = Context &
     silence?: number;
   }>;
 
+/**
+ * Each item's derived fields, by its id, each field by its name in the
+ * model, whether it holds: the board read once, and the items an accepted
+ * pending event names, `queued`, given, so every item's costs no scan of
+ * the others.
+ */
+export const derivedByItem = <M extends ItemShape = SpecItem>(
+  model: M,
+  board: Board<M>,
+  view: Omit<View<M>, "pending"> & Readonly<{ queued: readonly number[] }>,
+): ReadonlyMap<number, Readonly<Record<string, boolean>>> => {
+  const loose = board as unknown as Board<ItemShape>;
+  const index = boardIndex(loose);
+
+  return new Map(
+    loose.items.map((item) => [
+      item.id,
+      Object.fromEntries(
+        Object.entries(model.derived).map(([name, predicate]) => [name, holdsIn(model, index, item, predicate, view)]),
+      ),
+    ]),
+  );
+};
+
 /** Each derived field of the item `id`, by its name in the model: whether it holds; none for an item the board doesn't hold. */
 export const derived = <M extends ItemShape = SpecItem>(
   model: M,
   board: Board<M>,
   id: number,
   view: View<M>,
-): Readonly<Record<string, boolean>> => {
-  const loose = board as unknown as Board<ItemShape>;
-  const item = loose.items.find((each) => each.id === id);
-  const reading = { ...view, queued: queued(model, board, view.pending ?? [], view) };
-
-  return item === undefined
-    ? {}
-    : Object.fromEntries(
-        Object.entries(model.derived).map(([name, predicate]) => [name, holds(model, loose, item, predicate, reading)]),
-      );
-};
+): Readonly<Record<string, boolean>> =>
+  derivedByItem(model, board, { ...view, queued: queued(model, board, view.pending ?? [], view) }).get(id) ?? {};
 
 /**
  * The notes on the item `id`, oldest first: the words each accepted event

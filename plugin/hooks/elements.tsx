@@ -1,9 +1,11 @@
 // What every drawing shares: the elements an item is drawn with, what an
-// item's box draws from, a line whose wrapped rows hang under its text,
-// and a text's code spans in the code colour.
+// item's box draws from, a line whose wrapped rows hang under its text, a
+// pressable row whose lead takes its press, and a text's code spans in the
+// code colour.
 
 import type { EngineInterface, RenderNode } from "claude-code";
 
+import type { Given, Lead } from "../src/views/box.ts";
 import { codeSpans } from "../src/views/layout.ts";
 import type { ItemLink, NotesMode } from "../src/views/view.ts";
 import type { Settings } from "../types/index.d.ts";
@@ -13,9 +15,6 @@ export type Elements = Pick<
   ReturnType<EngineInterface["ui"]["resolve"]>,
   "Box" | "Button" | "Text" | "Input"
 >;
-
-/** An answer as the draft gives it, or as the one that made an item Done gave it: its letters and its settling word, each empty for none. */
-type Given = Readonly<{ letters: readonly string[]; word: string }>;
 
 /** What every item's box draws from, whatever its list: the title, what made the item Done, its links, the draft's note, the answers the draft and the settlement give, the notes, the keys and the presses every item takes. */
 export type BoxView = {
@@ -27,7 +26,7 @@ export type BoxView = {
   /** A link's line, as a button keyed `key`. */
   link: (key: string, link: ItemLink) => RenderNode;
   note: string;
-  isSettled?: boolean;
+  isSettled: boolean;
   /** The notes: none, the field, the field taking the focus, or a button that opens the pane at it. */
   notes: NotesMode;
   keyOf: (part: string) => string;
@@ -69,6 +68,53 @@ export const hanging = (
         {body}
       </Box>
     </Box>
+  );
+};
+
+/** What a press on a row runs, the hover group every button of the row is in, and whether its buttons are drawn dim. */
+export type RowPress = Readonly<{ scope: string; dimColor?: boolean; onPress: () => unknown }>;
+
+/** The props every button of a pressable row takes: plain, in the row's hover group, running its press. */
+export const rowPress = (press: RowPress) =>
+  ({
+    plain: true,
+    ...(press.dimColor === undefined ? {} : { dimColor: press.dimColor }),
+    hover: { scope: press.scope },
+    onPress: () => press.onPress(),
+  }) as const;
+
+/**
+ * A pressable row with a lead, as `hanging` lays it out: the lead, `node`,
+ * a Text, in a button of its own where `leadOf` makes it one and the row
+ * takes a press, so a press on the lead is one on the row's text; the
+ * text, `body`, the row's own buttons, beside it.
+ */
+export const ledRow = (
+  elements: Pick<Elements, "Box" | "Button">,
+  key: string,
+  lead: Lead,
+  node: RenderNode,
+  body: RenderNode,
+  press?: RowPress,
+) => {
+  const { Button } = elements;
+  const button = lead.button;
+
+  return hanging(
+    elements,
+    key,
+    {
+      width: lead.width,
+      node:
+        press === undefined || button === undefined ? (
+          node
+        ) : (
+          <Button key={button.key} label={button.label} {...rowPress(press)}>
+            {node}
+          </Button>
+        ),
+    },
+    body,
   );
 };
 

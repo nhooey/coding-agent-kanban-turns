@@ -10,30 +10,17 @@
 
 import type { EngineInterface } from "claude-code";
 
-import { lettersFor, noteFor, wordFor } from "../src/items/answers.ts";
 import { freesLineOf } from "../src/items/frees.ts";
 import { feedbackOfItem, hasOptions } from "../src/items/items.ts";
-import { isSettled, settlementOf, supersedesOf } from "../src/items/raised.ts";
 import { refOf } from "../src/protocol/options-input.ts";
-import { cellWidth } from "../src/text/cells.ts";
+import { boxOf, fieldLines, leadOf, linesOf, titleLabelStyle } from "../src/views/box.ts";
 import { LAYOUT } from "../src/views/layout.ts";
 import { actionKey, lineKey } from "../src/views/sections.ts";
-import {
-  actionsOf,
-  boxLines,
-  itemTitle,
-  noteRows,
-  notePlaceholder,
-  notesKey,
-  notesMode,
-  sentLetters,
-  sentWord,
-  wordSaidBy,
-} from "../src/views/view.ts";
+import { actionsOf, noteRows, notePlaceholder, notesKey } from "../src/views/view.ts";
 import type { ItemLink } from "../src/views/view.ts";
 import type { ListedItem, Raised, Settings } from "../types/index.d.ts";
 import { ANSWER_VIEWS } from "./answers.tsx";
-import { hanging, inlineOf } from "./elements.tsx";
+import { inlineOf, ledRow, rowPress } from "./elements.tsx";
 import type { BoxView, Elements } from "./elements.tsx";
 import { answer, note, openNotes, pressWord, showRef } from "./presses.ts";
 
@@ -87,24 +74,7 @@ export function itemBoxes(
   return (
     <Box key={at.key} flexDirection="column">
       {items.map((item) => {
-        const isDone = isSettled(r, item);
-        const settlement = isDone ? settlementOf(r, item) : undefined;
-        const common = {
-          title: itemTitle(item, isDone),
-          ...boxLines(isDone, settlement, supersedesOf(r, item), wordSaidBy(s.actions)),
-          link: (key: string, link: ItemLink) => itemLink($, elements, key, link),
-          note: isDone ? "" : noteFor(at.text, item),
-          isSettled: isDone,
-          notes: notesMode({
-            isSettled: isDone,
-            isPane: at.isPane,
-            isNoting: at.noting === refOf(item),
-          }),
-          keyOf: (part: string) => actionKey(item, part),
-          onNote: (said: string) => (isDone ? undefined : note($, item, said)),
-          onOpenNotes: () => openNotes($, item),
-          ...(at.onTitle ? { onTitle: at.onTitle } : {}),
-        };
+        const { isDone, ...box } = boxOf(r, item, s, at);
 
         return (
           <Box
@@ -116,9 +86,13 @@ export function itemBoxes(
             paddingX={LAYOUT.boxPadding}
           >
             {itemView(elements, s, item, {
-              ...common,
-              chosen: { letters: lettersFor(at.text, item), word: wordFor(at.text, item) },
-              sent: { letters: sentLetters(settlement), word: sentWord(settlement) },
+              ...box,
+              isSettled: isDone,
+              link: (key: string, link: ItemLink) => itemLink($, elements, key, link),
+              keyOf: (part: string) => actionKey(item, part),
+              onNote: (said: string) => note($, item, said),
+              onOpenNotes: () => openNotes($, item),
+              ...(at.onTitle ? { onTitle: at.onTitle } : {}),
               onPick: (letter) => (hasOptions(item) ? answer($, item, letter) : undefined),
               onWord: (word) => pressWord($, item, word),
             })}
@@ -133,7 +107,7 @@ export function itemBoxes(
  * An item's title line, the label bold on its background, the summary
  * plain after it on the same line, wrapping under its own start; a Done
  * item's label is dimmed with the rest, with no background. With
- * `onTitle` the summary is a button that runs it.
+ * `onTitle` the label and the summary are buttons that run it.
  */
 const titleRow = (
   elements: Elements,
@@ -144,20 +118,10 @@ const titleRow = (
   const { Button, Text } = elements;
   const { colors } = s;
   const inline = inlineOf(elements, s);
-  const dim = view.isSettled === true;
+  const dim = view.isSettled;
   const ref = refOf(item);
   const label = (
-    <Text
-      key={`${ref}.title-label`}
-      dimColor={dim}
-      {...(dim
-        ? {}
-        : {
-            weight: "bold" as const,
-            color: colors["title-label"],
-            backgroundColor: colors["title-background"],
-          })}
-    >
+    <Text key={`${ref}.title-label`} dimColor={dim} {...titleLabelStyle(dim, colors)}>
       {view.title.label}
     </Text>
   );
@@ -167,24 +131,21 @@ const titleRow = (
     </Text>
   );
   const onTitle = view.onTitle;
+  const press = onTitle === undefined ? undefined : { scope: lineKey(item), dimColor: dim, onPress: () => onTitle() };
 
-  return hanging(
+  return ledRow(
     elements,
     `${ref}.title`,
-    { width: cellWidth(view.title.label) + LAYOUT.titleGap, node: label },
-    onTitle === undefined ? (
+    leadOf(`${ref}.title`, view.title.label, LAYOUT.titleGap),
+    label,
+    press === undefined ? (
       summary
     ) : (
-      <Button
-        key={lineKey(item)}
-        label={item.summary}
-        plain
-        dimColor={dim}
-        onPress={() => onTitle()}
-      >
+      <Button key={lineKey(item)} label={item.summary} {...rowPress(press)}>
         {summary}
       </Button>
     ),
+    press,
   );
 };
 
@@ -215,7 +176,7 @@ const indentedLines = (
   const { Box, Text } = elements;
   const inline = inlineOf(elements, s);
 
-  return (texts ?? []).map((line, n) => (
+  return fieldLines(texts).map((line, n) => (
     <Box key={`${key}-${n}`} marginLeft={LAYOUT.indent}>
       <Text dimColor={dim} wrap="wrap">
         {inline(line, `${key}-${n}`)}
@@ -276,22 +237,22 @@ const itemView = (
   view: BoxView,
 ) => {
   const { Box, Text } = elements;
-  const dim = view.isSettled === true;
+  const dim = view.isSettled;
 
   return (
     <Box flexDirection="column">
       {titleRow(elements, s, item, view)}
-      {view.settled ? (
+      {linesOf(view.settled).map((line) => (
         <Box key="done-by" marginLeft={LAYOUT.indent}>
           <Text dimColor wrap="wrap">
-            {view.settled}
+            {line}
           </Text>
         </Box>
-      ) : null}
+      ))}
       {linkLines(elements, item, view)}
       {indentedLines(elements, s, dim, item.note, "note")}
       {ANSWER_VIEWS[feedbackOfItem(item)](elements, s, item, view)}
-      {indentedLines(elements, s, dim, freesLineOf(item.frees ?? []), "frees")}
+      {indentedLines(elements, s, dim, freesLineOf(fieldLines(item.frees)), "frees")}
       {notesView(elements, s, item, view, notePlaceholder(item, actionsOf(item, s.actions)))}
     </Box>
   );

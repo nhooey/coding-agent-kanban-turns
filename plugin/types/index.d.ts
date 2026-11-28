@@ -414,6 +414,8 @@ export type ItemShape = Readonly<{
     >
   >;
   fields: Readonly<Record<string, string | readonly string[]>>;
+  /** What an item's id opens on where it's drawn, `#12`. */
+  "id-mark": string;
   states: Readonly<Record<string, Readonly<{ mark: string; category: string }>>>;
   outcomes: Readonly<Record<string, Readonly<{ payload: string }>>>;
   actors: readonly string[];
@@ -617,6 +619,9 @@ export type ItemWords = Readonly<{
   evidence?: string;
 }>;
 
+/** A control's row, as the settings draw it: the emoji it opens on, and its label. */
+export type ControlLabel = Readonly<{ emoji: string; label: string }>;
+
 /**
  * The plugin's settings. defaults/config.yaml lists each with its default and
  * what it does, and gives the shape every file is checked against: each
@@ -634,13 +639,40 @@ export type Settings = Readonly<{
   }>;
   pane: Readonly<{ "close-when-all-submitted": boolean }>;
   notes: Readonly<{ rows: number }>;
-  /** The note button's label, under a reply; then each list's actions, by the settling word each writes: its button's label, and what a Done row says the word did. */
+  /**
+   * The row each of the spec's controls is drawn as, by the control's name,
+   * the note's also the note button's under a reply, and the row for an
+   * answer in words under a question's options: the emoji it opens on and
+   * its label. Then each list's actions, by the list's key and the settling
+   * word each writes: its button's label, and what a Done row says the word
+   * did.
+   */
   actions: Readonly<{
-    note: Readonly<{ label: string }>;
+    note: ControlLabel;
     todo: Readonly<{
       done: Readonly<{ label: string; settled: string }>;
       skip: Readonly<{ label: string; settled: string }>;
     }>;
+    done: ControlLabel;
+    skip: ControlLabel;
+    start: ControlLabel;
+    withdraw: ControlLabel;
+    "hand-over": ControlLabel;
+    reopen: ControlLabel;
+    answer: ControlLabel;
+  }>;
+  /**
+   * The words an item's row says: an actor's class by its name, a link's
+   * relation by its name or its inverse's, a special case's clause by its
+   * name, what opens the clause naming what the draft queues, and what
+   * parts the pieces of a row's words.
+   */
+  labels: Readonly<{
+    actors: Readonly<{ user: string; agent: string }>;
+    relations: Readonly<{ "blocked-by": string; frees: string; supersedes: string; about: string }>;
+    special: Readonly<{ "blocks-agent": string; reassessing: string }>;
+    queued: string;
+    separators: Readonly<{ label: string; list: string; word: string }>;
   }>;
   marks: Readonly<{
     sent: string;

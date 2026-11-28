@@ -11,6 +11,7 @@ import { settingsOf, shownOf } from "../src/views/pane-state.ts";
 import { itemBoxes } from "./item-box.tsx";
 import { showItem } from "./presses.ts";
 import { readDraft, readPane } from "./state.ts";
+import type { ListedItem } from "../types/index.d.ts";
 
 /**
  * A reply's items, every list by one rule, `replyDrawing`'s: the raised
@@ -35,10 +36,8 @@ export const replyDrawn: MatchedHook<"ui.render", { readonly component: "Assista
   const elements = $.ui.resolve(e);
   const { Box, Markdown } = elements;
   const text = await readDraft($);
-  const boxesOf = (list: string) => {
-    const items = drawing.lists.find((each) => each.list.header === list)?.items ?? [];
-
-    return s === null || items.length === 0
+  const boxesOf = (list: string, items: readonly ListedItem[]) =>
+    s === null
       ? null
       : itemBoxes($, elements, s, r, items, {
           key: `kanban-items-${list}`,
@@ -46,22 +45,21 @@ export const replyDrawn: MatchedHook<"ui.render", { readonly component: "Assista
           isPane: false,
           noting: "",
         });
-  };
 
   return (
     <Box flexDirection="column">
       {drawing.parts.map((part) =>
         part.kind === "list" ? (
-          boxesOf(part.list)
-        ) : drawing.hrefs.length > 0 ? (
+          boxesOf(part.list, part.items)
+        ) : (
+          // Only the links `hrefs` names are the plugin's to press; with
+          // none, every link keeps the engine's own behaviour.
           <Markdown
             key={`kanban-${part.key}`}
             text={part.text}
             pressableLinks={drawing.hrefs}
             onLinkPress={(link) => showItem($, link.href)}
           />
-        ) : (
-          <Markdown key={`kanban-${part.key}`} text={part.text} />
         ),
       )}
     </Box>

@@ -125,11 +125,25 @@ const DEFAULTS = JSON.stringify({
   pane: { "close-when-all-submitted": true },
   notes: { rows: 3 },
   actions: {
-    note: { label: "Add a note" },
+    note: { emoji: "✏️", label: "Add a note" },
     todo: {
       done: { label: "Done", settled: "done" },
       skip: { label: "Skip", settled: "skipped" },
     },
+    done: { emoji: "✅", label: "Done" },
+    skip: { emoji: "🚫", label: "Skip" },
+    start: { emoji: "▶️", label: "Start" },
+    withdraw: { emoji: "🗑️", label: "Withdraw" },
+    "hand-over": { emoji: "↪️", label: "To agent" },
+    reopen: { emoji: "🔁", label: "Reopen" },
+    answer: { emoji: "✏️", label: "Answer in words" },
+  },
+  labels: {
+    actors: { user: "you", agent: "agent" },
+    relations: { "blocked-by": "blocked by", frees: "frees", supersedes: "supersedes", about: "about" },
+    special: { "blocks-agent": "blocks the agent", reassessing: "being reassessed" },
+    queued: "queued",
+    separators: { label: ": ", list: ", ", word: " " },
   },
   marks: {
     sent: "✅",
@@ -508,7 +522,7 @@ const doneLines = async (ui: Drawing) =>
     .filter((found) => found.key?.endsWith(".line-hang"))
     .map((found) => found.text.replace(/^(🧠 Decide\.\d+)/, "$1  "));
 
-/** What a line's lead says, `🔘 A. ` or `➕ `, by the line's key: the lead is plain text in a Box keyed `<key>-hang-lead`. */
+/** What a line's lead says, `🔘 A. ` or `➕ `, by the line's key: the lead is drawn in a Box keyed `<key>-hang-lead`. */
 const leadOf = async (
   ui: { find: (q: { type: "Box"; key: string }) => Promise<{ text: string } | undefined> },
   key: string,
@@ -1770,9 +1784,10 @@ test("a long option, its ➕ line, a title and a Done line wrap under their text
     expect(await box(drawing, "9efb08a1.Decide.1.title-hang-lead")).toMatchObject({ width: 14, flexShrink: 0 });
     expect(await leadOf(drawing, "9efb08a1.Decide.1.A")).toBe("🔘 A. ");
     expect(await leadOf(drawing, "9efb08a1.Decide.1.A-pro-0")).toBe("➕ ");
-    // One button per line: the lead is plain text, the line's text the one
-    // focus stop that picks.
-    expect(await drawing.find({ type: "Button", key: "9efb08a1.Decide.1.A-mark" })).toBeUndefined();
+    // The lead is a button of its own inside its Box, which picks as the
+    // line's text does.
+    expect((await drawing.find({ type: "Button", key: "9efb08a1.Decide.1.A-lead" }))?.text).toBe("🔘 A. ");
+    expect((await drawing.find({ type: "Button", key: "9efb08a1.Decide.1.A-pro-0-lead" }))?.text).toBe("➕ ");
   }
 
   // A Done line's label is its lead, the summary and what made it Done
@@ -1829,6 +1844,108 @@ test("an option's pros and cons pick it too", async ($, on) => {
     );
   }
   expect(JSON.stringify(await ui.drawn())).not.toContain('"inverse":true');
+  await ui.unmount();
+});
+
+/** Each Button in a drawn tree, by its key: its hover, as the drawing carries it beside its props. */
+const drawnButtons = (node: unknown): readonly Readonly<{ key: string; hover: unknown }>[] => {
+  const element = typeof node === "object" && node !== null ? (node as Record<string, unknown>) : {};
+  const props = (element["props"] ?? {}) as Record<string, unknown>;
+  const children = [element["children"], props["children"]].flatMap((each) => (Array.isArray(each) ? each : []));
+
+  return [
+    ...(element["type"] === "Button" ? [{ key: String(props["key"]), hover: element["hover"] ?? props["hover"] }] : []),
+    ...children.flatMap(drawnButtons),
+  ];
+};
+
+test("a press on an option row's lead picks it as a press on its text does, the draft and the drawing alike, for a radio and a checkbox option", async ($, on) => {
+  const state = engine(on, () => ITEMS);
+  await $.command.run(ANSWERS);
+  const ui = await $.ui.mount({ ...PANE, surface: "terminal" });
+  // The drawing as plain data, but for the handles its presses are kept
+  // under, which a redraw numbers afresh.
+  const drawn = async () =>
+    JSON.stringify(await ui.drawn(), (key, value: unknown) => (key === "handle" ? undefined : value));
+
+  // A radio option: its lead's press, then its text's after another pick.
+  await ui.press({ key: "9efb08a1.Decide.1.B-lead" });
+  const byLead = { box: state.box, drawn: await drawn() };
+  expect(byLead.box).toBe(`${HEADER}9efb08a1.Decide.1.B\n`);
+  expect(await leadOf(ui, "9efb08a1.Decide.1.B")).toBe("✅ B. ");
+  await ui.press({ key: "9efb08a1.Decide.1.A" });
+  expect(state.box).toBe(`${HEADER}9efb08a1.Decide.1.A\n`);
+  await ui.press({ key: "9efb08a1.Decide.1.B" });
+  expect({ box: state.box, drawn: await drawn() }).toEqual(byLead);
+
+  // A checkbox option: its lead's press picks it and a second one unpicks
+  // it, as its text's presses do.
+  await ui.press({ key: "9efb08a1.Decide.1.B" });
+  await ui.press({ key: "9efb08a1.Decide.2.C-lead" });
+  const checked = { box: state.box, drawn: await drawn() };
+  expect(checked.box).toBe(`${HEADER}9efb08a1.Decide.2.C\n`);
+  await ui.press({ key: "9efb08a1.Decide.2.C-lead" });
+  expect(state.box).toBe("");
+  await ui.press({ key: "9efb08a1.Decide.2.C" });
+  expect({ box: state.box, drawn: await drawn() }).toEqual(checked);
+  await ui.unmount();
+});
+
+test("an option's ➕ and ➖ lines take a press on their lead as on their text", async ($, on) => {
+  const state = engine(on, () => [
+    {
+      ...ITEMS[0],
+      options: [
+        { letter: "A", name: "Disk", pros: ["Survives restarts."], cons: ["Disk use."] },
+        { letter: "B", name: "Memory", pros: ["Less code."], cons: ["Slow cold starts."] },
+      ],
+    },
+  ]);
+  await $.command.run(ANSWERS);
+  const ui = await $.ui.mount({ ...PANE, surface: "terminal" });
+
+  await ui.press({ key: "9efb08a1.Decide.1.B-con-0-lead" });
+  expect(state.box).toBe(`${HEADER}9efb08a1.Decide.1.B\n`);
+  await ui.press({ key: "9efb08a1.Decide.1.A-pro-0-lead" });
+  expect(state.box).toBe(`${HEADER}9efb08a1.Decide.1.A\n`);
+  await ui.unmount();
+});
+
+test("an option row's lead and its lines are buttons in the option's one hover group", async ($, on) => {
+  engine(on, () => [
+    { ...ITEMS[0], options: [{ letter: "A", name: "Disk", pros: ["Survives restarts."] }, { letter: "B", name: "Memory" }] },
+  ]);
+  await $.command.run(ANSWERS);
+  const ui = await $.ui.mount({ ...PANE, surface: "terminal" });
+  const hovers = Object.fromEntries(drawnButtons(await ui.drawn()).map((button) => [button.key, button.hover]));
+
+  for (const key of [
+    "9efb08a1.Decide.1.A-lead",
+    "9efb08a1.Decide.1.A",
+    "9efb08a1.Decide.1.A-pro-0-lead",
+    "9efb08a1.Decide.1.A-pro-0",
+  ]) {
+    expect(hovers[key]).toEqual({ scope: "9efb08a1.Decide.1.A" });
+  }
+  await ui.unmount();
+});
+
+test("a Done item's row and its open box's title take a press on their label as on their text", async ($, on) => {
+  const later: TranscriptRecord[] = [];
+  engine(on, () => ITEMS, listsText, () => later);
+  await $.turn.complete(replyDone("t1"));
+  const ui = await $.ui.mount({ ...PANE, surface: "terminal" });
+  later.push(human("b2c3d4e5", "9efb08a1.Decide.1.A"), replyRecord([LATER], listsText([LATER])));
+  await $.turn.complete(replyDone("t2"));
+  await ui.press({ key: "done" });
+
+  // The row's label opens the item's box, as the row's text does; the
+  // title's label closes it to its row again, as the title's text does.
+  await ui.press({ key: "9efb08a1.Decide.1.line-lead" });
+  expect(await titles(ui)).toContain("🧠 Decide.1 · Which cache to keep (done)");
+  await ui.press({ key: "9efb08a1.Decide.1.title-lead" });
+  expect(await titles(ui)).not.toContain("🧠 Decide.1 · Which cache to keep (done)");
+  expect(await doneLines(ui)).toHaveLength(1);
   await ui.unmount();
 });
 

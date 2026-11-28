@@ -336,6 +336,16 @@ describe("referenceProblems", () => {
     ]);
   });
 
+  test("finds an item's id mark the grammar uses, as a mark or a separator, so a drawn id would read as part of a reference", () => {
+    expect(referenceProblems({ ...spec, item: { ...spec.item, "id-mark": ":" } })).toEqual([
+      `the item's id mark ":" is the note too`,
+    ]);
+    expect(referenceProblems({ ...spec, item: { ...spec.item, "id-mark": ";" } })).toEqual([
+      `the item's id mark ";" is a separator too`,
+    ]);
+    expect(referenceProblems({ ...spec, item: { ...spec.item, "id-mark": "№" } })).toEqual([]);
+  });
+
   test("finds a separator that is a mark of the grammar, but the letters' separator, which a list outside braces shares", () => {
     expect(referenceProblems({ ...spec, reference: { ...spec.reference, separators: [",", "("] } })).toEqual([
       `the separator "(" is the context's opening too`,

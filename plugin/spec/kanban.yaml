@@ -143,6 +143,9 @@ lists:
 #     `state`, `resolution`, `owner`, `raised-by`, `raised-in`, `response`
 #     and `links` by those names, so each is here, with its type, and the
 #     preset by the one field of the type `preset`.
+#   id-mark: what an item's id opens on where it's drawn, `#12`: one mark,
+#     none of the reference grammar's, so a drawn id never reads as part
+#     of a reference;
 #   states: mark: what it's drawn with; category: `open` or `closed`, and
 #     an item is in a closed state exactly when it has a resolution.
 #   outcomes: payload: what a resolution with it carries: `none`, `answer`
@@ -262,6 +265,7 @@ item:
     urgency: [now, turn-end]
     refused: text
     links: links
+  id-mark: "#"
   states:
     open: { mark: ○, category: open }
     active: { mark: ◐, category: open }

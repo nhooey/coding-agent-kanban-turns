@@ -57,6 +57,7 @@ export const RENAMED_ITEM = {
     refused: "text",
     links: "links",
   },
+  "id-mark": "№",
   states: {
     todo: { mark: "○", category: "open" },
     doing: { mark: "◐", category: "open" },

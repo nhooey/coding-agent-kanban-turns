@@ -177,6 +177,7 @@ export const SPEC = {
       "refused": "text",
       "links": "links"
     },
+    "id-mark": "#",
     "states": {
       "open": {
         "mark": "○",

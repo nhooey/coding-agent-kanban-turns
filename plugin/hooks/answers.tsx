@@ -6,13 +6,12 @@ import type { RenderNode } from "claude-code";
 
 import { hasOptions } from "../src/items/items.ts";
 import type { Feedback } from "../src/protocol/rules.ts";
-import { SPEC } from "../src/protocol/spec.ts";
-import { cellWidth } from "../src/text/cells.ts";
 import { refOf } from "../src/protocol/options-input.ts";
+import { actionIs, chosenStyle, leadOf, optionIs, optionPieces, optionUnder, prefixed } from "../src/views/box.ts";
 import { LAYOUT } from "../src/views/layout.ts";
 import { actionLead, actionsOf, gutterStyle, optionLead } from "../src/views/view.ts";
 import type { DecideItem, ListedItem, Settings } from "../types/index.d.ts";
-import { hanging, inlineOf } from "./elements.tsx";
+import { inlineOf, ledRow, rowPress } from "./elements.tsx";
 import type { BoxView, Elements } from "./elements.tsx";
 
 /** How an item's answers are drawn in its box, by its list's feedback. */
@@ -40,7 +39,7 @@ const actionsView: AnswerView = (elements, s, item, view) => {
       flexWrap="wrap"
     >
       {actionsOf(item, s.actions).map(({ word, label }) => {
-        const isChosen = view.chosen.word === word;
+        const is = actionIs(view, word);
 
         return (
           <Button
@@ -49,8 +48,8 @@ const actionsView: AnswerView = (elements, s, item, view) => {
             plain
             onPress={() => view.onWord(word)}
           >
-            {`${actionLead({ chosen: isChosen, sent: view.sent.word === word }, s.marks)} `}
-            <Text key={`${view.keyOf(word)}-label`} {...(isChosen ? { underline: true } : {})}>
+            {`${actionLead(is, s.marks)} `}
+            <Text key={`${view.keyOf(word)}-label`} {...chosenStyle(is)}>
               {label}
             </Text>
           </Button>
@@ -89,20 +88,19 @@ const optionRows = (
 ) => {
   const { Box, Button, Text } = elements;
   const { colors } = s;
-  const dim = view.isSettled === true;
+  const dim = view.isSettled;
   const inline = inlineOf(elements, s);
 
   return (
     <Box key={`${refOf(item)}.options`} flexDirection="column">
       {item.options.map((option) => {
-        const isChosen = view.chosen.letters.includes(option.letter);
-        // An option the answer that made the item Done picked: its own mark,
-        // at full strength in the dimmed item, never underlined.
-        const isSent = view.sent.letters.includes(option.letter);
+        // An option the answer that made the item Done picked is sent: its
+        // own mark, at full strength in the dimmed item, never underlined.
+        const is = optionIs(view, option.letter);
         // A chosen option's line is underlined, its glyph turned to the
         // chosen mark; nothing of it, and none of its ➕ and ➖ lines, is
         // highlighted.
-        const pick = isChosen ? { underline: true } : {};
+        const pick = chosenStyle(is);
         const key = view.keyOf(option.letter);
         // A Button holds only text, so each of the option's lines is a button
         // of its own that picks it. They share a hover group, so the pointer
@@ -115,25 +113,13 @@ const optionRows = (
           colors,
         );
         // Every option picks, a Done item's too, so none is dim.
-        const press = {
-          plain: true,
-          hover: { scope: key },
-          onPress: () => view.onPick(option.letter),
-        } as const;
-        // A line's lead, a glyph and a letter or a ➕ or ➖, is plain text in
-        // a Box as wide as its cells; the line's text, the one button that
-        // picks, wraps beside it, so its rows start under the text. A
-        // Button holds only text, so one button can't hold both: the lead
-        // takes no press of its own, and a line is one focus stop.
+        const press = { scope: key, onPress: () => view.onPick(option.letter) };
+        // A line's lead, a glyph and a letter or a ➕ or ➖, is a button of
+        // its own in a Box as wide as its cells; the line's text, a button
+        // too, wraps beside it, so its rows start under the text. A press on
+        // either picks the option. A note has no lead, and no Box for one.
         const led = (at: string, lead: string, body: RenderNode) =>
-          lead === ""
-            ? body
-            : hanging(
-                elements,
-                at,
-                { width: cellWidth(lead), node: <Text>{lead}</Text> },
-                body,
-              );
+          ledRow(elements, at, leadOf(at, lead), <Text>{lead}</Text>, body, press);
         // One line of the option: the gutter cell, a blank gap, then the
         // line, which wraps beside them; the gutter's Box stretches to the
         // line's rows.
@@ -151,25 +137,20 @@ const optionRows = (
             {content}
           </Box>
         );
-        const under = (
-          prefix: string,
-          texts: readonly string[] | undefined,
-          part: string,
-        ) =>
-          (texts ?? []).map((line, n) =>
-            row(
-              `${key}-${part}-${n}`,
-              <Box key={`${key}-${part}-${n}-box`} marginLeft={LAYOUT.indent} flexGrow={1} flexShrink={1}>
-                {led(
-                  `${key}-${part}-${n}`,
-                  prefix ? `${prefix} ` : "",
-                  <Button key={`${key}-${part}-${n}`} label={line} {...press}>
-                    {inline(line, `${key}-${part}-${n}`)}
-                  </Button>,
-                )}
-              </Box>,
-            ),
+        // A line under the option, indented under its text: its button, the
+        // lead `led` gives it beside it where it has one.
+        const underRow = (at: string, line: string, drawn: (button: RenderNode) => RenderNode) =>
+          row(
+            at,
+            <Box key={`${at}-box`} marginLeft={LAYOUT.indent} flexGrow={1} flexShrink={1}>
+              {drawn(
+                <Button key={at} label={line} {...rowPress(press)}>
+                  {inline(line, at)}
+                </Button>,
+              )}
+            </Box>,
           );
+        const under = optionUnder(option);
 
         return (
           <Box
@@ -181,22 +162,18 @@ const optionRows = (
               key,
               led(
                 key,
-                optionLead(item, option.letter, { chosen: isChosen, sent: isSent }, s.marks),
-                <Button key={key} label={option.name} {...press}>
-                {inline(option.name, `${option.letter}-name`, {
-                  ...pick,
-                  bold: true,
-                })}
-                {option.consequence ? <Text {...pick}>: </Text> : null}
-                {option.consequence
-                  ? inline(option.consequence, `${option.letter}-then`, pick)
-                  : null}
+                optionLead(item, option.letter, is, s.marks),
+                <Button key={key} label={option.name} {...rowPress(press)}>
+                  {optionPieces(option, s.labels.separators.label).flatMap((piece, n) =>
+                    inline(piece.text, `${option.letter}-${n}`, { ...pick, ...piece.style }),
+                  )}
                 </Button>,
               ),
             )}
-            {under(SPEC.options.pro, option.pros, "pro")}
-            {under(SPEC.options.con, option.cons, "con")}
-            {under("", option.notes, "note")}
+            {under.led.map((line) =>
+              underRow(`${key}-${line.key}`, line.text, (button) => led(`${key}-${line.key}`, prefixed(line.lead), button)),
+            )}
+            {under.notes.map((line, n) => underRow(`${key}-note-${n}`, line, (button) => button))}
           </Box>
         );
       })}
