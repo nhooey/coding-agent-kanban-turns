@@ -800,7 +800,22 @@ export const SPEC = {
         "~~~"
       ],
       "indent": 3,
-      "inline-code": "`"
+      "inline-code": "`",
+      "containers": {
+        "bullets": [
+          "-",
+          "*",
+          "+"
+        ],
+        "ordered": {
+          "digits": "0123456789",
+          "after": [
+            ".",
+            ")"
+          ]
+        },
+        "quote": ">"
+      }
     }
   },
   "frees": {

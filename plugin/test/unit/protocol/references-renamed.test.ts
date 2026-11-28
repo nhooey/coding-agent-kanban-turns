@@ -48,8 +48,8 @@ describe("the fixture model's references", () => {
   test("withEventIn writes what eventsIn reads back, and a remark on a chore as the words alone", () => {
     const event = { verb: "hold", item: 3, by: "human" };
 
-    expect(withEventIn(MODEL, GRAMMAR, "", event)).toBe("3 hold on\n");
-    expect(read(withEventIn(MODEL, GRAMMAR, "", event))).toEqual([event]);
+    expect(withEventIn(MODEL, GRAMMAR, "", event, { kind: "chore" })).toBe("3 hold on\n");
+    expect(read(withEventIn(MODEL, GRAMMAR, "", event, { kind: "chore" }))).toEqual([event]);
     expect(withEventIn(MODEL, GRAMMAR, "", { verb: "remark", item: 1, by: "human", args: { words: "rotated" } }, { kind: "chore" })).toBe(
       "1: rotated\n",
     );

@@ -284,6 +284,12 @@ describe("the person's words about an item", () => {
     ]);
   });
 
+  test("answer a question with the letters of words exactly a pick it takes, and with the words where it doesn't take that pick", () => {
+    const answered = (text: string) => folded([decision(), words(1, text)]).items[0]?.resolution?.payload;
+
+    expect([answered("B"), answered("A, B"), answered("C")]).toEqual([{ letters: ["B"] }, { words: "A, B" }, { words: "C" }]);
+  });
+
   test("are a note on a task, which stays open", () => {
     const board = folded([task(), words(1)]);
 

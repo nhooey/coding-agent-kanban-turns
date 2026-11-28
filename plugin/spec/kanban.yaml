@@ -514,9 +514,10 @@ skill:
 #     space after it, `12.B, 13 done`. A reply's reference's text after its
 #     colon, the spaces after the colon aside, runs to the next reference of
 #     a list the pane draws, a separator before it aside;
-#   fences: a fenced code block's, as CommonMark reads them; every line from
-#     the one that opens a block to the one that closes it is prose, and to
-#     the text's end where none closes it:
+#   fences: a fenced code block's, as CommonMark reads them outside a list
+#     item or block quote; every line from the one that opens a block to
+#     the one that closes it is prose, and to the text's end where none
+#     closes it:
 #     opens: what a line opens a block on, `indent` spaces in at most; the
 #       whole run of its character there opens the block, 4 or more as
 #       well as 3, and an info string may follow it, `~~~ts`;
@@ -524,6 +525,15 @@ skill:
 #     inline-code: the character a run of which also quotes inline code, so
 #       a line opening on a fence of it whose info string holds it opens no
 #       block, `` ```x``` ``;
+#     containers: what may stand before a fence in a list item or a block
+#       quote, each `indent` spaces in at most: a `bullets` mark, or
+#       `ordered.digits` then an `ordered.after` mark, each with white
+#       space after it, and a `quote` mark. A fence after them opens a
+#       block too, which the next fence line of its character, as long or
+#       longer, closes, whatever its indent or the marks before it; this
+#       is all of a list item's or block quote's structure the grammar
+#       reads, so the lines of its code block are prose, and the lines
+#       after it are not;
 #     a block closes on a line of its opening character alone, as many of
 #     it or more, white space after it and `indent` spaces before it at
 #     most.
@@ -550,6 +560,10 @@ reference:
     opens: ["```", "~~~"]
     indent: 3
     inline-code: "`"
+    containers:
+      bullets: ["-", "*", "+"]
+      ordered: { digits: "0123456789", after: [".", ")"] }
+      quote: ">"
 
 # The line an item that blocks other work ends on, naming the items it
 # frees: `Frees: 0f311c94.Decide.2, 0f311c94.Review.1`. Each is an item's

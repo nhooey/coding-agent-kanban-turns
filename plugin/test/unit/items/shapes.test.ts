@@ -2,6 +2,7 @@ import { describe, test } from "node:test";
 import { expect } from "expect";
 
 import {
+  answerReadingOf,
   isAnswer,
   isArg,
   isFieldValue,
@@ -94,6 +95,23 @@ describe("isAnswer", () => {
       false,
       true,
     ]);
+  });
+});
+
+describe("answerReadingOf", () => {
+  test("reads words that are exactly a pick the question takes as its letters", () => {
+    expect(answerReadingOf(RESPONSE)("B")).toEqual({ letters: ["B"] });
+    expect(answerReadingOf({ ...RESPONSE, picks: "any" })("B, A")).toEqual({ letters: ["A", "B"] });
+  });
+
+  test("reads a pick the question doesn't take as words: a letter it doesn't offer, more than it picks, or any on a question with no options", () => {
+    expect(answerReadingOf(RESPONSE)("C")).toEqual({ words: "C" });
+    expect(answerReadingOf(RESPONSE)("A, B")).toEqual({ words: "A, B" });
+    expect(answerReadingOf(undefined)("A")).toEqual({ words: "A" });
+  });
+
+  test("reads other words as words", () => {
+    expect(answerReadingOf(RESPONSE)("keep it")).toEqual({ words: "keep it" });
   });
 });
 

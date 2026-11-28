@@ -177,19 +177,38 @@ describe("the imports the dependency check doesn't see", () => {
 // never load it at run time, so a spec is compiled against itself alone.
 // A rule of the dependency check can't say this, as its `reachable`
 // follows a type-only import too, and the compiler may import the
-// module's types.
+// module's types. The dependency check tags an inline type import,
+// `import { type X }`, type-only as well, which under
+// `verbatimModuleSyntax` still loads its module, so which imports are
+// erased is read from each module's own syntax.
 const GENERATED_SPEC = "src/protocol/spec.ts";
 const COMPILER = ["tools/spec/compile.ts", "tools/spec/load.ts"];
 
 /** Each module a cruise reads, with the modules it imports at run time: every import but a type-only one. */
 type Graph = ReadonlyMap<string, readonly string[]>;
 
-const runtimeGraph = (result: ICruiseResult): Graph =>
+/** The declarations that import or re-export a module. */
+const MODULE_DECLARATIONS = ["ImportDeclaration", "ExportNamedDeclaration", "ExportAllDeclaration"];
+
+/**
+ * The specifiers a module's text loads at run time: each of its imports
+ * and re-exports from a module but one declared type-only whole, `import
+ * type` or `export type`, which alone `verbatimModuleSyntax` erases.
+ */
+const loadedSpecifiers =(text: string): ReadonlySet<string> =>
+  new Set(
+    nodesIn(parsedModule(text))
+      .filter((node) => MODULE_DECLARATIONS.includes(String(node["type"])) && node["typeOnly"] !== true)
+      .flatMap((node) => ((source) => (typeof source?.["value"] === "string" ? [source["value"]] : []))(node["source"] as SyntaxNode | undefined)),
+  );
+
+const runtimeGraph = (result: ICruiseResult, baseDir: string): Graph =>
   new Map(
-    result.modules.map((module) => [
-      module.source,
-      module.dependencies.filter((dependency) => !dependency.dependencyTypes.includes("type-only")).map((dependency) => dependency.resolved),
-    ]),
+    result.modules.map((module) => {
+      const specifiers = module.coreModule === true || module.couldNotResolve === true ? new Set<string>() : loadedSpecifiers(readFileSync(join(baseDir, module.source), "utf8"));
+
+      return [module.source, module.dependencies.filter((dependency) => specifiers.has(dependency.module)).map((dependency) => dependency.resolved)];
+    }),
   );
 
 /** Every module `from` loads at run time, `from` among them: the imports' closure. */
@@ -204,16 +223,36 @@ const runtimeGraphOf = async (paths: readonly string[], baseDir: string): Promis
   const options = await extractDepcruiseOptions(RULES);
   const { output } = await cruise([...paths], { ...options, baseDir });
 
-  return runtimeGraph(output as ICruiseResult);
+  return runtimeGraph(output as ICruiseResult, baseDir);
 };
 
-describe("the spec's compiler", () => {
-  test("is told apart from a module that loads the generated spec module, through another or by its types alone", async () => {
-    const graph = await runtimeGraphOf(["tools"], FIXTURES);
+describe("loadedSpecifiers", () => {
+  test("names each import and re-export but one declared type-only whole, an inline type import among those it names", () => {
+    const text = [
+      'import type { A } from "./a.ts";',
+      'import { type B } from "./b.ts";',
+      'import { c } from "./c.ts";',
+      'import "./d.ts";',
+      'export type { E } from "./e.ts";',
+      'export { f } from "./f.ts";',
+      'export * from "./g.ts";',
+      'export type * from "./h.ts";',
+    ].join("\n");
 
+    expect([...loadedSpecifiers(text)].toSorted()).toEqual(["./b.ts", "./c.ts", "./d.ts", "./f.ts", "./g.ts"]);
+  });
+});
+
+describe("the spec's compiler", () => {
+  test("is told apart from a module that loads the generated spec module, through another or by an inline type import", async () => {
+    const graph = await runtimeGraphOf(["tools"], FIXTURES);
+    const modules = ["tools/spec/compile.ts", "tools/spec/load.ts", "tools/spec/reaches-spec.ts", "tools/spec/inline.ts", GENERATED_SPEC];
+
+    expect(modules.filter((module) => !graph.has(module))).toEqual([]);
     expect(loaded(graph, ["tools/spec/compile.ts"]).has(GENERATED_SPEC)).toBe(false);
     expect(loaded(graph, ["tools/spec/load.ts"]).has(GENERATED_SPEC)).toBe(false);
-    expect(loaded(graph, ["tools/spec/strict.ts"]).has(GENERATED_SPEC)).toBe(true);
+    expect(loaded(graph, ["tools/spec/reaches-spec.ts"]).has(GENERATED_SPEC)).toBe(true);
+    expect(loaded(graph, ["tools/spec/inline.ts"]).has(GENERATED_SPEC)).toBe(true);
   });
 
   test("and all it imports never load the generated spec module at run time", async () => {

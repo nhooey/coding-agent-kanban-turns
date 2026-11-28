@@ -35,7 +35,16 @@ export type Grammar = Readonly<{
   context: Readonly<{ open: string; close: string }>;
   question: string;
   separators: readonly string[];
-  fences: Readonly<{ opens: readonly string[]; indent: number; "inline-code": string }>;
+  fences: Readonly<{
+    opens: readonly string[];
+    indent: number;
+    "inline-code": string;
+    containers: Readonly<{
+      bullets: readonly string[];
+      ordered: Readonly<{ digits: string; after: readonly string[] }>;
+      quote: string;
+    }>;
+  }>;
   trailing: string;
 }>;
 
@@ -236,39 +245,55 @@ export const referencesOfLine = (grammar: Grammar, words: readonly string[], lin
 /** A text's line: its text without a carriage return ending it, that return, and the references on it. */
 export type Line = Readonly<{ body: string; cr: string; references: readonly Reference[] }>;
 
-/** A fence that opened a code block: its character, and how many of it opened the block. */
-type Fence = Readonly<{ char: string; length: number }>;
+/**
+ * A fence that opened a code block: its character, how many of it opened
+ * the block, and whether it stood in a list item or a block quote, after
+ * the marks of one.
+ */
+type Fence = Readonly<{ char: string; length: number; contained: boolean }>;
 
-/** How many of `char` a text opens with. */
-const runOf = (char: string, text: string): number => {
-  const end = [...text].findIndex((each) => each !== char);
-
-  return end < 0 ? text.length : end;
-};
+/** How many of `char` a text opens with, read from its start alone. */
+const runOf = (char: string, text: string): number => new RegExp(`^(?:${escaped(char)})*`, "u").exec(text)?.[0].length ?? 0;
 
 /** A line's text past its indent, where that is the fences' indent or less; undefined where it's more. */
 const pastIndent = (grammar: Grammar, body: string): string | undefined =>
   runOf(" ", body) > grammar.fences.indent ? undefined : body.slice(runOf(" ", body));
 
+/** The marks a line opens on of a list item or a block quote, each the fences' indent in at most, as the fences' containers give them; "" for none. */
+const containersOf = (grammar: Grammar, body: string): string => {
+  const { indent, containers } = grammar.fences;
+  const digits = [...containers.ordered.digits].map(escaped).join("|");
+  const listed = [...containers.bullets.map(escaped), `(?:${digits})+(?:${containers.ordered.after.map(escaped).join("|")})`].join("|");
+
+  return new RegExp(`^(?: {0,${indent}}(?:${escaped(containers.quote)} ?|(?:${listed})(?: +|$)))+`, "u").exec(body)?.[0] ?? "";
+};
+
 /**
  * The fence a line opens a fenced code block on: the whole run of a
- * fence's character it opens on, past an indent the fences allow; none
- * where it opens on no fence, or on one of the inline code's character
- * whose info string holds that character.
+ * fence's character it opens on, past an indent the fences allow and the
+ * marks of a list item or a block quote; none where it opens on no fence,
+ * or on one of the inline code's character whose info string holds that
+ * character.
  */
 const fenceOf = (grammar: Grammar, body: string): Fence | undefined => {
-  const text = pastIndent(grammar, body);
+  const marks = containersOf(grammar, body);
+  const text = pastIndent(grammar, body.slice(marks.length));
   const char = text === undefined ? undefined : grammar.fences.opens.find((fence) => text.startsWith(fence))?.charAt(0);
   const length = text === undefined || char === undefined ? 0 : runOf(char, text);
 
   return text === undefined || char === undefined || (char === grammar.fences["inline-code"] && text.slice(length).includes(char))
     ? undefined
-    : { char, length };
+    : { char, length, contained: marks !== "" };
 };
 
-/** Whether a line closes the block `fence` opened: its character alone, as many or more, past an indent the fences allow, white space after it. */
+/**
+ * Whether a line closes the block `fence` opened: its character alone, as
+ * many or more, white space after it; past an indent the fences allow, or,
+ * for a block in a list item or a block quote, past the marks of one and
+ * any indent.
+ */
 const closes = (grammar: Grammar, fence: Fence, body: string): boolean => {
-  const text = pastIndent(grammar, body);
+  const text = fence.contained ? body.slice(containersOf(grammar, body).length).trimStart() : pastIndent(grammar, body);
   const length = text === undefined ? 0 : runOf(fence.char, text);
 
   return text !== undefined && length >= fence.length && text.slice(length).trim() === "";

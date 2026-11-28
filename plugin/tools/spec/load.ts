@@ -23,6 +23,7 @@ import type { OwnValues, ProseSpec } from "../../src/protocol/prose.ts";
 import { isObject } from "../../src/json/fields.ts";
 import { inWords } from "../../src/text/words.ts";
 import {
+  ANSWER_IN_WORDS,
   ANSWER_PAYLOAD,
   ANSWER_WORDS,
   CLOSED,
@@ -98,6 +99,7 @@ export type SpecShape = Readonly<{
     context: Readonly<{ open: string; close: string }>;
     question: string;
     separators: readonly string[];
+    fences: Readonly<{ opens: readonly string[]; "inline-code": string }>;
   }>;
   subject: Readonly<{
     alphabet: string;
@@ -366,15 +368,31 @@ const markProblems = (spec: SpecShape): readonly string[] => {
 };
 
 /**
+ * The fences' inline-code character where no fence opens on it: a line of
+ * inline code is told from a fence of that character alone, so a character
+ * no fence is made of would never be told.
+ */
+const fenceProblems = (spec: SpecShape): readonly string[] => {
+  const { opens } = spec.reference.fences;
+  const code = spec.reference.fences["inline-code"];
+
+  return opens.some((fence) => fence.startsWith(code))
+    ? []
+    : [`the fences' inline code, ${JSON.stringify(code)}, is the character of no fence they open on, ${opens.map((fence) => JSON.stringify(fence)).join(", ")}`];
+};
+
+/**
  * What's inconsistent in the spec's reference: a turn id's shortest prefix
  * longer than the id, a letter range that runs backwards, an ordinal's
- * digits repeated or opening on no zero, and a mark two pieces share.
+ * digits repeated or opening on no zero, a mark two pieces share, and an
+ * inline-code character no fence is made of.
  */
 export const referenceProblems = (spec: SpecShape): readonly string[] => [
   ...turnIdProblems(spec),
   ...letterProblems(spec),
   ...ordinalProblems(spec),
   ...markProblems(spec),
+  ...fenceProblems(spec),
 ];
 
 // The item section's primitives, beyond those src/protocol/item-model.ts
@@ -879,7 +897,7 @@ const relationProblems = (item: ItemShape): readonly string[] =>
  */
 const wordsProblems = (item: ItemShape): readonly string[] =>
   Object.entries(item.kinds)
-    .filter(([kind]) => eventOfWords(item, kind, { item: 1, by: item.person, in: "", words: kind }) === undefined)
+    .filter(([kind]) => eventOfWords(item, kind, { item: 1, by: item.person, in: "", words: kind }, ANSWER_IN_WORDS) === undefined)
     .map(
       ([kind, shape]) =>
         `the kind ${kind}'s words, ${shape.words}, decide no one event that the person's words about a ${kind} could be`,

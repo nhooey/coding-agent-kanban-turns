@@ -9,15 +9,15 @@
 //
 // A reference reads as:
 //
-// - letters, `12.B`, `12.{A,C}`, or words that are exactly a pick,
-//   `12: A, C`: the person's answer, the model's event and outcome of an
-//   answer, the letters its payload, words after them its note,
-//   `12.B: words`;
+// - letters, `12.B`, `12.{A,C}`: the person's answer, the model's event
+//   and outcome of an answer, the letters its payload, words after them
+//   its note, `12.B: words`;
 // - a control's word, `12 done`, `12 to agent`: that control's event and
 //   arguments, words after it the event's words, where it takes them;
 // - words alone, `12: words`: one entry of the person's words, which the
 //   fold decides by the item's kind, an answer to a question or a note on a
-//   task.
+//   task; words that are exactly a pick, `12: A, C`, among them, which the
+//   fold reads as the answer's letters on a question.
 //
 // On a line that asks a question, each reference with words is a note of
 // them, as the note control, the one typed as words, fires it, and one
@@ -27,7 +27,7 @@ import type { EventOf, ItemShape, ItemWords, Json } from "../../types/index.d.ts
 import { ARG_TYPE, WORDS_FORM, answerRuleOf, argOfType } from "./item-model.ts";
 import type { SpecItem } from "./item-model.ts";
 import { GRAMMAR, asksQuestion, readLines } from "./reference-grammar.ts";
-import type { Grammar, Reference } from "./reference-grammar.ts";
+import type { Grammar, Line, Reference } from "./reference-grammar.ts";
 import { SPEC } from "./spec.ts";
 
 /** An entry of the person's: an event, or their words about an item, which the fold decides an event of; its turn is the reader's to give. */
@@ -110,21 +110,26 @@ const entryOf = (model: ItemShape, reference: Reference, question: boolean): Per
 };
 
 /**
+ * The entry each reference on a line reads as, in the line's order, by a
+ * model and a grammar: undefined for one that reads as none, as one with
+ * no words on a line that asks a question.
+ */
+export const entriesOfLine = <M extends ItemShape>(model: M, grammar: Grammar, line: Line): readonly (PersonEntry<M> | undefined)[] => {
+  const question = asksQuestion(grammar, line.body, line.references);
+
+  return line.references.map((reference) => entryOf(model, reference, question) as PersonEntry<M> | undefined);
+};
+
+/**
  * The candidate entries a text holds by a model and a grammar: each
  * reference on each line, in order, as the entry it reads as, with its
  * line. A line that asks a question answers nothing, and a fenced code
  * block's lines hold none.
  */
 export const eventsIn = <M extends ItemShape>(model: M, grammar: Grammar, text: string): readonly Candidate<M>[] =>
-  readLines(grammar, wordsOf(model), text).flatMap((line, at) => {
-    const question = asksQuestion(grammar, line.body, line.references);
-
-    return line.references.flatMap((reference) => {
-      const entry = entryOf(model, reference, question);
-
-      return entry === undefined ? [] : [{ entry: entry as PersonEntry<M>, line: at }];
-    });
-  });
+  readLines(grammar, wordsOf(model), text).flatMap((line, at) =>
+    entriesOfLine(model, grammar, line).flatMap((entry) => (entry === undefined ? [] : [{ entry, line: at }])),
+  );
 
 /** The candidate entries the person's text holds, by the spec's model and grammar. */
 export const eventsOf = (text: string): readonly Candidate[] => eventsIn(SPEC.item, GRAMMAR, text);

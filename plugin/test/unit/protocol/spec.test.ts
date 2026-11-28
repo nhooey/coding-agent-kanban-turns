@@ -342,6 +342,17 @@ describe("referenceProblems", () => {
     ]);
     expect(referenceProblems({ ...spec, reference: { ...spec.reference, separators: [","] } })).toEqual([]);
   });
+
+  test("finds an inline-code character that no fence opens on", () => {
+    const fences = spec.reference.fences;
+
+    expect(referenceProblems({ ...spec, reference: { ...spec.reference, fences: { ...fences, "inline-code": "'" } } })).toEqual([
+      `the fences' inline code, "'", is the character of no fence they open on, "\`\`\`", "~~~"`,
+    ]);
+    expect(referenceProblems({ ...spec, reference: { ...spec.reference, fences: { ...fences, opens: ["~~~"] } } })).toEqual([
+      `the fences' inline code, "\`", is the character of no fence they open on, "~~~"`,
+    ]);
+  });
 });
 
 describe("optionsProblems", () => {

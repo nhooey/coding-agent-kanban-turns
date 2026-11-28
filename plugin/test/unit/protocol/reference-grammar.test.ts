@@ -304,6 +304,19 @@ describe("readLines", () => {
     expect(ordinals(["    ```", "1 done"])).toEqual([[], [1]]);
     expect(ordinals(["```", "1 done", "    ```", "2 done", "```", "3 done"])).toEqual([[], [], [], [], [], [3]]);
   });
+
+  test("reads a fenced code block in a list item or a block quote as prose, and the lines after it as references", () => {
+    expect(ordinals(["- ```", "  12 done", "  ```", "13 done"])).toEqual([[], [], [], [13]]);
+    expect(ordinals(["1. ```", "   12 done", "   ```", "13 done"])).toEqual([[], [], [], [13]]);
+    expect(ordinals(["2) ~~~", "   12 done", "   ~~~", "13 done"])).toEqual([[], [], [], [13]]);
+    expect(ordinals(["> ```", "> 12 done", "> ```", "13 done"])).toEqual([[], [], [], [13]]);
+    expect(ordinals(["> - ```", ">   12 done", ">   ```", "13 done"])).toEqual([[], [], [], [13]]);
+  });
+
+  test("reads a list item's reference as no reference, and a list marker without a fence as opening none", () => {
+    expect(ordinals(["- 12 done", "13 done"])).toEqual([[], [13]]);
+    expect(ordinals(["- ```x```", "13 done"])).toEqual([[], [13]]);
+  });
 });
 
 describe("asksQuestion", () => {

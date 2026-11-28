@@ -7468,7 +7468,22 @@ var SPEC = {
         "~~~"
       ],
       "indent": 3,
-      "inline-code": "`"
+      "inline-code": "`",
+      "containers": {
+        "bullets": [
+          "-",
+          "*",
+          "+"
+        ],
+        "ordered": {
+          "digits": "0123456789",
+          "after": [
+            ".",
+            ")"
+          ]
+        },
+        "quote": ">"
+      }
     }
   },
   "frees": {
@@ -8288,19 +8303,23 @@ var referencesOfLine = (grammar, words, line) => {
     return "end" in read ? { ...read.said, start: opens, end: segment.start + read.end } : { ...read.said, words: said2, start: opens, end: segment.start + read.words + said2.length };
   });
 };
-var runOf = (char, text) => {
-  const end = [...text].findIndex((each) => each !== char);
-  return end < 0 ? text.length : end;
-};
+var runOf = (char, text) => new RegExp(`^(?:${escaped(char)})*`, "u").exec(text)?.[0].length ?? 0;
 var pastIndent = (grammar, body) => runOf(" ", body) > grammar.fences.indent ? void 0 : body.slice(runOf(" ", body));
+var containersOf = (grammar, body) => {
+  const { indent, containers } = grammar.fences;
+  const digits = [...containers.ordered.digits].map(escaped).join("|");
+  const listed = [...containers.bullets.map(escaped), `(?:${digits})+(?:${containers.ordered.after.map(escaped).join("|")})`].join("|");
+  return new RegExp(`^(?: {0,${indent}}(?:${escaped(containers.quote)} ?|(?:${listed})(?: +|$)))+`, "u").exec(body)?.[0] ?? "";
+};
 var fenceOf = (grammar, body) => {
-  const text = pastIndent(grammar, body);
+  const marks = containersOf(grammar, body);
+  const text = pastIndent(grammar, body.slice(marks.length));
   const char = text === void 0 ? void 0 : grammar.fences.opens.find((fence) => text.startsWith(fence))?.charAt(0);
   const length = text === void 0 || char === void 0 ? 0 : runOf(char, text);
-  return text === void 0 || char === void 0 || char === grammar.fences["inline-code"] && text.slice(length).includes(char) ? void 0 : { char, length };
+  return text === void 0 || char === void 0 || char === grammar.fences["inline-code"] && text.slice(length).includes(char) ? void 0 : { char, length, contained: marks !== "" };
 };
 var closes = (grammar, fence, body) => {
-  const text = pastIndent(grammar, body);
+  const text = fence.contained ? body.slice(containersOf(grammar, body).length).trimStart() : pastIndent(grammar, body);
   const length = text === void 0 ? 0 : runOf(fence.char, text);
   return text !== void 0 && length >= fence.length && text.slice(length).trim() === "";
 };
@@ -8354,13 +8373,13 @@ var entryOf = (model, reference, question) => {
   const control = Object.values(model.controls).find((each) => each.word !== void 0 && each.word === word);
   return question ? words === void 0 || note === void 0 ? void 0 : controlEvent(model, note, item, words) : letters !== void 0 ? answerEvent(model, item, words === void 0 ? { letters } : { letters, words }) : control !== void 0 ? controlEvent(model, control, item, words) : words === void 0 ? void 0 : { item, by: model.person, words };
 };
-var eventsIn = (model, grammar, text) => readLines(grammar, wordsOf(model), text).flatMap((line, at2) => {
+var entriesOfLine = (model, grammar, line) => {
   const question = asksQuestion(grammar, line.body, line.references);
-  return line.references.flatMap((reference) => {
-    const entry = entryOf(model, reference, question);
-    return entry === void 0 ? [] : [{ entry, line: at2 }];
-  });
-});
+  return line.references.map((reference) => entryOf(model, reference, question));
+};
+var eventsIn = (model, grammar, text) => readLines(grammar, wordsOf(model), text).flatMap(
+  (line, at2) => entriesOfLine(model, grammar, line).flatMap((entry) => entry === void 0 ? [] : [{ entry, line: at2 }])
+);
 var eventsOf = (text) => eventsIn(SPEC.item, GRAMMAR, text);
 
 // src/harness/turns.ts

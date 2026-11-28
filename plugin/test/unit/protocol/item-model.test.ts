@@ -9,6 +9,7 @@ import {
   guardRefusal,
   isResponse,
   mayHold,
+  movesState,
   personMay,
   personRoles,
 } from "../../../src/protocol/item-model.ts";
@@ -25,14 +26,14 @@ describe("eventOfWords", () => {
   const SAID = { item: 3, by: "user", in: "a0000001", evidence: "prompt-a0000001" };
 
   test("decides each kind of the spec's model by its words: a note on a task, an answer to a question", () => {
-    expect(Object.keys(MODEL.kinds).map((kind) => [kind, eventOfWords(MODEL, kind, WORDS)])).toEqual([
+    expect(Object.keys(MODEL.kinds).map((kind) => [kind, eventOfWords(MODEL, kind, WORDS, ANSWER_IN_WORDS)])).toEqual([
       ["task", { verb: "note", ...SAID, args: { words: "Keep it simple" } }],
       ["question", { verb: "resolve", ...SAID, args: { outcome: "answered", payload: { words: "Keep it simple" } } }],
     ]);
   });
 
   test("decides each kind of the fixture's model, with other names, the same way", () => {
-    expect(Object.keys(RENAMED_ITEM.kinds).map((kind) => [kind, eventOfWords(RENAMED_ITEM, kind, WORDS)])).toEqual([
+    expect(Object.keys(RENAMED_ITEM.kinds).map((kind) => [kind, eventOfWords(RENAMED_ITEM, kind, WORDS, ANSWER_IN_WORDS)])).toEqual([
       ["chore", { verb: "remark", ...SAID, args: { words: "Keep it simple" } }],
       ["query", { verb: "settle", ...SAID, args: { outcome: "replied", payload: { words: "Keep it simple" } } }],
       ["alarm", { verb: "remark", ...SAID, args: { words: "Keep it simple" } }],
@@ -60,22 +61,27 @@ describe("eventOfWords", () => {
     expect(eventOfWords(MODEL, "task", picked("A, C"), answerOfWords)?.args).toEqual({ words: "A, C" });
   });
 
-  test("with no reading, an answer's words stay words, and the event decided is the same", () => {
+  test("by ANSWER_IN_WORDS, an answer's words stay words, and the event decided is the same", () => {
     const picked = { ...WORDS, words: "A, C" };
 
-    expect(eventOfWords(MODEL, "question", picked)?.args).toEqual({ outcome: "answered", payload: { words: "A, C" } });
-    expect(eventOfWords(MODEL, "question", picked)?.verb).toBe(eventOfWords(MODEL, "question", picked, answerOfWords)?.verb);
-    expect(eventOfWords(MODEL, "question", picked, ANSWER_IN_WORDS)).toEqual(eventOfWords(MODEL, "question", picked));
+    expect(eventOfWords(MODEL, "question", picked, ANSWER_IN_WORDS)?.args).toEqual({ outcome: "answered", payload: { words: "A, C" } });
+    expect(eventOfWords(MODEL, "question", picked, ANSWER_IN_WORDS)?.verb).toBe(eventOfWords(MODEL, "question", picked, answerOfWords)?.verb);
   });
 
   test("decides nothing for a kind the model lacks, and keeps the time where the words give one", () => {
-    expect(eventOfWords(MODEL, "poll", WORDS)).toBeUndefined();
-    expect(eventOfWords(MODEL, "task", { ...WORDS, at: "2026-11-28T10:00:00Z" })).toEqual({
+    expect(eventOfWords(MODEL, "poll", WORDS, ANSWER_IN_WORDS)).toBeUndefined();
+    expect(eventOfWords(MODEL, "task", { ...WORDS, at: "2026-11-28T10:00:00Z" }, ANSWER_IN_WORDS)).toEqual({
       verb: "note",
       ...SAID,
       at: "2026-11-28T10:00:00Z",
       args: { words: "Keep it simple" },
     });
+  });
+});
+
+describe("movesState", () => {
+  test("holds for each event that moves the item to a state, and not for a note, a link or a kept item", () => {
+    expect(Object.entries(MODEL.events).flatMap(([verb, rule]) => (movesState(rule) ? [] : [verb]))).toEqual(["link", "note", "keep", "observe"]);
   });
 });
 

@@ -173,6 +173,9 @@ export const closingArg = (event: EventRule): string | undefined => effectValues
 export const closesItem = (event: EventRule): boolean =>
   effectValues(event, "close").length > 0 || closingArg(event) !== undefined;
 
+/** Whether an event moves the item to a state, as its `to` says: an answer, a control's outcome, a hand-over; not a note. */
+export const movesState = (event: EventRule): boolean => event.to !== undefined;
+
 /** Whether an event is about the session, rather than one item. */
 export const isSession = (event: EventRule): boolean => event.scope === SESSION;
 
@@ -287,21 +290,16 @@ const notesWith = (model: ItemShape, kind: string, shape: ItemKind, words: strin
  * The event the person's words about an item of a kind are, as the
  * kind's `words` say, each judged for the person, whatever the entry's
  * actor: where they're an answer, the one event and outcome that answer
- * the kind, its payload the words as `reading` reads them, words by
- * default, and the letters of words that are exactly a pick by
- * `answerOfWords` in picks.ts, which the fold passes; where they're a
+ * the kind, its payload the words as `reading` reads them: the fold's
+ * reads the letters of words that are exactly a pick the item takes, and
+ * the build step's, ANSWER_IN_WORDS, leaves them words; where they're a
  * note, the one event a control of the form `words` fires on the kind,
  * the words in its argument of words as they are, a bare letter too.
  * Which event is decided by the model and the kind alone, whatever the
  * reading. Undefined for a kind the model doesn't hold, or one whose words
  * decide no one event, which the build step refuses.
  */
-export const eventOfWords = (
-  model: ItemShape,
-  kind: string,
-  entry: ItemWords,
-  reading: AnswerReading = ANSWER_IN_WORDS,
-): EventOf | undefined => {
+export const eventOfWords = (model: ItemShape, kind: string, entry: ItemWords, reading: AnswerReading): EventOf | undefined => {
   const shape = model.kinds[kind];
   const decided =
     shape === undefined

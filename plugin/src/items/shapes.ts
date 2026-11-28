@@ -5,6 +5,8 @@
 
 import { isObject } from "../json/fields.ts";
 import { ITEM_TARGET, PICKS, isResponse } from "../protocol/item-model.ts";
+import type { AnswerReading } from "../protocol/item-model.ts";
+import { answerOfWords } from "../protocol/picks.ts";
 import type { Answer, ItemShape, Json, Response } from "../../types/index.d.ts";
 import { isActor } from "./actors.ts";
 import { isItemShaped, itemOfTarget } from "./links.ts";
@@ -96,6 +98,19 @@ export const isAnswer = (value: unknown, response: Response | undefined): value 
     ((isStrings(letters) && letters.length > 0) || isString(words))
   );
 };
+
+/**
+ * How the fold reads the person's words as an answer to a question with
+ * `response`: the letters of words that are exactly a pick, by
+ * `answerOfWords`, where they're an answer the question takes, letters it
+ * offers and as many as it picks; else the words, so `12: A` on a question
+ * with no options, or `12: A, C` on one that picks one, is an answer in
+ * words.
+ */
+export const answerReadingOf =
+  (response: Response | undefined): AnswerReading =>
+  (words) =>
+    ((answer) => ("letters" in answer && isAnswer(answer, response) ? answer : { words }))(answerOfWords(words));
 
 /** A link an event adds or, with `remove`, takes off: its relation and its target. */
 export type LinkArg = Readonly<{ rel: string; to: string; remove?: boolean }>;

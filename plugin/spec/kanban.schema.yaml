@@ -520,8 +520,30 @@ properties:
       fences:
         type: object
         additionalProperties: false
-        required: [opens, indent, inline-code]
+        required: [opens, indent, inline-code, containers]
         properties:
+          containers:
+            type: object
+            additionalProperties: false
+            required: [bullets, ordered, quote]
+            properties:
+              bullets:
+                type: array
+                items: { type: string, pattern: "^[^\\sA-Za-z0-9]$" }
+                minItems: 1
+                uniqueItems: true
+              ordered:
+                type: object
+                additionalProperties: false
+                required: [digits, after]
+                properties:
+                  digits: { type: string, minLength: 1 }
+                  after:
+                    type: array
+                    items: { type: string, pattern: "^[^\\sA-Za-z0-9]$" }
+                    minItems: 1
+                    uniqueItems: true
+              quote: { type: string, pattern: "^[^\\sA-Za-z0-9]$" }
           # Three or more of one punctuation character, as Markdown opens a
           # fenced code block with.
           opens:
