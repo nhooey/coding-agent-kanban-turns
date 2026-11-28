@@ -1,7 +1,7 @@
 // The user's entries written into a draft as references, by the one
 // grammar eventsOf reads them by, against the board the draft's entries
 // will be stepped onto: `withEvent` writes an entry's reference,
-// `withoutEvent` takes back the reference that reads as an entry,
+// `withoutEvent` takes back the references that read as an entry,
 // `withoutItem` takes an item's references out, and `referenceOf` is the
 // reference an entry is written as. No `$`, no I/O.
 //
@@ -18,19 +18,25 @@
 // notes and every other item's references stay as typed. A reference is
 // taken off its line only where every other reference, on that line and
 // after it, then reads as it did; where it can't be, it stays. Where the
-// last one a press replaces stands alone on its line, the new one takes
-// its place, keeping the words typed there, or the letters or control's
-// word, where one reference states both and it does what the press does,
-// but not words the fold reads as a pick; words typed on a reference the
-// press took off go with the new one where it states them. A note goes
-// where the fold steps it while the item is open: after the item's last
-// reference that opens it, before the first after that one that closes it.
+// last one a press replaces stands alone on its line, and none of the
+// item's references after it moves its state, the new one takes its
+// place, the line's indent and closing punctuation kept, with the words
+// typed there, or the letters or control's word, where one reference
+// states both and it does what the press does, but not words the fold
+// reads as a pick; else it goes on a line of its own at the draft's end,
+// after them. The words and context typed on references the press took
+// off go with the new one, where one reference states them. A note goes
+// at the latest place the fold, stepping the draft's entries, accepts it:
+// after the item's last reference that opens it, or before the first that
+// closes it.
 //
 // The fold is the judge: a press is written only where, the draft's
 // entries stepped onto the board, the fold accepts the entry written, as
 // the item's last that moves its state, the item then in the state its
-// event moves it to, or as a note. A press taken back leaves the board as
-// it would be with that entry never queued.
+// event moves it to, or as a note. A press taken back takes out every
+// reference that reads as the entry as the fold decides it on the item:
+// an answer by its letters, a control by what it does, the user's words
+// alone by them, and the words typed with each with it.
 
 import type { EventOf, ItemShape, ItemWords, Json } from "../../types/index.d.ts";
 import { ANSWER_WORDS, ARG_TYPE, WORDS_FORM, answerRuleOf, argOfType, eventOfWords, movesState } from "../protocol/item-model.ts";
@@ -43,7 +49,7 @@ import type { PersonEntry } from "../protocol/references.ts";
 import { SPEC } from "../protocol/spec.ts";
 import { isObject, sameJson } from "../json/fields.ts";
 import type { Board } from "./board.ts";
-import { project } from "./fold.ts";
+import { project, step } from "./fold.ts";
 import { answerReadingOf } from "./shapes.ts";
 
 type Entry = PersonEntry<ItemShape>;
@@ -56,9 +62,9 @@ export type Writing<M extends ItemShape = SpecItem> = Readonly<{ board: Board<M>
  * on its item, or it isn't the user's or names no item on the board;
  * `unplaced`, the draft wouldn't read what's written, as where it ends in a
  * fenced code block left open; `unaccepted`, the fold, stepping the
- * draft's entries onto the board, wouldn't accept it where it's written,
- * as an answer to a closed question, or a reference the press can't take
- * off its line that would close the item first.
+ * draft's entries onto the board, accepts it at no place the writer may
+ * write it, as an answer to a closed question, or past a reference the
+ * press can't take off its line that closes the item first.
  */
 export type Refusal = "unstated" | "unplaced" | "unaccepted";
 
@@ -261,30 +267,63 @@ const isPicked = (model: ItemShape, on: On, said: Said): boolean =>
   model.kinds[on.kind]?.words === ANSWER_WORDS &&
   "letters" in on.reading(said.words);
 
+/** What a press carries of the references it takes off: the words typed on them, in order, but words the fold reads as a pick, and the last context among them. */
+type Carried = Readonly<{ words: readonly string[]; context?: string }>;
+
+/**
+ * The ways one reference may hold several references' words, tried in
+ * turn: each once, in order, parted by the grammar's first separator, then
+ * by a space alone, then the last of them only, and last none, as for an
+ * event that takes no words.
+ */
+const wordsOptions = (grammar: Grammar, words: readonly string[]): readonly (string | undefined)[] =>
+  ((once) => [
+    ...(once.length < 2 ? once : [once.join(`${grammar.separators[0] ?? ","} `), once.join(" "), once.at(-1)]),
+    undefined,
+  ])([...new Set(words)]);
+
+/** The first of the ways of saying a reference that reads back as itself alone and as one entry; undefined where none does. */
+const firstAlone = (model: ItemShape, grammar: Grammar, saids: readonly Said[]): string | undefined =>
+  saids.reduce<string | undefined>((found, said) => found ?? alone(model, grammar, said), undefined);
+
+/** A said with its words and context as given, each left out where undefined. */
+const sayingWith = ({ words: _words, context: _context, ...head }: Said, words: string | undefined, context: string | undefined): Said => ({
+  ...head,
+  ...(context === undefined ? {} : { context }),
+  ...(words === undefined ? {} : { words }),
+});
+
+/** The words a reference says, as a list: none where it says none or says words the fold reads as a pick. */
+const ownWords = (model: ItemShape, on: On, said: Said): readonly string[] =>
+  said.words === undefined || isPicked(model, on, said) ? [] : [said.words];
+
 /**
  * The reference that keeps what the item's line says beside the new one,
  * where one reference states both: the new letters or control's word, or
- * else the line's, with the new words, or else the line's, or else
- * `carried`, words typed on a reference the press took off, and the new
- * context, or else the line's. The user's words alone that the fold reads
- * as a pick on the item are letters: the line's are not kept, and new
- * ones keep none of the line's letters or word. Undefined where that is
- * the new reference itself, or it doesn't read back as itself alone and
- * as one entry, on a line that asks no question.
+ * else the line's, with the new words, or else the words `carried` from
+ * references the press took off and the line's, and the new context, or
+ * else the line's, or else the one carried. The user's words alone that
+ * the fold reads as a pick on the item are letters: the line's are not
+ * kept, and new ones keep none of the line's letters or word. Undefined
+ * where that is the new reference itself, or no way of saying it reads
+ * back as itself alone and as one entry, on a line that asks no question.
  */
-const keptText = (model: ItemShape, grammar: Grammar, on: On, line: Said, next: Said, carried: string | undefined): string | undefined => {
+const keptText = (model: ItemShape, grammar: Grammar, on: On, line: Said, next: Said, carried: Carried): string | undefined => {
   const head = next.letters !== undefined || next.word !== undefined || isPicked(model, on, next) ? next : line;
-  const words = next.words ?? (isPicked(model, on, line) ? undefined : line.words) ?? carried;
-  const context = next.context ?? line.context;
-  const kept: Said = {
+  const context = next.context ?? line.context ?? carried.context;
+  const base: Said = {
     ordinal: next.ordinal,
     ...(head.letters === undefined ? {} : { letters: head.letters }),
     ...(head.word === undefined ? {} : { word: head.word }),
-    ...(context === undefined ? {} : { context }),
-    ...(words === undefined ? {} : { words }),
   };
 
-  return sameJson(kept, next) ? undefined : alone(model, grammar, kept);
+  return firstAlone(
+    model,
+    grammar,
+    (next.words === undefined ? wordsOptions(grammar, [...carried.words, ...ownWords(model, on, line)]) : [next.words])
+      .map((words) => sayingWith(base, words, context))
+      .filter((said) => !sameJson(said, next)),
+  );
 };
 
 /** A draft again from its lines. */
@@ -343,141 +382,241 @@ const keyOf = (row: number, reference: Reference): string => `${row}:${reference
 const readingOf = (model: ItemShape, grammar: Grammar, draft: string): readonly unknown[] =>
   eventsIn(model, grammar, draft).map((candidate) => stated(candidate.entry));
 
+/** What each reference on one line, read alone, reads as, as references state them; undefined for one that reads as none. */
+const lineReading = (model: ItemShape, grammar: Grammar, body: string): readonly unknown[] =>
+  entriesOfLine(model, grammar, { body, cr: "", references: referencesOfLine(grammar, wordsOf(model), body) }).map(stated);
+
 /**
- * A draft with placed references taken off their lines in one pass, each
- * with its separator, and a line taken out where nothing is left on it;
- * undefined where that would change how any other reference reads, on
- * their lines or after them.
+ * A line with references taken off it, last first, each where every other
+ * reference on the line then reads as it did, one that can't be staying;
+ * and where each one taken started.
  */
-const takenOff = (model: ItemShape, grammar: Grammar, draft: string, gone: readonly Placed[]): string | undefined => {
+const lineWithout = (
+  model: ItemShape,
+  grammar: Grammar,
+  body: string,
+  gone: readonly Reference[],
+): Readonly<{ body: string; taken: readonly number[] }> =>
+  gone.toReversed().reduce<Readonly<{ body: string; taken: readonly number[] }>>(
+    (sofar, reference) => {
+      const k = referencesOfLine(grammar, wordsOf(model), sofar.body).findIndex((each) => each.start === reference.start);
+      const next = withoutReference(grammar, sofar.body, reference);
+
+      return k < 0 || !sameJson(lineReading(model, grammar, next), lineReading(model, grammar, sofar.body).toSpliced(k, 1))
+        ? sofar
+        : { body: next, taken: [reference.start, ...sofar.taken] };
+    },
+    { body, taken: [] },
+  );
+
+/** A draft with references taken off, and those taken. */
+type TakenOff = Readonly<{ draft: string; taken: readonly Placed[] }>;
+
+/**
+ * A draft with placed references taken off their lines, each with its
+ * separator, and a line taken out where nothing is left on it, and those
+ * taken: each line's as `lineWithout` takes them, so one that can't be
+ * leaves the rest taken, and then the whole draft read once. Where that
+ * changes how a reference on another line reads, as taking a line out may
+ * where it ended a list item's or a block quote's block, the last line
+ * changed at or before the first reference that reads otherwise is left
+ * as it was, and the rest read again; so the draft is read once more for
+ * each such line, not for each reference.
+ */
+const takenOff = (model: ItemShape, grammar: Grammar, draft: string, gone: readonly Placed[]): TakenOff => {
   const keys = new Set(gone.map((placed) => keyOf(placed.row, placed.reference)));
   const lines = linesOf(model, grammar, draft);
+  const local = lines.map((line, row) => {
+    const theirs = line.references.filter((reference) => keys.has(keyOf(row, reference)));
+
+    return theirs.length === 0 ? undefined : lineWithout(model, grammar, line.body, theirs);
+  });
+  const taken = new Set(local.flatMap((line, row) => line?.taken.map((start) => `${row}:${start}`) ?? []));
   const after = draftOf(
     lines.flatMap((line, row) => {
-      const theirs = line.references.filter((reference) => keys.has(keyOf(row, reference)));
-      const body = theirs.toReversed().reduce((sofar, reference) => withoutReference(grammar, sofar, reference), line.body);
+      const off = local[row];
 
-      return theirs.length === 0 ? [line] : body.trim() === "" ? [] : [{ ...line, body }];
+      return off === undefined || off.taken.length === 0 ? [line] : off.body.trim() === "" ? [] : [{ ...line, body: off.body }];
     }),
   );
-  const left = allPlaced(model, grammar, lines)
-    .filter((placed) => !keys.has(keyOf(placed.row, placed.reference)))
-    .map((placed) => stated(placed.entry));
+  const left = allPlaced(model, grammar, lines).filter((placed) => !taken.has(keyOf(placed.row, placed.reference)));
+  const read = readingOf(model, grammar, after);
+  const differs = Array.from({ length: Math.max(read.length, left.length) }, (_, n) => n).find(
+    (n) => !sameJson(read[n], stated(left[n]?.entry)),
+  );
+  const changed = local.flatMap((line, row) => (line === undefined || line.taken.length === 0 ? [] : [row]));
+  const upTo = differs === undefined ? undefined : (left[differs]?.row ?? lines.length);
+  const culprit = upTo === undefined ? undefined : changed.findLast((row) => row <= upTo);
 
-  return sameJson(readingOf(model, grammar, after), left) ? after : undefined;
+  return differs === undefined
+    ? { draft: after, taken: gone.filter((placed) => taken.has(keyOf(placed.row, placed.reference))) }
+    : culprit === undefined
+      ? { draft, taken: [] }
+      : takenOff(
+          model,
+          grammar,
+          draft,
+          gone.filter((placed) => placed.row !== culprit),
+        );
 };
 
-/**
- * A draft with the references `select` picks taken off: in one pass where
- * `takenOff` may, else each, last first, where it may take it, one it may
- * not staying; and whether the one pass took them all.
- */
-const takenEach = (
-  model: ItemShape,
-  grammar: Grammar,
-  draft: string,
-  select: (draft: string) => readonly Placed[],
-): Readonly<{ draft: string; whole: boolean }> => {
-  const gone = select(draft);
-  const once = takenOff(model, grammar, draft, gone);
+/** A draft with the references `select` picks taken off, as `takenOff` takes them, and those taken. */
+const takenEach = (model: ItemShape, grammar: Grammar, draft: string, select: (draft: string) => readonly Placed[]): TakenOff =>
+  takenOff(model, grammar, draft, select(draft));
 
-  return once !== undefined
-    ? { draft: once, whole: true }
-    : {
-        draft: Array.from({ length: gone.length }, (_, n) => gone.length - 1 - n).reduce((sofar, k) => {
-          const placed = select(sofar)[k];
+/** What the references a press took off carry: the words typed on them, but words the fold reads as a pick, and the last context among them. */
+const carriedOf = (model: ItemShape, on: On, taken: readonly Placed[]): Carried =>
+  ((saids) => ({
+    words: saids.flatMap((said) => ownWords(model, on, said)),
+    ...((context) => (context === undefined ? {} : { context }))(saids.findLast((said) => said.context !== undefined)?.context),
+  }))(taken.map((placed) => saidOf(placed.reference)));
 
-          return placed === undefined ? sofar : (takenOff(model, grammar, sofar, [placed]) ?? sofar);
-        }, draft),
-        whole: false,
-      };
-};
-
-/** The last words typed on references the press takes off, but words the fold reads as a pick. */
-const carriedOf = (model: ItemShape, on: On, gone: readonly Placed[]): string | undefined =>
-  gone
-    .map((placed) => saidOf(placed.reference))
-    .filter((said) => said.words !== undefined && !isPicked(model, on, said))
-    .at(-1)?.words;
-
-/** A written reference with carried words beside its own, where it gives none and one reference states both, doing what it does. */
-const withCarried = (
-  model: ItemShape,
-  grammar: Grammar,
-  on: On,
-  written: Readonly<{ text: string; said: Said }>,
-  carried: string | undefined,
-): string | undefined =>
-  carried === undefined || written.said.words !== undefined ? undefined : alone(model, grammar, { ...written.said, words: carried });
+/** A written reference with the words and context carried beside its own, where it gives none of them and one reference states them, doing what it does; undefined where no way of saying it reads back as itself alone. */
+const withCarried = (model: ItemShape, grammar: Grammar, written: Readonly<{ text: string; said: Said }>, carried: Carried): string | undefined =>
+  firstAlone(
+    model,
+    grammar,
+    (written.said.words === undefined ? wordsOptions(grammar, carried.words) : [written.said.words]).map((words) =>
+      sayingWith(written.said, words, written.said.context ?? carried.context),
+    ),
+  );
 
 /** What the entry a reference's text reads as does on its item, its payload and words aside. */
 const actionIn = (model: ItemShape, grammar: Grammar, on: On, text: string): unknown =>
   actionOf(model, on, eventsIn(model, grammar, text)[0]?.entry as Entry | undefined);
 
+/** A line's body with a reference's text in place of one standing alone on it, its indent and closing punctuation kept where the line then reads as the text alone; else the text alone. */
+const inPlaceBody = (model: ItemShape, grammar: Grammar, body: string, reference: Reference, text: string): string =>
+  ((kept) => (sameJson(lineReading(model, grammar, kept), lineReading(model, grammar, text)) ? kept : text))(
+    body.slice(0, reference.start) + text + body.slice(reference.end),
+  );
+
+/** Where a press goes: the draft with it written in, and the reference it wrote. */
+type Placement = Readonly<{ draft: string; text: string }>;
+
 /**
- * The draft a press of an entry that moves the item's state goes into,
- * and the reference it writes: the item's references the press replaces
- * taken off, but the last where it stands alone on its line, which the new
- * one takes the place of, keeping what it says that the new one can state
- * beside its own and words a reference taken off gave; else at the
- * draft's end, with those words.
+ * The places a press of an entry that moves the item's state may go, the
+ * first the one to try first: in place of the last of the item's
+ * references it replaces, where that one stands alone on its line and no
+ * reference of the item after it moves its state, the others taken off;
+ * and on a line of its own at the draft's end, every one it replaces
+ * taken off. Each keeps what it can of what was typed on those taken off,
+ * and in place what the line said, as `keptText` keeps it.
  */
-const movingPlaced = (
+const movingPlacements = (
   model: ItemShape,
   grammar: Grammar,
   on: On,
   draft: string,
   press: Entry,
   written: Readonly<{ text: string; said: Said }>,
-): Readonly<{ draft: string; text: string }> => {
+): readonly Placement[] => {
   const replacedIn = (each: string): readonly Placed[] =>
     placedOf(model, grammar, each, on.item).filter((placed) => replaces(model, on, press, placed.entry));
-  const last = replacedIn(draft).at(-1);
+  const theirs = placedOf(model, grammar, draft, on.item);
+  const lastAt = theirs.findLastIndex((placed) => replaces(model, on, press, placed.entry));
+  const last = theirs[lastAt];
   const line = last === undefined ? undefined : linesOf(model, grammar, draft)[last.row];
-  const inPlace = last !== undefined && line !== undefined && isAlone(grammar, line.body, last.reference);
-  const select = (each: string): readonly Placed[] => (inPlace ? replacedIn(each).slice(0, -1) : replacedIn(each));
-  const kept = takenEach(model, grammar, draft, select);
-  const carried = kept.whole ? carriedOf(model, on, select(draft)) : undefined;
-  const own = withCarried(model, grammar, on, written, carried) ?? written.text;
-  const at = inPlace ? replacedIn(kept.draft).at(-1) : undefined;
-  const lines = linesOf(model, grammar, kept.draft);
-  const merged = at === undefined ? undefined : keptText(model, grammar, on, saidOf(at.reference), written.said, carried);
-  const text = merged !== undefined && sameJson(actionIn(model, grammar, on, merged), actionIn(model, grammar, on, written.text)) ? merged : own;
-  const row = at === undefined ? undefined : lines[at.row];
+  const inPlace =
+    last !== undefined &&
+    line !== undefined &&
+    isAlone(grammar, line.body, last.reference) &&
+    !theirs.slice(lastAt + 1).some((placed) => moves(model, on, placed.entry));
+  const ownWith = (carried: Carried): string => withCarried(model, grammar, written, carried) ?? written.text;
+  const atEnd = ((kept): Placement => ((own) => ({ draft: appended(kept.draft, own), text: own }))(ownWith(carriedOf(model, on, kept.taken))))(
+    takenEach(model, grammar, draft, replacedIn),
+  );
+  const inItsPlace = (): Placement | undefined => {
+    const kept = takenEach(model, grammar, draft, (each) => replacedIn(each).slice(0, -1));
+    const at = replacedIn(kept.draft).at(-1);
+    const lines = linesOf(model, grammar, kept.draft);
+    const row = at === undefined ? undefined : lines[at.row];
+    const carried = carriedOf(model, on, kept.taken);
+    const said = at === undefined ? undefined : saidOf(at.reference);
+    const merged = said === undefined ? undefined : keptText(model, grammar, on, said, written.said, carried);
+    const own =
+      said === undefined
+        ? written.text
+        : ownWith({ words: [...carried.words, ...ownWords(model, on, said)], ...((context) => (context === undefined ? {} : { context }))(carried.context ?? said.context) });
+    const text = merged !== undefined && sameJson(actionIn(model, grammar, on, merged), actionIn(model, grammar, on, written.text)) ? merged : own;
 
-  return at === undefined || row === undefined
-    ? { draft: appended(kept.draft, own), text: own }
-    : { draft: draftOf(lines.with(at.row, { ...row, body: text })), text };
+    return at === undefined || row === undefined
+      ? undefined
+      : { draft: draftOf(lines.with(at.row, { ...row, body: inPlaceBody(model, grammar, row.body, at.reference, text) })), text };
+  };
+
+  return [...(inPlace ? [inItsPlace()].flatMap((placement) => placement ?? []) : []), atEnd];
 };
 
+/** An entry as the fold steps it. */
+const queuedOf = (entry: Entry): EventOf<ItemShape> | ItemWords => ({ ...entry, in: "" }) as EventOf<ItemShape> | ItemWords;
+
 /**
- * The draft a note's press goes into: on a line of its own after the
- * item's last reference that opens it, to a state the note fires from,
- * before the first after that one that moves it to another, or at the
- * draft's end where none does.
+ * The place a note's press goes: on a line of its own at the latest place
+ * the fold accepts it, stepping the draft's entries onto the board, the
+ * draft's end, where the draft reads a line there, or the line of one of
+ * the item's references, before it; the draft's end where none does. And
+ * whether the item, at any of those places, is in a state the fold
+ * accepts the note in.
  */
 const notePlaced = (
   model: ItemShape,
   grammar: Grammar,
   on: On,
   draft: string,
-  press: Entry,
   written: Readonly<{ text: string; said: Said }>,
-): Readonly<{ draft: string; text: string }> => {
-  const from = ruleOf(model, on, press)?.from ?? [];
-  const theirs = placedOf(model, grammar, draft, on.item);
-  const opens = (placed: Placed): boolean => ((to) => to !== undefined && from.includes(to))(ruleOf(model, on, placed.entry)?.to);
-  const opened = theirs.findLastIndex(opens);
-  const closer = theirs.find((placed, n) => n > opened && moves(model, on, placed.entry) && !opens(placed));
+): Readonly<{ placement: Placement; inState: boolean }> => {
+  const note = eventsIn(model, grammar, written.text)[0]?.entry as Entry | undefined;
+  const want = note === undefined ? undefined : decided(model, on, note);
   const lines = linesOf(model, grammar, draft);
+  const placed = allPlaced(model, grammar, lines);
+  const rows = new Set(placed.filter((each) => each.reference.ordinal === on.item).map((each) => each.row));
+  const accepts = (board: Board<ItemShape>): boolean =>
+    note !== undefined &&
+    ((after) => after.accepted.length > board.accepted.length && sameJson(stated(after.accepted.at(-1)?.event), want))(step(model, board, queuedOf(note)));
+  const scan = placed.reduce<Readonly<{ board: Board<ItemShape>; best: number | undefined; row: number }>>(
+    (sofar, each) => ({
+      board: step(model, sofar.board, queuedOf(each.entry)),
+      best: rows.has(each.row) && each.row !== sofar.row && accepts(sofar.board) ? each.row : sofar.best,
+      row: each.row,
+    }),
+    { board: on.board, best: undefined, row: -1 },
+  );
+  const atEnd = appended(draft, written.text);
+  const endAccepts = accepts(scan.board);
+  const at = endAccepts && eventsIn(model, grammar, atEnd).length > placed.length ? undefined : scan.best;
 
   return {
-    text: written.text,
-    draft:
-      closer === undefined
-        ? appended(draft, written.text)
-        : draftOf(lines.toSpliced(closer.row, 0, { body: written.text, cr: lines[closer.row]?.cr ?? "", references: [] })),
+    placement: { text: written.text, draft: at === undefined ? atEnd : putBefore(lines, at, written.text) },
+    inState: endAccepts || scan.best !== undefined,
   };
+};
+
+/** A draft's lines with a line put in before row `at`. */
+const putBefore = (lines: readonly Line[], at: number, text: string): string =>
+  draftOf(lines.toSpliced(at, 0, { body: text, cr: lines[at]?.cr ?? "", references: [] }));
+
+/**
+ * What a note's press gives: its draft at the place `notePlaced` gives,
+ * where the fold accepts it there; else, where the item is in a state the
+ * fold accepts it in but the draft doesn't read the line there, as at the
+ * end of a fenced code block left open, at the latest other place before a
+ * row of the draft that it does, the draft read once for each place
+ * tried; else why not, for the first place.
+ */
+const notePressed = (model: ItemShape, grammar: Grammar, on: On, draft: string, written: Readonly<{ text: string; said: Said }>): Pressed => {
+  const { placement, inState } = notePlaced(model, grammar, on, draft, written);
+  const first = judged(model, grammar, on, draft, placement);
+  const lines = linesOf(model, grammar, draft);
+  const rows = draft === "" ? 0 : lines.length - (draft.endsWith("\n") ? 1 : 0);
+  const verdictAt = (at: number): Pressed | undefined =>
+    ((each) => (each === placement.draft ? undefined : judged(model, grammar, on, draft, { draft: each, text: written.text })))(
+      putBefore(lines, at, written.text),
+    );
+  const found = (): number | undefined =>
+    Array.from({ length: rows }, (_, n) => rows - 1 - n).find((at) => ((verdict) => verdict !== undefined && "draft" in verdict)(verdictAt(at)));
+
+  return "draft" in first || !inState ? first : ((at) => (at === undefined ? first : (verdictAt(at) ?? first)))(found());
 };
 
 /** The board once a draft's entries are stepped onto it. */
@@ -485,7 +624,7 @@ const projectedOf = (model: ItemShape, grammar: Grammar, board: Board<ItemShape>
   project(
     model,
     board,
-    eventsIn(model, grammar, draft).map((candidate) => ({ ...candidate.entry, in: "" }) as EventOf<ItemShape> | ItemWords),
+    eventsIn(model, grammar, draft).map((candidate) => queuedOf(candidate.entry as Entry)),
   );
 
 /** The events the fold accepted stepping a draft's entries onto the board, as references state them. */
@@ -511,28 +650,37 @@ const isAccepted = (model: ItemShape, grammar: Grammar, on: On, before: string, 
     : count(is) > count(projectedOf(model, grammar, on.board, before));
 };
 
+/** What a press gives at one place: its draft, where the draft reads what's written and the fold accepts it there; else why not. */
+const judged = (model: ItemShape, grammar: Grammar, on: On, before: string, placement: Placement): Pressed => {
+  const wrote = eventsIn(model, grammar, placement.text)[0]?.entry as Entry | undefined;
+
+  return wrote === undefined
+    ? { refused: "unstated" }
+    : !readingOf(model, grammar, placement.draft).some((each) => sameJson(each, stated(wrote)))
+      ? { refused: "unplaced" }
+      : isAccepted(model, grammar, on, before, placement.draft, wrote)
+        ? { draft: placement.draft }
+        : { refused: "unaccepted" };
+};
+
 /**
  * A draft with an entry's reference written in by a model's grammar,
- * against the board, normalised first, as the module's header says; or
- * why it writes none, as `Refusal` says.
+ * against the board, normalised first, as the module's header says, at
+ * the first of its places the fold accepts it; or why it writes none, as
+ * `Refusal` says, for the last place tried.
  */
 export const pressedIn = (model: ItemShape, grammar: Grammar, draft: string, entry: Entry, writing: Writing<ItemShape>): Pressed => {
   const normal = normalized(model, entry);
   const on = onOf(writing.board, normal.item);
   const written = on === undefined ? undefined : writtenOf(model, grammar, normal, on, writing.context);
-  const after =
+  const verdicts =
     on === undefined || written === undefined
-      ? undefined
-      : (moves(model, on, normal) ? movingPlaced : notePlaced)(model, grammar, on, draft, normal, written);
-  const wrote = after === undefined ? undefined : (eventsIn(model, grammar, after.text)[0]?.entry as Entry | undefined);
+      ? []
+      : moves(model, on, normal)
+        ? movingPlacements(model, grammar, on, draft, normal, written).map((placement) => judged(model, grammar, on, draft, placement))
+        : [notePressed(model, grammar, on, draft, written)];
 
-  return on === undefined || after === undefined || wrote === undefined
-    ? { refused: "unstated" }
-    : !readingOf(model, grammar, after.draft).some((each) => sameJson(each, stated(wrote)))
-      ? { refused: "unplaced" }
-      : isAccepted(model, grammar, on, draft, after.draft, wrote)
-        ? { draft: after.draft }
-        : { refused: "unaccepted" };
+  return verdicts.find((verdict) => "draft" in verdict) ?? verdicts.at(-1) ?? { refused: "unstated" };
 };
 
 /** A draft with an entry's reference written in by a model's grammar, as `pressedIn` writes it; the draft as it is where it writes none. */
@@ -549,35 +697,60 @@ export const pressed = (draft: string, entry: Entry, writing: Writing): Pressed 
 export const withEvent = (draft: string, entry: Entry, writing: Writing): string => withEventIn(SPEC.item, GRAMMAR, draft, entry, anyWriting(writing));
 
 /**
- * A draft with the reference that reads as an entry taken out by a model's
- * grammar, the last where several do, each compared with the entry as the
- * fold decides both on the item, normalised: that reference alone, words
- * typed after an answer's letters with it, and its separator; the line
- * taken out where nothing is left on it. As it is where no reference reads
- * as the entry, or taking it off would change how another reads, on its
- * line or after it.
+ * What a reference is taken back by, as the fold decides the entry on its
+ * item: what it does, and an answer's letters, or, for an answer with no
+ * letters or the event of a control written as words alone, a note, its
+ * words; a control's words and an answer's words beside its letters are
+ * typed with it, and go with it.
+ */
+const takenBackBy = (model: ItemShape, on: On, entry: Entry): unknown => {
+  const event = eventOn(model, on, normalized(model, entry));
+  const rule = event === undefined || !("verb" in event) ? undefined : model.events[event.verb];
+  const answer = answerRuleOf(model);
+  const payload = event === undefined || !("verb" in event) || answer === undefined ? undefined : event.args?.[answer.payloadArg];
+  const letters = isObject(payload) && Array.isArray(payload["letters"]) && payload["letters"].length > 0 ? payload["letters"] : undefined;
+  const words =
+    event === undefined || !("verb" in event)
+      ? undefined
+      : (textIn(rule === undefined ? undefined : event.args?.[argOfType(rule, ARG_TYPE.words) ?? ""]) ?? (isObject(payload) ? textIn(payload["words"]) : undefined));
+  const inWords =
+    event !== undefined &&
+    "verb" in event &&
+    ((answer !== undefined && event.verb === answer.verb && event.args?.[answer.outcomeArg] === answer.outcome) ||
+      Object.values(model.controls).some((control) => control.event === event.verb && control.form === WORDS_FORM));
+
+  return event === undefined
+    ? undefined
+    : { action: actionOf(model, on, entry), ...(letters !== undefined ? { letters } : inWords ? { words } : {}) };
+};
+
+/**
+ * A draft with every reference that reads as an entry taken out by a
+ * model's grammar, as `takenBackBy` compares them, normalised: each
+ * reference, the words typed with it, and its separator, as `takenEach`
+ * takes them; the line taken out where nothing is left on it. As it is
+ * where no reference reads as the entry, and one that can't be taken off,
+ * as where that would change how another reads, stays.
  */
 export const withoutEventIn = (model: ItemShape, grammar: Grammar, draft: string, entry: Entry, writing: Writing<ItemShape>): string => {
   const on = onOf(writing.board, entry.item);
-  const wanted = on === undefined ? undefined : decided(model, on, normalized(model, entry));
-  const found =
-    on === undefined || wanted === undefined
-      ? undefined
-      : placedOf(model, grammar, draft, on.item).findLast((each) => sameJson(decided(model, on, normalized(model, each.entry)), wanted));
+  const wanted = on === undefined ? undefined : takenBackBy(model, on, entry);
+  const matching = (each: string): readonly Placed[] =>
+    on === undefined ? [] : placedOf(model, grammar, each, on.item).filter((placed) => sameJson(takenBackBy(model, on, placed.entry), wanted));
 
-  return found === undefined ? draft : (takenOff(model, grammar, draft, [found]) ?? draft);
+  return wanted === undefined || matching(draft).length === 0 ? draft : takenEach(model, grammar, draft, matching).draft;
 };
 
-/** A draft with the reference that reads as an entry taken out by the spec's grammar, as `withoutEventIn` takes it. */
+/** A draft with every reference that reads as an entry taken out by the spec's grammar, as `withoutEventIn` takes them. */
 export const withoutEvent = (draft: string, entry: Entry, writing: Writing): string =>
   withoutEventIn(SPEC.item, GRAMMAR, draft, entry, anyWriting(writing));
 
 /**
  * A draft with every reference to an item taken out by a model's grammar,
  * each with the separator that parts it from the rest of its line, and a
- * line left with nothing on it taken out whole, where every other
- * reference then reads as it did; one that can't be taken off so stays.
- * Prose that names the item, and a fenced code block, are left as they are.
+ * line left with nothing on it taken out whole, as `takenEach` takes
+ * them; one that can't be taken off stays. Prose that names the item, and
+ * a fenced code block, are left as they are.
  */
 export const withoutItemIn = (model: ItemShape, grammar: Grammar, draft: string, item: number): string =>
   takenEach(model, grammar, draft, (each) => placedOf(model, grammar, each, item)).draft;

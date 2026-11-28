@@ -246,18 +246,18 @@ export const referencesOfLine = (grammar: Grammar, words: readonly string[], lin
 export type Line = Readonly<{ body: string; cr: string; references: readonly Reference[] }>;
 
 /**
- * The container a fence stood in, after the marks of one: a block quote,
- * where its marks open on the quote's, or else a list item, and the white
- * space before its marks.
+ * One container a fence stood in, by its marks: a block quote, or a list
+ * item and the column its content starts at, the white space before its
+ * marker, the marker and the white space after it.
  */
-type Within = Readonly<{ quote: boolean; column: number }>;
+type Level = Readonly<{ quote: true } | { quote: false; width: number }>;
 
 /**
  * A fence that opened a code block: its character, how many of it opened
- * the block, and the list item or block quote it stood in, where it stood
- * in one.
+ * the block, and the list items and block quotes it stood in, outermost
+ * first, where it stood in any.
  */
-type Fence = Readonly<{ char: string; length: number; within?: Within }>;
+type Fence = Readonly<{ char: string; length: number; within?: readonly [Level, ...Level[]] }>;
 
 /** How many of `char` a text opens with, read from its start alone. */
 const runOf = (char: string, text: string): number => new RegExp(`^(?:${escaped(char)})*`, "u").exec(text)?.[0].length ?? 0;
@@ -266,14 +266,45 @@ const runOf = (char: string, text: string): number => new RegExp(`^(?:${escaped(
 const pastIndent = (grammar: Grammar, body: string): string | undefined =>
   runOf(" ", body) > grammar.fences.indent ? undefined : body.slice(runOf(" ", body));
 
-/** The marks a line opens on of a list item or a block quote, each the fences' indent in at most, as the fences' containers give them; "" for none. */
-const containersOf = (grammar: Grammar, body: string): string => {
+/** The pattern of one container's marks, the fences' indent in at most, as the fences' containers give them, the quote's mark its one group. */
+const containerPattern = (grammar: Grammar): string => {
   const { indent, containers } = grammar.fences;
   const digits = [...containers.ordered.digits].map(escaped).join("|");
   const listed = [...containers.bullets.map(escaped), `(?:${digits})+(?:${containers.ordered.after.map(escaped).join("|")})`].join("|");
 
-  return new RegExp(`^(?: {0,${indent}}(?:${escaped(containers.quote)} ?|(?:${listed})(?: +|$)))+`, "u").exec(body)?.[0] ?? "";
+  return ` {0,${indent}}(?:(${escaped(containers.quote)}) ?|(?:${listed})(?: +|$))`;
 };
+
+/** The marks a line opens on of list items and block quotes; "" for none. */
+const containersOf = (grammar: Grammar, body: string): string =>
+  new RegExp(`^(?:${containerPattern(grammar)})+`, "u").exec(body)?.[0] ?? "";
+
+/** The containers marks stand for, outermost first. */
+const levelsOf = (grammar: Grammar, marks: string): readonly Level[] =>
+  [...marks.matchAll(new RegExp(containerPattern(grammar), "gu"))].map((match): Level =>
+    match[1] === undefined ? { quote: false, width: match[0].length } : { quote: true },
+  );
+
+/**
+ * A line's text past the marks of the containers a block stood in, each
+ * in turn: a block quote's mark, past the fences' indent at most, and a
+ * list item's content's column of spaces, a blank line's white space
+ * however much; undefined where the line lacks one of them.
+ */
+const pastOwnMarks = (grammar: Grammar, levels: readonly Level[], body: string): string | undefined =>
+  levels.reduce<string | undefined>((text, level) => {
+    const quoted = new RegExp(`^ {0,${grammar.fences.indent}}${escaped(grammar.fences.containers.quote)} ?`, "u");
+
+    return text === undefined
+      ? undefined
+      : level.quote
+        ? ((mark) => (mark === undefined ? undefined : text.slice(mark.length)))(quoted.exec(text)?.[0])
+        : text.trim() === ""
+          ? ""
+          : runOf(" ", text) >= level.width
+            ? text.slice(level.width)
+            : undefined;
+  }, body);
 
 /**
  * The fence a line opens a fenced code block on: the whole run of a
@@ -284,42 +315,37 @@ const containersOf = (grammar: Grammar, body: string): string => {
  */
 const fenceOf = (grammar: Grammar, body: string): Fence | undefined => {
   const marks = containersOf(grammar, body);
+  const [outermost, ...inner] = levelsOf(grammar, marks);
   const text = pastIndent(grammar, body.slice(marks.length));
   const char = text === undefined ? undefined : grammar.fences.opens.find((fence) => text.startsWith(fence))?.charAt(0);
   const length = text === undefined || char === undefined ? 0 : runOf(char, text);
 
   return text === undefined || char === undefined || (char === grammar.fences["inline-code"] && text.slice(length).includes(char))
     ? undefined
-    : {
-        char,
-        length,
-        ...(marks === ""
-          ? {}
-          : { within: { quote: marks.trimStart().startsWith(grammar.fences.containers.quote), column: marks.length - marks.trimStart().length } }),
-      };
+    : { char, length, ...(outermost === undefined ? {} : { within: [outermost, ...inner] as const }) };
 };
 
-/** How much white space a line opens on. */
+/** How many spaces a line opens on, a tab as one. */
 const indentOf = (body: string): number => body.length - body.trimStart().length;
 
 /**
- * Whether a line stays in the container a block stood in: a blank line, a
- * block quote's line that opens on its quote mark, past white space, or a
- * list item's line indented past the item's marker. Any other line, a
- * list item's next marker among them, ends the container, and the block.
+ * Whether a line stays in the outermost container a block stood in, the
+ * one container the grammar follows: a blank line, a block quote's line
+ * that opens on its quote mark, past white space, or a list item's line
+ * indented to its content's column. Any other line, a list item's next
+ * marker among them, ends the container, and the block.
  */
-const staysIn = (grammar: Grammar, within: Within, body: string): boolean =>
-  body.trim() === "" ||
-  (within.quote ? body.trimStart().startsWith(grammar.fences.containers.quote) : indentOf(body) > within.column);
+const staysIn = (grammar: Grammar, outermost: Level, body: string): boolean =>
+  body.trim() === "" || (outermost.quote ? body.trimStart().startsWith(grammar.fences.containers.quote) : indentOf(body) >= outermost.width);
 
 /**
  * Whether a line closes the block `fence` opened: its character alone, as
- * many or more, white space after it; past an indent the fences allow, or,
- * for a block in a list item or a block quote, past the marks of one and
- * any indent.
+ * many or more, white space after it; past an indent the fences allow, and,
+ * for a block in list items or block quotes, past their own marks first.
  */
 const closes = (grammar: Grammar, fence: Fence, body: string): boolean => {
-  const text = fence.within !== undefined ? body.slice(containersOf(grammar, body).length).trimStart() : pastIndent(grammar, body);
+  const own = fence.within === undefined ? body : pastOwnMarks(grammar, fence.within, body);
+  const text = own === undefined ? undefined : pastIndent(grammar, own);
   const length = text === undefined ? 0 : runOf(fence.char, text);
 
   return text !== undefined && length >= fence.length && text.slice(length).trim() === "";
@@ -340,7 +366,7 @@ const fencedLines = (grammar: Grammar, bodies: readonly string[]): readonly bool
   Array.from(
     bodies.reduce<Readonly<{ open: Fence | undefined; marks: string }>>(
       (sofar, body) =>
-        sofar.open === undefined || (sofar.open.within !== undefined && !staysIn(grammar, sofar.open.within, body))
+        sofar.open === undefined || (sofar.open.within !== undefined && !staysIn(grammar, sofar.open.within[0], body))
           ? ((open) => ({ open, marks: sofar.marks + (open === undefined ? UNFENCED : FENCED) }))(fenceOf(grammar, body))
           : { open: closes(grammar, sofar.open, body) ? undefined : sofar.open, marks: sofar.marks + FENCED },
       { open: undefined, marks: "" },

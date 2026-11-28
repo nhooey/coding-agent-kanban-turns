@@ -328,9 +328,20 @@ describe("readLines", () => {
     expect(ordinals(["> ```", "> x", "```", "12 done", "```", "13 done"])).toEqual([[], [], [], [], [], [13]]);
   });
 
-  test("holds a block in a list item through a line indented past its marker, and one in a block quote through a quoted line", () => {
+  test("holds a block in a list item through a line indented to its content, and one in a block quote through a quoted line", () => {
     expect(ordinals(["- ```", "", "    12 done", "  ```", "13 done"])).toEqual([[], [], [], [], [13]]);
     expect(ordinals(["> ```", ">", "> - 12 done", "> ```", "13 done"])).toEqual([[], [], [], [], [13]]);
+  });
+
+  test("closes a contained block only past its own container's marks, so a fence in a nested list item or quote is code", () => {
+    expect(ordinals(["- ```", "  - ```", "  x", "  ```", "13 done"])).toEqual([[], [], [], [], [13]]);
+    expect(ordinals(["> ```", "> > ```", "> x", "> ```", "13 done"])).toEqual([[], [], [], [], [13]]);
+  });
+
+  test("ends a list item's block at a line indented less than the item's content, its marker's width past the marker", () => {
+    expect(ordinals(["- ```", " 12 done"])).toEqual([[], [12]]);
+    expect(ordinals(["1. ```", "  12 done", "13 done"])).toEqual([[], [12], [13]]);
+    expect(ordinals(["1. ```", "   12 done", "   ```", "13 done"])).toEqual([[], [], [], [13]]);
   });
 
   test("reads a list item's reference as no reference, and a list marker without a fence as opening none", () => {

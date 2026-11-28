@@ -8305,27 +8305,33 @@ var referencesOfLine = (grammar, words, line) => {
 };
 var runOf = (char, text) => new RegExp(`^(?:${escaped(char)})*`, "u").exec(text)?.[0].length ?? 0;
 var pastIndent = (grammar, body) => runOf(" ", body) > grammar.fences.indent ? void 0 : body.slice(runOf(" ", body));
-var containersOf = (grammar, body) => {
+var containerPattern = (grammar) => {
   const { indent, containers } = grammar.fences;
   const digits = [...containers.ordered.digits].map(escaped).join("|");
   const listed = [...containers.bullets.map(escaped), `(?:${digits})+(?:${containers.ordered.after.map(escaped).join("|")})`].join("|");
-  return new RegExp(`^(?: {0,${indent}}(?:${escaped(containers.quote)} ?|(?:${listed})(?: +|$)))+`, "u").exec(body)?.[0] ?? "";
+  return ` {0,${indent}}(?:(${escaped(containers.quote)}) ?|(?:${listed})(?: +|$))`;
 };
+var containersOf = (grammar, body) => new RegExp(`^(?:${containerPattern(grammar)})+`, "u").exec(body)?.[0] ?? "";
+var levelsOf = (grammar, marks) => [...marks.matchAll(new RegExp(containerPattern(grammar), "gu"))].map(
+  (match) => match[1] === void 0 ? { quote: false, width: match[0].length } : { quote: true }
+);
+var pastOwnMarks = (grammar, levels, body) => levels.reduce((text, level) => {
+  const quoted = new RegExp(`^ {0,${grammar.fences.indent}}${escaped(grammar.fences.containers.quote)} ?`, "u");
+  return text === void 0 ? void 0 : level.quote ? ((mark) => mark === void 0 ? void 0 : text.slice(mark.length))(quoted.exec(text)?.[0]) : text.trim() === "" ? "" : runOf(" ", text) >= level.width ? text.slice(level.width) : void 0;
+}, body);
 var fenceOf = (grammar, body) => {
   const marks = containersOf(grammar, body);
+  const [outermost, ...inner] = levelsOf(grammar, marks);
   const text = pastIndent(grammar, body.slice(marks.length));
   const char = text === void 0 ? void 0 : grammar.fences.opens.find((fence) => text.startsWith(fence))?.charAt(0);
   const length = text === void 0 || char === void 0 ? 0 : runOf(char, text);
-  return text === void 0 || char === void 0 || char === grammar.fences["inline-code"] && text.slice(length).includes(char) ? void 0 : {
-    char,
-    length,
-    ...marks === "" ? {} : { within: { quote: marks.trimStart().startsWith(grammar.fences.containers.quote), column: marks.length - marks.trimStart().length } }
-  };
+  return text === void 0 || char === void 0 || char === grammar.fences["inline-code"] && text.slice(length).includes(char) ? void 0 : { char, length, ...outermost === void 0 ? {} : { within: [outermost, ...inner] } };
 };
 var indentOf = (body) => body.length - body.trimStart().length;
-var staysIn = (grammar, within, body) => body.trim() === "" || (within.quote ? body.trimStart().startsWith(grammar.fences.containers.quote) : indentOf(body) > within.column);
+var staysIn = (grammar, outermost, body) => body.trim() === "" || (outermost.quote ? body.trimStart().startsWith(grammar.fences.containers.quote) : indentOf(body) >= outermost.width);
 var closes = (grammar, fence, body) => {
-  const text = fence.within !== void 0 ? body.slice(containersOf(grammar, body).length).trimStart() : pastIndent(grammar, body);
+  const own = fence.within === void 0 ? body : pastOwnMarks(grammar, fence.within, body);
+  const text = own === void 0 ? void 0 : pastIndent(grammar, own);
   const length = text === void 0 ? 0 : runOf(fence.char, text);
   return text !== void 0 && length >= fence.length && text.slice(length).trim() === "";
 };
@@ -8333,7 +8339,7 @@ var FENCED = "f";
 var UNFENCED = "u";
 var fencedLines = (grammar, bodies) => Array.from(
   bodies.reduce(
-    (sofar, body) => sofar.open === void 0 || sofar.open.within !== void 0 && !staysIn(grammar, sofar.open.within, body) ? ((open) => ({ open, marks: sofar.marks + (open === void 0 ? UNFENCED : FENCED) }))(fenceOf(grammar, body)) : { open: closes(grammar, sofar.open, body) ? void 0 : sofar.open, marks: sofar.marks + FENCED },
+    (sofar, body) => sofar.open === void 0 || sofar.open.within !== void 0 && !staysIn(grammar, sofar.open.within[0], body) ? ((open) => ({ open, marks: sofar.marks + (open === void 0 ? UNFENCED : FENCED) }))(fenceOf(grammar, body)) : { open: closes(grammar, sofar.open, body) ? void 0 : sofar.open, marks: sofar.marks + FENCED },
     { open: void 0, marks: "" }
   ).marks,
   (mark) => mark === FENCED

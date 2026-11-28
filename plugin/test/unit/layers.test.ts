@@ -194,53 +194,95 @@ const MODULE_DECLARATIONS = ["ImportDeclaration", "ExportNamedDeclaration", "Exp
 const nodeOf = (value: unknown): SyntaxNode | undefined =>
   typeof value === "object" && value !== null && "type" in value ? (value as SyntaxNode) : undefined;
 
-/** Whether a node is a call of `createRequire`, which makes a require. */
-const makesRequire = (value: unknown): boolean =>
-  ((node) => node?.["type"] === "CallExpression" && ((callee) => callee?.["type"] === "Identifier" && callee["value"] === "createRequire")(nodeOf(node["callee"])))(
-    nodeOf(value),
-  );
+/** The modules `createRequire` is imported from. */
+const NODE_MODULE = ["node:module", "module"];
 
-/** The names a module binds to a require made by `createRequire`. */
-const requiresIn = (nodes: readonly SyntaxNode[]): ReadonlySet<string> =>
+/** An identifier's name, where a node is one. */
+const nameOf = (value: unknown): string | undefined =>
+  ((node) => (node?.["type"] === "Identifier" && typeof node["value"] === "string" ? node["value"] : undefined))(nodeOf(value));
+
+/** The names a module binds `createRequire` to, and those it binds the module that exports it to, by its imports of that module. */
+type Makers = Readonly<{ makers: ReadonlySet<string>; namespaces: ReadonlySet<string> }>;
+
+const makersIn = (nodes: readonly SyntaxNode[]): Makers => {
+  const specifiers = nodes
+    .filter((node) => node["type"] === "ImportDeclaration" && NODE_MODULE.includes(String(nodeOf(node["source"])?.["value"])))
+    .flatMap((node) => (node["specifiers"] as readonly SyntaxNode[] | undefined) ?? []);
+  const locals = (keep: (specifier: SyntaxNode) => boolean): ReadonlySet<string> =>
+    new Set(specifiers.filter(keep).flatMap((specifier) => nameOf(specifier["local"]) ?? []));
+
+  return {
+    makers: locals((specifier) => specifier["type"] === "ImportSpecifier" && (nameOf(specifier["imported"]) ?? nameOf(specifier["local"])) === "createRequire"),
+    namespaces: locals((specifier) => specifier["type"] === "ImportNamespaceSpecifier" || specifier["type"] === "ImportDefaultSpecifier"),
+  };
+};
+
+/** Whether a node is a call of `createRequire`, which makes a require: by a name its import binds, or as a member of the module imported whole. */
+const makesRequire = ({ makers, namespaces }: Makers, value: unknown): boolean =>
+  ((node) =>
+    node?.["type"] === "CallExpression" &&
+    ((callee) =>
+      makers.has(nameOf(callee) ?? "") ||
+      (callee?.["type"] === "MemberExpression" && namespaces.has(nameOf(callee["object"]) ?? "") && nameOf(callee["property"]) === "createRequire"))(
+      nodeOf(node["callee"]),
+    ))(nodeOf(value));
+
+/** The names a module binds to a require made by `createRequire`, declared with one or assigned one. */
+const requiresIn = (makers: Makers, nodes: readonly SyntaxNode[]): ReadonlySet<string> =>
   new Set(
-    nodes
-      .filter((node) => node["type"] === "VariableDeclarator" && makesRequire(node["init"]))
-      .flatMap((node) => ((id) => (id?.["type"] === "Identifier" && typeof id["value"] === "string" ? [id["value"]] : []))(nodeOf(node["id"]))),
+    nodes.flatMap((node) =>
+      node["type"] === "VariableDeclarator" && makesRequire(makers, node["init"])
+        ? (nameOf(node["id"]) ?? [])
+        : node["type"] === "AssignmentExpression" && makesRequire(makers, node["right"])
+          ? (nameOf(node["left"]) ?? [])
+          : [],
+    ),
   );
 
 /** Whether a call loads the module its first argument names: a dynamic import, or a require made by `createRequire`, called at once or by a name `requires` binds. */
-const loadsByCall = (requires: ReadonlySet<string>, node: SyntaxNode): boolean =>
+const loadsByCall = (makers: Makers, requires: ReadonlySet<string>, node: SyntaxNode): boolean =>
   node["type"] === "CallExpression" &&
-  ((callee) =>
-    callee?.["type"] === "Import" ||
-    makesRequire(callee) ||
-    (callee?.["type"] === "Identifier" && typeof callee["value"] === "string" && requires.has(callee["value"])))(nodeOf(node["callee"]));
+  ((callee) => callee?.["type"] === "Import" || makesRequire(makers, callee) || requires.has(nameOf(callee) ?? ""))(nodeOf(node["callee"]));
 
-/** A call's first argument, where it's a string. */
-const firstString = (node: SyntaxNode): readonly string[] =>
-  ((first) => (first?.["type"] === "StringLiteral" && typeof first["value"] === "string" ? [first["value"]] : []))(
-    nodeOf((node["arguments"] as readonly SyntaxNode[] | undefined)?.[0]?.["expression"]),
-  );
+/** A call's first argument as a string, where it's one: a string literal, or a template literal with no expression in it. */
+const firstString = (node: SyntaxNode): string | undefined =>
+  ((first) =>
+    first?.["type"] === "StringLiteral" && typeof first["value"] === "string"
+      ? first["value"]
+      : first?.["type"] === "TemplateLiteral" && (first["expressions"] as readonly unknown[]).length === 0
+        ? ((quasi) => (typeof quasi?.["cooked"] === "string" ? quasi["cooked"] : undefined))(nodeOf((first["quasis"] as readonly unknown[])[0]))
+        : undefined)(nodeOf((node["arguments"] as readonly SyntaxNode[] | undefined)?.[0]?.["expression"]));
+
+/** What a module's text loads at run time by name, and how many of its loading calls name a module the test can't read. */
+type Loads = Readonly<{ specifiers: ReadonlySet<string>; unread: number }>;
 
 /**
- * The specifiers a module's text loads at run time: each of its imports
- * and re-exports from a module but one declared type-only whole, `import
- * type` or `export type`, which alone `verbatimModuleSyntax` erases; and
- * each module a dynamic import, or a require made by `createRequire`,
- * names by a string. A name bound to a require is read module-wide, its
- * scope aside.
+ * What a module's text loads at run time: each of its imports and
+ * re-exports from a module but one declared type-only whole, `import type`
+ * or `export type`, which alone `verbatimModuleSyntax` erases; and each
+ * module a dynamic import, or a require made by `createRequire`, names by
+ * a string. A name bound to a require is read module-wide, its scope
+ * aside; a loading call whose specifier is computed is counted unread.
  */
-const loadedSpecifiers = (text: string): ReadonlySet<string> => {
+const loadsOf = (text: string): Loads => {
   const nodes = nodesIn(parsedModule(text));
-  const requires = requiresIn(nodes);
+  const makers = makersIn(nodes);
+  const requires = requiresIn(makers, nodes);
+  const calls = nodes.filter((node) => loadsByCall(makers, requires, node)).map(firstString);
 
-  return new Set([
-    ...nodes
-      .filter((node) => MODULE_DECLARATIONS.includes(String(node["type"])) && node["typeOnly"] !== true)
-      .flatMap((node) => ((source) => (typeof source?.["value"] === "string" ? [source["value"]] : []))(nodeOf(node["source"]))),
-    ...nodes.filter((node) => loadsByCall(requires, node)).flatMap(firstString),
-  ]);
+  return {
+    specifiers: new Set([
+      ...nodes
+        .filter((node) => MODULE_DECLARATIONS.includes(String(node["type"])) && node["typeOnly"] !== true)
+        .flatMap((node) => ((source) => (typeof source?.["value"] === "string" ? [source["value"]] : []))(nodeOf(node["source"]))),
+      ...calls.flatMap((specifier) => specifier ?? []),
+    ]),
+    unread: calls.filter((specifier) => specifier === undefined).length,
+  };
 };
+
+/** The specifiers a module's text loads at run time, as `loadsOf` reads them. */
+const loadedSpecifiers = (text: string): ReadonlySet<string> => loadsOf(text).specifiers;
 
 /** The module a specifier of `source` loads: the one the cruise resolved it to, or else, for a relative one, its path from `source`'s folder; undefined for neither. */
 const resolvedOf = (source: string, dependencies: ICruiseResult["modules"][number]["dependencies"], specifier: string): string | undefined =>
@@ -300,6 +342,29 @@ describe("loadedSpecifiers", () => {
 
     expect([...loadedSpecifiers(text)].toSorted()).toEqual(["./a.ts", "./b.ts", "./c.ts", "node:module"]);
   });
+
+  test("names a require's made by createRequire imported under another name, or as a member of the module imported whole, and one bound by assignment", () => {
+    const text = [
+      'import { createRequire as make } from "node:module";',
+      'import * as whole from "node:module";',
+      'import byDefault from "module";',
+      "let later;",
+      "later = make(import.meta.url);",
+      'make(import.meta.url)("./a.ts");',
+      'whole.createRequire(import.meta.url)("./b.ts");',
+      'byDefault.createRequire(import.meta.url)("./c.ts");',
+      'later("./d.ts");',
+      'other.createRequire(import.meta.url)("./e.ts");',
+    ].join("\n");
+
+    expect([...loadedSpecifiers(text)].toSorted()).toEqual(["./a.ts", "./b.ts", "./c.ts", "./d.ts", "module", "node:module"]);
+  });
+
+  test("reads a template literal with no expression as a specifier, and counts a loading call whose specifier is computed as unread", () => {
+    const text = ["await import(`./a.ts`);", "await import(`./${name}.ts`);", "await import(name);", 'await import("./b.ts");'].join("\n");
+
+    expect(loadsOf(text)).toEqual({ specifiers: new Set(["./a.ts", "./b.ts"]), unread: 2 });
+  });
 });
 
 describe("the spec's compiler", () => {
@@ -312,6 +377,14 @@ describe("the spec's compiler", () => {
     expect(loaded(graph, ["tools/spec/compile.ts"]).has(GENERATED_SPEC)).toBe(false);
     expect(loaded(graph, ["tools/spec/load.ts"]).has(GENERATED_SPEC)).toBe(false);
     expect(loading.filter((module) => !loaded(graph, [module]).has(GENERATED_SPEC))).toEqual([]);
+  });
+
+  test("and all it loads name each module they load by a string the test reads, so no computed specifier hides one", async () => {
+    const graph = await runtimeGraphOf(COMPILER, PLUGIN);
+    const modules = [...loaded(graph, COMPILER)].filter((module) => graph.has(module) && /\.(?:ts|tsx|js|mjs)$/u.test(module));
+
+    expect(modules.length).toBeGreaterThan(COMPILER.length);
+    expect(modules.filter((module) => loadsOf(readFileSync(join(PLUGIN, module), "utf8")).unread > 0)).toEqual([]);
   });
 
   test("and all it imports never load the generated spec module at run time", async () => {

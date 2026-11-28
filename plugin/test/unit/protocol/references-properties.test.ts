@@ -51,11 +51,12 @@ describe("reading a text", () => {
   // quicker than it reads a reference, so its time hardly grows with runs
   // a quadratic reader finishes: the test holds the growth under the
   // linear bound alone, at runs where a reader trimming by `/\s+$/` grew
-  // by 12 and finished in 13 s, and this one's by 1.0.
+  // by 14, one trimming half of each text by 13.7, finishing in 25 s, and
+  // this one's by 1.0.
   const spaced = (n: number): string => `1: a${" ".repeat(n)}b, 2: c${"\t".repeat(n)}d`;
 
   test("costs time no more than linear in the white space inside a reference's words", () => {
-    expect(growth((text: string) => eventsOf(text), spaced, 200, { repeats: 3000, rounds: 5 })).toBeLessThan(LINEAR_GROWTH.most);
+    expect(growth((text: string) => eventsOf(text), spaced, 400, { repeats: 3000, rounds: 5 })).toBeLessThan(LINEAR_GROWTH.most);
   });
 
   test("costs time linear in a text of fences", () => {

@@ -116,6 +116,24 @@ describe("withEvent", () => {
     expect(withEvent("12 reopen\n", done12, CLOSED_TASK)).toBe("12 reopen\n12 done\n");
   });
 
+  test("writes the new reference after the item's later references that move its state, rather than in place of an earlier one", () => {
+    const reopen = { verb: "reopen", item: 12, by: "user" } as const;
+
+    expect(pressed("12.B\n12 reopen\n", pickC, CLOSED_QUESTION)).toEqual({ draft: "12 reopen\n12.C\n" });
+    expect(pressed("12 reopen\n12 done\n", reopen, CLOSED_TASK)).toEqual({ draft: "12 done\n12 reopen\n" });
+    expect(pressed("12 done\n12 reopen\n", start12, CLOSED_TASK)).toEqual({ draft: "12 reopen\n12 start\n" });
+  });
+
+  test("keeps the indent and closing punctuation of a line whose reference it takes the place of", () => {
+    expect(withEvent("  12 done.\n", dropped, TASK)).toBe("  12 skip.\n");
+    expect(withEvent("Before\n 12.B!\n", pickA, QUESTION)).toBe("Before\n 12.A!\n");
+  });
+
+  test("keeps a line's context in its place, and carries one from a reference it takes off", () => {
+    expect(withEvent("12.B (Which loader)\n", pickA, QUESTION)).toBe("12.A (Which loader)\n");
+    expect(withEvent("12.B (Which loader)\n13 done\n12.C\n", pickA, QUESTION)).toBe("13 done\n12.A (Which loader)\n");
+  });
+
   test("leaves the draft as it is for an entry the grammar can't write", () => {
     expect(withEvent("x\n", { verb: "raise", by: "user", args: { summary: "Mine" } }, TASK)).toBe("x\n");
     expect(withEvent("x\n", { ...inWords, args: { outcome: "answered", payload: { words: "  " } } }, QUESTION)).toBe("x\n");
@@ -180,6 +198,15 @@ describe("an answer in words and a note on a task", () => {
     expect(withEvent("12: old\n", { ...note, args: { words: "new" } }, TASK)).toBe("12: old\n12: new\n");
   });
 
+  test("a note goes at the latest place the fold accepts it, before a done a start can't follow", () => {
+    expect(pressed("12 done\n12 start\n", note, TASK)).toEqual({ draft: "12: rotated it\n12 done\n12 start\n" });
+  });
+
+  test("a note goes before the last line it's read at where the draft's end is in a code block left open", () => {
+    expect(pressed("13 done\n```\n", note, TASK)).toEqual({ draft: "13 done\n12: rotated it\n```\n" });
+    expect(pressed("12 done\n```\n", note, TASK)).toEqual({ draft: "12: rotated it\n12 done\n```\n" });
+  });
+
   test("a note goes after the item's last reference that opens it, where the fold steps it on the open item", () => {
     expect(withEvent("12 reopen\n", note, CLOSED_TASK)).toBe("12 reopen\n12: rotated it\n");
     expect(withEvent("12 done\n12 reopen\n", note, TASK)).toBe("12 done\n12 reopen\n12: rotated it\n");
@@ -223,6 +250,17 @@ describe("what withEvent keeps of the item's line", () => {
 
   test("the words on a reference the press took off, where the new one states them", () => {
     expect(withEvent("12 done: rotated the key\n12 skip\n", done12, TASK)).toBe("12 done: rotated the key\n");
+  });
+
+  test("the words on every reference the press took off, and the line's, each once, in order", () => {
+    expect(withEvent("12 done: rotated the key\n12 skip: not needed\n12 done\n", done12, TASK)).toBe("12 done: rotated the key, not needed\n");
+    expect(withEvent("12 skip: first\n12 done: second\n", done12, TASK)).toBe("12 done: first, second\n");
+  });
+
+  test("the words on a reference taken off where another line can't be, as one that ends a list item's block", () => {
+    expect(withEvent("12 done: first\n- ```\n  x\n12 start\n  13 done\n12 reopen\n", dropped, TASK)).toBe(
+      "- ```\n  x\n12 start\n  13 done\n12 reopen\n12 skip: first\n",
+    );
   });
 
   test("nothing of a control's word that would make the line do other than the press", () => {
@@ -297,6 +335,16 @@ describe("withoutEvent", () => {
     expect(withoutEvent("12: fine\n", inWords, QUESTION)).toBe("");
   });
 
+  test("takes back what withEvent wrote for the same entry, the words it kept or carried with it", () => {
+    expect(withoutEvent(withEvent("12: fine\n", answer, QUESTION), answer, QUESTION)).toBe("");
+    expect(withoutEvent(withEvent("12 done: rotated the key\n12 skip\n", done12, TASK), done12, TASK)).toBe("");
+  });
+
+  test("takes back every reference that reads as the entry, the one the fold accepted among them", () => {
+    expect(withoutEvent("14.B\n14.B\n", { ...answer, item: 14 }, QUESTION)).toBe("");
+    expect(withoutEvent("14.B, 13 done\nmore\n14: B\n", { ...answer, item: 14 }, QUESTION)).toBe("13 done\nmore\n");
+  });
+
   test("leaves a draft with no reference that reads as the entry as it is", () => {
     expect(withoutEvent("12.B\n", pickC, QUESTION)).toBe("12.B\n");
     expect(withoutEvent("```\n12.B\n```\n", answer, QUESTION)).toBe("```\n12.B\n```\n");
@@ -321,6 +369,31 @@ describe("the writer's cost in the item's references", () => {
 
   test("withoutEvent's is linear", () => {
     const grew = growth((draft: string) => withoutEvent(draft, answer, QUESTION), drafts, 50, { repeats: 40, rounds: 5 });
+
+    expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
+    expect(grew).toBeLessThan(LINEAR_GROWTH.most);
+  });
+
+  // The same draft with a line of the item's after a list item's block
+  // left open, which ends the block: taking that line out would put the
+  // line after it in the block, so it stays, and the rest are taken off.
+  // A writer that then takes the others off one at a time grows with the
+  // square of k.
+  const blocked = (k: number): string => `${drafts(k)}- \`\`\`\n  x\n12.B\n  13 done\n`;
+
+  test("withEvent's is linear where a line can't be taken out, and it takes the others off", () => {
+    expect(withEvent(blocked(2), pickA, QUESTION)).toBe("13: note 0\n12: why 1?\n- ```\n  x\n12.A\n  13 done\n");
+
+    const grew = growth((draft: string) => withEvent(draft, pickA, QUESTION), blocked, 50, { repeats: 10, rounds: 5 });
+
+    expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
+    expect(grew).toBeLessThan(LINEAR_GROWTH.most);
+  });
+
+  test("withoutEvent's is linear where a line can't be taken out", () => {
+    expect(withoutEvent(blocked(2), answer, QUESTION)).toBe("13: note 0\n12: why 1?\n- ```\n  x\n12.B\n  13 done\n");
+
+    const grew = growth((draft: string) => withoutEvent(draft, answer, QUESTION), blocked, 50, { repeats: 40, rounds: 5 });
 
     expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
     expect(grew).toBeLessThan(LINEAR_GROWTH.most);
