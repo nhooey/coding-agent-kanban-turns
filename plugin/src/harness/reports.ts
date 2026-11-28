@@ -86,12 +86,15 @@ function* nodes<T>(stack: Stack<T>): Generator<NonNullable<Stack<T>>> {
 const bottomFirst = <T>(stack: Stack<T>): readonly T[] =>
   [...nodes(stack)].map((node) => node.top).toReversed();
 
-/** An element opened: its place among the elements, and its tag. */
-type Opened = Readonly<{ at: number; tag: string }>;
+/** An element of a pseudo-XML text with its depth: how many elements were open round it, 0 at the top. */
+export type Nested = Element & Readonly<{ depth: number }>;
+
+/** An element opened: its place among the elements, its tag, and its depth. */
+type Opened = Readonly<{ at: number; tag: string; depth: number }>;
 
 type Parse = Readonly<{
-  /** Every element opened, each with its tag and attributes, the latest on top. */
-  found: Stack<Readonly<{ tag: string; attrs: Element["attrs"] }>>;
+  /** Every element opened, each with its tag, attributes and depth, the latest on top. */
+  found: Stack<Readonly<{ tag: string; attrs: Element["attrs"]; depth: number }>>;
   count: number;
   /** The elements still open, the innermost on top. */
   open: Stack<Opened>;
@@ -132,16 +135,17 @@ const closing = (open: Stack<Opened>, tag: string): Stack<Opened> => {
 const withTag = (state: Parse, m: RegExpMatchArray): Parse => {
   const closed = m[1]?.toLowerCase();
   const tag = (m[2] ?? "").toLowerCase();
+  const depth = state.open === undefined ? 0 : state.open.top.depth + 1;
 
   return closed !== undefined
     ? { ...state, open: closing(state.open, closed) }
     : {
-        found: { top: { tag, attrs: attrsOf(m[3] ?? "") }, below: state.found },
+        found: { top: { tag, attrs: attrsOf(m[3] ?? ""), depth }, below: state.found },
         count: state.count + 1,
         open:
           m[4] === "/"
             ? state.open
-            : { top: { at: state.count, tag }, below: state.open },
+            : { top: { at: state.count, tag, depth }, below: state.open },
         parts: state.parts,
       };
 };
@@ -165,7 +169,17 @@ const ownTexts = (
 };
 
 /** Each element of a pseudo-XML text, in order, each with its own text, trimmed. */
-export const elements = (text: string): readonly Element[] => {
+export const elements = (text: string): readonly Element[] =>
+  nestedElements(text).map(({ tag, attrs, text: own }) => ({ tag, attrs, text: own }));
+
+/**
+ * Each element of a pseudo-XML text, in order, each with its own text,
+ * trimmed, and its depth, so a reader can tell an element's own children
+ * from what they hold: an element left open holds what follows it, and an
+ * end tag closes the innermost open element of its tag, with every one
+ * inside it.
+ */
+export const nestedElements = (text: string): readonly Nested[] => {
   const tags = [...text.matchAll(TAG)];
   const ends = tags.map((m) => (m.index ?? 0) + m[0].length);
   const parsed = tags.reduce(
@@ -179,10 +193,11 @@ export const elements = (text: string): readonly Element[] => {
   const done = withData(parsed, unescaped(text.slice(ends.at(-1) ?? 0)));
   const texts = ownTexts(bottomFirst(done.parts));
 
-  return bottomFirst(done.found).map(({ tag, attrs }, at) => ({
+  return bottomFirst(done.found).map(({ tag, attrs, depth }, at) => ({
     tag,
     attrs,
     text: (texts.get(at) ?? "").trim(),
+    depth,
   }));
 };
 

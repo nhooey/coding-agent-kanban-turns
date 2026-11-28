@@ -77,6 +77,7 @@ export const RENAMED_ITEM = {
   },
   actors: ["human", "bot", "outsider"],
   person: "human",
+  observer: "outsider",
   events: {
     file: {
       from: [],
@@ -166,12 +167,49 @@ export const RENAMED_ITEM = {
       covers: { category: "open", "raised-by": "bot", watched: false },
       effects: [{ close: "retracted" }],
     },
-    spot: { from: ["todo", "doing", "waiting"], by: ["observer"], effects: ["watch"] },
+    spot: {
+      from: ["todo", "doing", "waiting"],
+      by: ["observer"],
+      args: { aim: "target", reading: "status" },
+      effects: ["watch"],
+    },
   },
   relations: {
     "waits-on": { to: ["item", "entity", "artefact"], acyclic: true, inverse: "unblocks" },
     replaces: { to: ["item"], acyclic: true, by: ["raiser", "user"], closes: { state: "finished", outcome: "replaced" } },
     concerns: { to: ["entity", "artefact"] },
+  },
+  targets: {
+    job: {
+      of: "entity",
+      form: "job:<id>",
+      source: "shell",
+      statuses: {
+        going: { category: "open", reads: ["running"] },
+        finished: { category: "closed", reads: ["completed"], unblocks: true },
+        crashed: { category: "closed", reads: ["failed", "killed"], unblocks: true, warns: true },
+      },
+    },
+    ticket: {
+      of: "artefact",
+      form: "ticket:<owner>/<repo>#<number>",
+      source: "pull-request",
+      statuses: {
+        live: { category: "open", reads: ["OPEN"] },
+        landed: {
+          category: "closed",
+          reads: ["MERGED"],
+          resolves: { rel: "concerns", outcome: "completed", preset: "check" },
+        },
+        shut: {
+          category: "closed",
+          reads: ["CLOSED"],
+          resolves: { rel: "concerns", outcome: "abandoned", preset: "check" },
+        },
+      },
+    },
+    peer: { of: "entity", form: "peer:<id>", source: "session" },
+    note: { of: "record", form: "note:<id>", source: "task" },
   },
   derived: {
     blocked: { category: "open", "any-link": "waits-on", target: "open" },

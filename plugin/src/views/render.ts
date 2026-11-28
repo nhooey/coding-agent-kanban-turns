@@ -24,6 +24,7 @@ import { itemOfTarget, linkersByTarget, linkersIn } from "../items/links.ts";
 import type { Linkers } from "../items/links.ts";
 import { categoryOf } from "../items/predicates.ts";
 import { FIELD_TYPE, fieldOfType } from "../items/shapes.ts";
+import { statusOf } from "../items/statuses.ts";
 import {
   ARG_TYPE,
   CLOSED,
@@ -633,10 +634,14 @@ const isClosed = (seen: Seen, id: number): boolean => {
 const isLive = (seen: Seen, rel: string, to: number): boolean =>
   seen.model.relations[rel]?.closes !== undefined || !isClosed(seen, to);
 
-/** A link's target as a row names it: an item by its id, anything else by itself, with its live state where it has one. */
+/**
+ * A link's target as a row names it: an item by its id, anything else by
+ * itself, with its latest status where it has one, the board's joined by
+ * those the view knows from elsewhere, as the predicates read it.
+ */
 const targetText = (seen: Seen, to: string): string => {
   const id = itemOfTarget(to);
-  const status = id === undefined ? seen.view.statusOf?.(to) : undefined;
+  const status = id === undefined ? statusOf(seen.model, seen.view.board.statuses, to, seen.view.statuses) : undefined;
 
   return id !== undefined ? idText(seen, id) : status === undefined ? to : `${to} (${status})`;
 };

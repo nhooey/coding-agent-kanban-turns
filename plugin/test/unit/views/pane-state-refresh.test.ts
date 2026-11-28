@@ -13,9 +13,9 @@ import fc from "fast-check";
 
 import { countLine } from "../../../src/items/outstanding.ts";
 import { problemsOf, unseen } from "../../../src/items/raised.ts";
-import { INITIAL_PANE, shownOf, step } from "../../../src/views/pane-state.ts";
+import { INITIAL_PANE, mergedOf, shownOf, step } from "../../../src/views/pane-state.ts";
 import type { Event, Found, Stepped } from "../../../src/views/pane-state.ts";
-import type { Loaded, PaneState } from "../../../types/index.d.ts";
+import type { Loaded, PaneState, StatusRead, Turn } from "../../../types/index.d.ts";
 import { BOXES, EARLIER, ITEMS, RAISED, START, startArb } from "../../fixtures/submit.ts";
 import { optionItemsOf, settledRefsOf } from "../../fixtures/raised.ts";
 import { BAD_KEY, BROKEN, MISSING, usable } from "../../fixtures/settings.ts";
@@ -82,13 +82,23 @@ const OPEN = found(TRANSCRIPTS.open);
 const ANSWERED = found(TRANSCRIPTS.answered);
 const REASSESSED = found(TRANSCRIPTS.reassessed);
 const FAILED: Found = { problem: GONE };
-const merged = (refs: readonly string[], refresh?: number): Event => ({
-  type: "merged-found",
-  found: refs,
+const GITHUB = "external:github";
+const PULL_TARGET = `github:${PULL}`;
+/** `gh`'s statuses read, for a refresh's ask where `refresh` names it, else the outstanding tool's. */
+const statuses = (reads: readonly StatusRead[], refresh?: number, over: readonly string[] = TRANSCRIPTS.open.map((turn) => turn.id)): Event => ({
+  type: "statuses-found",
+  reads,
+  over,
   ...(refresh === undefined
     ? {}
     : { asked: { refresh, turns: TRANSCRIPTS.open, window: COUNTS.turns } }),
 });
+/** `gh` saying each of `refs` merged. */
+const merged = (refs: readonly string[], refresh?: number): Event =>
+  statuses(
+    refs.map((ref) => ({ target: `github:${ref}`, by: GITHUB, status: "merged", word: "MERGED" })),
+    refresh,
+  );
 
 /** The events that send `box` as press `press`, its draft then waiting on the engine. */
 const sending = (box: string, press = 1): readonly Event[] => [
@@ -128,7 +138,7 @@ describe("a refresh", () => {
     expect(last?.state.counts).toBe("📌 Outstanding: 🔍 1");
     expect(last?.effects).toEqual([
       {
-        kind: "ask-merged",
+        kind: "ask-statuses",
         refs: [PULL],
         timeoutMs: COUNTS["gh-timeout-ms"],
         asked: { refresh: 1, turns: TRANSCRIPTS.answered, window: COUNTS.turns },
@@ -280,35 +290,136 @@ describe("a turn's end's refresh", () => {
   });
 });
 
-describe("gh saying a pull request merged", () => {
+describe("gh saying a pull request merged or closed", () => {
   const shown = after([ASK, read(1, OPEN)]);
+  const knownMerged = (state: PaneState): readonly string[] => [...mergedOf(state, TRANSCRIPTS.open)];
+  const ids = (turns: readonly Turn[]) => turns.map((turn) => turn.id);
+  const [TURN = ""] = ids(TRANSCRIPTS.open);
+  /** `gh`'s read in the turn `turn`, stamped where the log held `held` of its entries. */
+  const stamped = (status: string, word: string, turn: string = TURN, held = 0): StatusRead => ({
+    target: PULL_TARGET,
+    by: GITHUB,
+    status,
+    word,
+    in: turn,
+    stood: { in: turn, held },
+  });
 
-  test("joins the known merges, and redraws the count line from the refresh's turns", () => {
+  test("closed, kept for the fold as first read, its count line and asks as before; open lets it go; merged moves it to the merge", () => {
+    const closed = after([statuses([stamped("closed", "CLOSED")], 1)], shown);
+    const again = after([statuses([stamped("closed", "CLOSED", TURN, 2)], 1)], closed);
+    const reopened = after([statuses([stamped("open", "OPEN", TURN, 3)], 1)], again);
+    const closedAgain = after([statuses([stamped("closed", "CLOSED", TURN, 4)], 1)], reopened);
+    const merged = after([statuses([stamped("merged", "MERGED", TURN, 3)], 1)], again);
+    const asked = (state: PaneState) =>
+      step(after([ASK], state), read(2, OPEN)).effects.flatMap((effect) => (effect.kind === "ask-statuses" ? effect.refs : []));
+
+    expect(closed.closed).toEqual([stamped("closed", "CLOSED")]);
+    expect(again.closed).toEqual(closed.closed);
+    expect(reopened.closed).toEqual([]);
+    expect(closedAgain.closed).toEqual([stamped("closed", "CLOSED", TURN, 4)]);
+    expect([merged.closed, merged.merged]).toEqual([[], [stamped("merged", "MERGED", TURN, 3)]]);
+    expect([closed, again, reopened, closedAgain].map((state) => [state.counts, knownMerged(state), asked(state)])).toEqual(
+      Array.from({ length: 4 }, () => [shown.counts, [], [PULL]]),
+    );
+    expect([merged.counts, knownMerged(merged), asked(merged)]).toEqual(["", [PULL], []]);
+  });
+
+  test("merged in another conversation, its stamp naming no turn read, isn't known: it's asked about again and kept as read now, beside the other's", () => {
+    const elsewhere = after([statuses([stamped("merged", "MERGED", "zzzz9999")], undefined, ["zzzz9999"])], shown);
+    const asked = step(after([ASK], elsewhere), read(2, OPEN)).effects.flatMap((effect) => (effect.kind === "ask-statuses" ? effect.refs : []));
+    const now = after([statuses([stamped("merged", "MERGED", TURN, 1)], 2)], after([ASK, read(2, OPEN)], elsewhere));
+
+    expect(elsewhere.merged).toEqual([stamped("merged", "MERGED", "zzzz9999")]);
+    expect(knownMerged(elsewhere)).toEqual([]);
+    expect(asked).toEqual([PULL]);
+    expect(now.merged).toEqual([stamped("merged", "MERGED", "zzzz9999"), stamped("merged", "MERGED", TURN, 1)]);
+    expect([knownMerged(now), now.counts]).toEqual([[PULL], ""]);
+    expect([...mergedOf(now, [{ ...TRANSCRIPTS.open[0], id: "zzzz9999" } as Turn])]).toEqual([PULL]);
+  });
+
+  test("merged, joins the pull requests known merged, kept as read, and redraws the count line from the refresh's turns", () => {
     const last = after([merged([PULL], 1)], shown);
 
-    expect(last.merged).toEqual([PULL]);
+    expect(knownMerged(last)).toEqual([PULL]);
+    expect(last.merged).toEqual([{ target: PULL_TARGET, by: GITHUB, status: "merged", word: "MERGED" }]);
     expect(last.counts).toBe(countLine(TRANSCRIPTS.open, COUNTS.turns, new Set([PULL])));
     expect(last.counts).toBe("");
+    expect(last.unread).toBe("");
+  });
+
+  test("closed, leaves the count line as it is, keeps nothing, and is asked about again at the next refresh", () => {
+    const last = after([statuses([{ target: PULL_TARGET, by: GITHUB, status: "closed", word: "CLOSED" }], 1)], shown);
+    const asked = step(after([ASK], last), read(2, OPEN)).effects;
+
+    expect(knownMerged(last)).toEqual([]);
+    expect(last.counts).toBe(shown.counts);
+    expect(asked.flatMap((effect) => (effect.kind === "ask-statuses" ? effect.refs : []))).toEqual([PULL]);
+  });
+
+  test("open, leaves the count line as it is", () => {
+    const last = after([statuses([{ target: PULL_TARGET, by: GITHUB, status: "open", word: "OPEN" }], 1)], shown);
+
+    expect(knownMerged(last)).toEqual([]);
+    expect(last.counts).toBe(shown.counts);
+  });
+
+  test("merged, is never asked about again, and keeps the first read of it", () => {
+    const first = after([merged([PULL], 1)], shown);
+    const again = after([statuses([{ target: PULL_TARGET, by: GITHUB, status: "merged", word: "MERGED", at: "2026-11-28T12:00:00Z" }], 1)], first);
+    const asked = step(after([ASK], first), read(2, OPEN)).effects;
+
+    expect(again.merged).toEqual(first.merged);
+    expect(asked.filter((effect) => effect.kind === "ask-statuses")).toEqual([]);
   });
 
   test("leaves the count line once a later refresh has been asked for, which reads the merge itself", () => {
     const later = after([ASK], shown);
     const last = after([merged([PULL], 1)], later);
 
-    expect(last.merged).toEqual([PULL]);
+    expect(knownMerged(last)).toEqual([PULL]);
     expect(last.counts).toBe(shown.counts);
     expect(after([read(2, OPEN)], last).counts).toBe("");
   });
 
-  test("from the outstanding tool, joins the known merges and leaves the count line", () => {
+  test("from the outstanding tool, joins the pull requests known merged and leaves the count line", () => {
     const last = after([merged([PULL])], shown);
 
-    expect(last.merged).toEqual([PULL]);
+    expect(knownMerged(last)).toEqual([PULL]);
     expect(last.counts).toBe(shown.counts);
   });
 
   test("naming nothing changes nothing", () => {
     expect(step(shown, merged([], 1))).toEqual({ state: shown, effects: [] });
+  });
+
+  test("that couldn't read a state closes nothing and says why, until a later answer reads it", () => {
+    const failed = after([statuses([{ target: PULL_TARGET, by: GITHUB, unreadable: "gh gave no state for it" }], 1)], shown);
+
+    expect(failed.counts).toBe(shown.counts);
+    expect(failed.merged).toEqual([]);
+    expect(failed.unread).toBe(
+      "Couldn't read the status of github:nhooey/kanban#21, so it closes nothing: gh gave no state for it.",
+    );
+    expect(after([merged([PULL], 1)], failed).unread).toBe("");
+  });
+
+  test("says what gh said of the whole call once, after why each target couldn't be read", () => {
+    const unread = (ref: string) => ({ target: `github:${ref}`, by: GITHUB, unreadable: "gh exited with 1 and gave no state for it" });
+    const failed = after(
+      [{ ...statuses([unread(PULL), unread("nhooey/kanban#22")], 1), said: "gh exited with 1: HTTP 502." } as Event],
+      shown,
+    );
+
+    expect(failed.unread.split("gh exited with 1: HTTP 502.")).toHaveLength(2);
+    expect(failed.unread.endsWith(" gh exited with 1: HTTP 502.")).toBe(true);
+    expect(failed.unread.startsWith("Couldn't read the status of")).toBe(true);
+  });
+
+  test("a refresh with nothing to ask gh about says nothing of what it couldn't read before", () => {
+    const failed = after([statuses([{ target: PULL_TARGET, by: GITHUB, unreadable: "gh gave no state for it" }], 1)], shown);
+
+    expect(after([ASK, read(2, REASSESSED)], failed).unread).toBe("");
   });
 });
 
@@ -484,7 +595,7 @@ describe("the refresh's invariants over random event sequences", () => {
 
   test("a gh answer redraws the count line only for the newest refresh asked for", () => {
     holds(({ before, event, stepped: { state } }) =>
-      event.type !== "merged-found" ||
+      event.type !== "statuses-found" ||
       state.counts === before.counts ||
       event.asked?.refresh === before.refresh.asked,
     );
@@ -492,7 +603,7 @@ describe("the refresh's invariants over random event sequences", () => {
 
   test("gh is asked only for the refresh whose result was just shown", () => {
     holds(({ stepped: { state, effects } }) =>
-      effects.every((e) => e.kind !== "ask-merged" || e.asked.refresh === state.refresh.shown),
+      effects.every((e) => e.kind !== "ask-statuses" || e.asked.refresh === state.refresh.shown),
     );
   });
 
@@ -532,8 +643,8 @@ describe("the refresh's invariants over random event sequences", () => {
     );
   });
 
-  test("the merges known only grow", () => {
-    holds(({ before, stepped: { state } }) => before.merged.every((ref) => state.merged.includes(ref)));
+  test("the pull requests known merged only grow, each kept as first read: a merge never reopens", () => {
+    holds(({ before, stepped: { state } }) => before.merged.every((read) => state.merged.includes(read)));
   });
 
   test("a raised item stays raised, but for another session's", () => {

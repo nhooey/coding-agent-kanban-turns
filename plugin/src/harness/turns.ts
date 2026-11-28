@@ -65,6 +65,10 @@ const entriesOf = (turn: Turn, texts: readonly Message[], evidence: string): rea
     .flatMap((message) => eventsOf(withoutDraftHeader(message.text)))
     .map(({ entry }) => ({ ...entry, in: turn.id, evidence }));
 
+/** The person's entries one of a turn's texts holds, in order, each `in` the turn and citing `evidence`; none where it isn't the person's own. */
+export const personEntriesOf = (turn: Turn, message: Message, evidence: string): readonly (EventOf | ItemWords)[] =>
+  entriesOf(turn, [message], evidence);
+
 /**
  * A turn with the person's entries its own texts hold among the events it
  * holds already, the agent's: its prompt's before them, as the prompt

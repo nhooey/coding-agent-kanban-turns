@@ -39,4 +39,4 @@ A dated report, `agents/reports/<date>-task-list-matches-pending.md`, `state: cu
 Checks:
 
 - the report exists, with the counts for each session;
-- [harness-observations-as-events](../open/harness-observations-as-events.md) and [item-tool-declares-events](../open/item-tool-declares-events.md) say which of the two they build, in the commit that adds the report.
+- [harness-observations-as-events](harness-observations-as-events.md) and [item-tool-declares-events](../open/item-tool-declares-events.md) say which of the two they build, in the commit that adds the report.

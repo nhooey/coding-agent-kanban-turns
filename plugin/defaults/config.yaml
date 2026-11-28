@@ -28,10 +28,21 @@ counts:
   # 0 or less reads every turn since that `reassess` turn, or since the
   # session began when there is none.
   turns: 20
-  # How long the one `gh api graphql` call that asks which of the Review
-  # items' pull requests merged may take, in milliseconds. A `gh` that
-  # takes longer, fails or is missing settles no Review item.
+  # How long the one `gh api graphql` call that asks the state of the
+  # Review items' pull requests may take, in milliseconds. A `gh` that
+  # takes longer, fails or is missing settles no Review item, and the
+  # pane says it couldn't read their state.
   gh-timeout-ms: 20000
+
+# The watches on what an item links to that's no item, such as a shell,
+# an agent or a pull request, whose reports reach the items as
+# observations.
+watch:
+  # How long, in minutes, a watch on an item an external actor owns may
+  # report nothing, since its last report or since the item was raised or
+  # given that owner where none came since, before the item is stale. 0
+  # or less: no item is ever stale.
+  stale-after-minutes: 60
 
 # The pane's keys, pressed while the pane holds the keyboard (as it
 # opens from /answers or the line above the prompt, or after a click).

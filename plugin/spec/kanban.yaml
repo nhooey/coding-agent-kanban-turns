@@ -136,7 +136,8 @@ lists:
 #     defaults: the item fields it sets, with their values;
 #     requires: what its item must carry: a list, every one of it, or
 #       `any-of`, any one of it; each a relation, a relation's inverse or
-#       an item field.
+#       an item field; held of an open item, and of one an event creates
+#       closed, which a reopen may open.
 #   fields: the item's fields, each with its type: `id`, `kind`, `preset`,
 #     `text`, `actor`, `turn`, `state`, `resolution`, `response`, `links`,
 #     or the list of its values. The primitives read `id`, `kind`,
@@ -151,7 +152,11 @@ lists:
 #   outcomes: payload: what a resolution with it carries: `none`, `answer`
 #     (letters, words or both), `text`, `link` or `item`.
 #   actors: the classes an actor is of; person: the class the `user` role
-#     names, the person's.
+#     names, the person's; observer: the class whose actors hold the
+#     `observer` role on an item for a target the item links to, each
+#     source of observations one actor of it, spelt the same each time,
+#     `external:claude-code` for the harness's records and the engine's
+#     reads, `external:github` for `gh`'s.
 #   events: what changes an item, by verb:
 #     scope: `item`, the default, or `session`, an event about no one item;
 #     from: the states it fires from, none for one that creates the item;
@@ -171,6 +176,15 @@ lists:
 #     args: the arguments it takes, each with its type: `outcome`,
 #       `payload`, `actor`, `items`, `link`, `words` or `evidence`, such as
 #       a command's output record or the actor's own check of the state;
+#       `target`, a link target of a type `targets` defines, and `status`,
+#       one of its type's statuses. An event that gives a target and no
+#       item is about every item that links to the target by a relation
+#       its type's watch rules act through, in a state it fires from, and
+#       is judged on each; with none, it records its evidence and changes
+#       nothing. An event that creates an item into a closed state records
+#       what's already settled, as the harness's own question, asked and
+#       answered in its picker, is: its item is born closed, and opens only
+#       as any closed item does, by the user's reopen;
 #     effects: what it does: `create` the item, from the item fields its
 #       arguments give by name over its preset's defaults; `set` a field from the
 #       argument of its name, or `unset` one; `link`, add or remove the
@@ -178,7 +192,9 @@ lists:
 #       each item an argument names; `link-from`, give each of them a
 #       `rel` link to the item; `close` with an outcome, or `close-with`
 #       the outcome an argument holds; `note`, keep its words on the item;
-#       `keep` the item through a reassess; `watch` a link target;
+#       `keep` the item through a reassess; `watch` the target its
+#       argument of type `target` names, reporting its status: the
+#       status's watch rule, in `targets`, may then resolve the item;
 #     covers: the items a session event is about, by a predicate.
 #   relations: what a link means, by name:
 #     to: the target types it may name: `item`, `entity` or `artefact`;
@@ -187,15 +203,50 @@ lists:
 #       it closes its target with; by: who may add a link of it, an actor
 #       holding one of these roles on the target item, any actor where
 #       absent.
+#   targets: what a link names that's no item, by its type, the name its
+#     target opens with before a colon:
+#     of: `entity`, a harness's, or `artefact`, a tracker's, as a
+#       relation's `to` names it; or `record`, which no relation names, a
+#       thing the harness records and no item may link to;
+#     form: its target's shape, the type's name, a colon and the parts
+#       its source fills between the literal characters, each `<part>`;
+#     source: what reports its status, which an adapter or a reader knows
+#       by this name, one type to a source: `shell`, `workflow`, `agent`,
+#       `monitor`, `wakeup`, `session`, `branch` or `task`, each filling
+#       `<id>`; `pull-request`, filling `<owner>`, `<repo>` and
+#       `<number>`; or `ci-run`, filling `<owner>`, `<repo>` and `<run>`;
+#     statuses: each status its source may report, with its category, a
+#       closed one final, so a closed status never reopens; `reads`, the
+#       words its source says it by, its own name where absent; and its
+#       watch rule, on a closed status alone: `unblocks`, the target reads
+#       as closed to the items it blocks, which it does as open otherwise;
+#       `warns`, its status clause says so; and `resolves`, the outcome,
+#       one with no payload, it closes each item of the `preset` that links
+#       to it by the relation `rel` with, by the observer, once for each
+#       item and target: when the status first comes, or, given already,
+#       when a link to the target by `rel` is added to the item; and only
+#       when every target the item links to by `rel`, of a type with a
+#       status that resolves the preset through `rel`, has a status that
+#       resolves it with the same outcome. A status given again, one added
+#       by a link of another relation, and one that has acted on the item
+#       already, as when a removed link is added back, resolve nothing, so
+#       an item the user opens again stays open. A type with no
+#       statuses, or none with a watch rule, is watched for its reports
+#       alone, which change nothing and watch no item.
 #   derived: fields worked out from the items, never stored, each a
 #     predicate that holds where each of its tests does: `state`, the
 #     item's state is; `category`, its state's category is; `raised-by` or
 #     `owner`, that actor's class is; `raised-in: latest-turn`; `any-link`,
-#     a link of that relation whose target's category is `target`;
+#     a link of that relation whose target's category is `target`, an
+#     item's by its state, another's closed where its latest status
+#     unblocks;
 #     `linked-from`, some item with a link of the relation `rel` to it,
 #     its owner of the class `owner` and its state of the `category`, each
-#     where given; `watch`, a watch on a link target, `any`, or `silent`
-#     for longer than the setting allows; `pending-event: accepted`, the
+#     where given; `watch`, a watch on a link target, `any`, or `silent`:
+#     no report on it since its last, or since the item was raised or
+#     last given an owner where none came since, for longer than the
+#     setting `watch.stale-after-minutes` allows, a time that's unknown
+#     never silent; `pending-event: accepted`, the
 #     draft's parse holds an accepted event for it; `covered-by`, a
 #     session event of that verb covers it, while its turn is `turn`,
 #     `unless` it had an event with that effect since; and a derived
@@ -281,6 +332,7 @@ item:
     withdrawn: { payload: none }
   actors: [user, agent, external]
   person: user
+  observer: external
   events:
     raise:
       from: []
@@ -365,7 +417,15 @@ item:
     observe:
       from: [open, active]
       by: [observer]
+      args: { target: target, status: status }
       effects: [watch]
+    record:
+      from: []
+      to: closed
+      by: [{ role: raiser, when: { actor: [external] } }]
+      when: { kind: [question] }
+      args: { payload: payload, cites: evidence }
+      effects: [create, { close: answered }]
   relations:
     blocked-by:
       to: [item, entity, artefact]
@@ -378,6 +438,111 @@ item:
       closes: { state: closed, outcome: superseded }
     about:
       to: [entity, artefact]
+  targets:
+    shell:
+      of: entity
+      form: "shell:<id>"
+      source: shell
+      statuses:
+        running: { category: open }
+        completed: { category: closed, unblocks: true }
+        failed: { category: closed, unblocks: true, warns: true }
+        killed:
+          category: closed
+          reads: [killed, stopped, cancelled]
+          unblocks: true
+          warns: true
+    workflow:
+      of: entity
+      form: "workflow:<id>"
+      source: workflow
+      statuses:
+        running: { category: open }
+        completed: { category: closed, unblocks: true }
+        failed: { category: closed, unblocks: true, warns: true }
+        killed:
+          category: closed
+          reads: [killed, stopped, cancelled]
+          unblocks: true
+          warns: true
+    agent:
+      of: entity
+      form: "agent:<id>"
+      source: agent
+      statuses:
+        pending: { category: open }
+        running: { category: open }
+        waiting: { category: open }
+        idle: { category: open }
+        completed: { category: closed, unblocks: true }
+        failed: { category: closed, unblocks: true, warns: true }
+        killed:
+          category: closed
+          reads: [killed, stopped, cancelled]
+          unblocks: true
+          warns: true
+    monitor:
+      of: entity
+      form: "monitor:<id>"
+      source: monitor
+      statuses:
+        running: { category: open }
+        fired: { category: closed, reads: [event], unblocks: true }
+        expired: { category: closed, reads: ["[Monitor expired"], unblocks: true }
+        stopped: { category: closed, reads: [stopped, killed, cancelled] }
+    wakeup:
+      of: entity
+      form: "wakeup:<id>"
+      source: wakeup
+      statuses:
+        scheduled: { category: open, reads: [ScheduleWakeup] }
+        fired: { category: closed, reads: [schedule_wakeup], unblocks: true }
+        stopped: { category: closed }
+    session:
+      of: entity
+      form: "session:<id>"
+      source: session
+    branch:
+      of: artefact
+      form: "branch:<id>"
+      source: branch
+    github:
+      of: artefact
+      form: "github:<owner>/<repo>#<number>"
+      source: pull-request
+      statuses:
+        open: { category: open, reads: [OPEN] }
+        merged:
+          category: closed
+          reads: [MERGED]
+          unblocks: true
+          resolves: { rel: about, outcome: done, preset: review }
+        closed:
+          category: closed
+          reads: [CLOSED]
+          warns: true
+          resolves: { rel: about, outcome: dropped, preset: review }
+    ci:
+      of: artefact
+      form: "ci:<owner>/<repo>/<run>"
+      source: ci-run
+      statuses:
+        running: { category: open, reads: [queued, in_progress, waiting, requested, pending] }
+        passed: { category: closed, reads: [success], unblocks: true }
+        failed:
+          category: closed
+          reads: [failure, cancelled, timed_out, startup_failure, action_required]
+          unblocks: true
+          warns: true
+    task:
+      of: record
+      form: "task:<id>"
+      source: task
+      statuses:
+        pending: { category: open }
+        in-progress: { category: open, reads: [in_progress] }
+        completed: { category: closed }
+        deleted: { category: closed }
   derived:
     blocked: { category: open, any-link: blocked-by, target: open }
     ready: { state: open, blocked: false }

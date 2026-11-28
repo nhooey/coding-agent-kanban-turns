@@ -632,6 +632,154 @@ describe("the build step's item section", () => {
   });
 });
 
+describe("the build step's link targets", () => {
+  const { shell, github, monitor } = item.targets;
+  const withTargets = (more: Readonly<Record<string, unknown>>) =>
+    problemsWith({ ...item, targets: { ...item.targets, ...more } });
+
+  test("refuses an observer who isn't an actor", () => {
+    expect(problemsWith({ ...item, observer: "tracker" })).toEqual([
+      inSpec("the observer, tracker, isn't one of the actors"),
+      inSpec("the event record raises a question already answered, yet an actor other than the observer may fire it"),
+    ]);
+  });
+
+  test("refuses a form that doesn't open with its type's name, or names parts its source doesn't fill", () => {
+    expect(withTargets({ shell: { ...shell, form: "bash:<id>" } })).toEqual([
+      inSpec("the target type shell's form, bash:<id>, doesn't open with its name and a colon"),
+    ]);
+    expect(withTargets({ shell: { ...shell, form: "shell:<name>" } })).toEqual([
+      inSpec("the target type shell's form names the parts name, where its source, shell, fills id"),
+    ]);
+    expect(withTargets({ github: { ...github, form: "github:<owner><repo>#<number>" } })).toEqual([
+      inSpec("the target type github's form, github:<owner><repo>#<number>, holds two parts with nothing between them, which no target parts"),
+    ]);
+  });
+
+  test("refuses a form outside the schema's shape, and a source no adapter or reader knows", () => {
+    expect(withTargets({ shell: { ...shell, form: "shell: <id>" } })).toContain(
+      inSpec('/item/targets/shell/form must match pattern "^[a-z]+(-[a-z]+)*:(<[a-z]+>|[^<>\\s])+$"'),
+    );
+    expect(withTargets({ shell: { ...shell, source: "pager" } })).toContain(
+      inSpec("/item/targets/shell/source must be equal to one of the allowed values"),
+    );
+  });
+
+  test("refuses a watch rule on an open status, and a word two statuses read", () => {
+    expect(withTargets({ shell: { ...shell, statuses: { ...shell.statuses, running: { category: "open", unblocks: true } } } })).toEqual([
+      inSpec("the target type shell's status running has a watch rule, yet is open: only a closed status, which never reopens, has one"),
+    ]);
+    expect(withTargets({ monitor: { ...monitor, statuses: { ...monitor.statuses, expired: { category: "closed", reads: ["killed"] } } } })).toEqual([
+      inSpec("the target type monitor reads killed as more than one status"),
+    ]);
+  });
+
+  test("refuses a resolve by a relation that takes no target of its type, or as an outcome no event lets the observer close an item of its preset with", () => {
+    const merged = github.statuses.merged;
+    const resolving = (resolves: unknown) => withTargets({ github: { ...github, statuses: { ...github.statuses, merged: { ...merged, resolves } } } });
+
+    expect(resolving({ rel: "supersedes", outcome: "done", preset: "review" })).toEqual([
+      inSpec("the target type github's status merged resolves by supersedes, which names no relation whose targets include an artefact"),
+    ]);
+    expect(resolving({ rel: "about", outcome: "withdrawn", preset: "review" })).toEqual([
+      inSpec("the target type github's status merged resolves as withdrawn, which no event lets the observer close an item of the preset review with"),
+    ]);
+    expect(resolving({ rel: "about", outcome: "lost", preset: "review" })).toEqual([
+      inSpec("the target type github's status merged resolves as lost, which no event lets the observer close an item of the preset review with"),
+    ]);
+  });
+
+  test("refuses a resolve that names no preset, or one the model doesn't name, or with an outcome that carries a payload", () => {
+    const merged = github.statuses.merged;
+    const resolving = (resolves: unknown) => withTargets({ github: { ...github, statuses: { ...github.statuses, merged: { ...merged, resolves } } } });
+
+    expect(resolving({ rel: "about", outcome: "done" })).toEqual([
+      inSpec("/item/targets/github/statuses/merged/resolves must have required property 'preset'"),
+    ]);
+    expect(resolving({ rel: "about", outcome: "done", preset: "chore" })).toEqual([
+      inSpec("the target type github's status merged resolves the preset chore, which the model doesn't name"),
+    ]);
+    expect(resolving({ rel: "about", outcome: "answered", preset: "decision" })).toEqual([
+      inSpec("the target type github's status merged resolves as answered, which carries a payload, answer, no report gives"),
+      inSpec("the target type github's status merged resolves as answered, which no event lets the observer close an item of the preset decision with"),
+    ]);
+  });
+
+  test("refuses a form that names a part twice, and two types one source reports", () => {
+    const { ci } = item.targets;
+
+    expect(withTargets({ ci: { ...ci, form: "ci:<owner>/<owner>/<run>" } })).toEqual([
+      inSpec("the target type ci's form names the part owner more than once"),
+    ]);
+    expect(withTargets({ job: { ...shell, form: "job:<id>" } })).toEqual([
+      inSpec("the target types shell and job are all reported by the source shell, which reports one type"),
+    ]);
+  });
+
+  test("refuses an observer of the person's class, a watch event another class may fire, and an observer that may close a question", () => {
+    expect(problemsWith({ ...item, observer: "user" })).toContain(inSpec("the observer, user, is the person's class"));
+    const byAgent = { role: "raiser", when: { actor: ["agent"] } };
+
+    expect(problemsWith({ ...item, events: { ...item.events, observe: { ...item.events.observe, by: ["observer", byAgent] } } })).toEqual([
+      inSpec("the event observe watches a target, yet a role other than the observer may fire it"),
+    ]);
+    expect(problemsWith({ ...item, events: { ...item.events, observe: { ...item.events.observe, by: ["observer", "user"] } } })).toContain(
+      inSpec("the event observe watches a target, yet a role other than the observer may fire it"),
+    );
+    expect(
+      problemsWith({ ...item, events: { ...item.events, withdraw: { ...item.events.withdraw, by: [...item.events.withdraw.by, "observer"] } } }),
+    ).toEqual([inSpec("the observer may close a question by withdraw, whose answer is the person's alone")]);
+  });
+
+  test("refuses every watch event another class may fire, a second one after the watch rule's among them", () => {
+    const byAgent = { role: "raiser", when: { actor: ["agent"] } };
+    const witness = { ...item.events.observe, by: ["observer", byAgent] };
+
+    expect(problemsWith({ ...item, events: { ...item.events, witness } })).toEqual([
+      inSpec("the event witness watches a target, yet a role other than the observer may fire it"),
+    ]);
+    expect(problemsWith({ ...item, events: { ...item.events, witness: item.events.observe } })).toEqual([]);
+  });
+
+  test("refuses a record of a question already answered that an actor other than the observer may fire", () => {
+    const record = item.events.record;
+
+    expect(problemsWith({ ...item, events: { ...item.events, record: { ...record, by: [{ role: "raiser", when: { actor: ["agent"] } }] } } })).toEqual([
+      inSpec("the event record raises a question already answered, yet an actor other than the observer may fire it"),
+    ]);
+    expect(problemsWith({ ...item, events: { ...item.events, record: { ...record, by: ["raiser"] } } })).toEqual([
+      inSpec("the event record raises a question already answered, yet an actor other than the observer may fire it"),
+    ]);
+  });
+
+  test("refuses statuses no event watches, by the watch effect and an argument of a target", () => {
+    const { observe: _observe, ...events } = item.events;
+
+    expect(problemsWith({ ...item, events })).toEqual([
+      inSpec("the target types have statuses, yet no event watches a target: none has the watch effect and takes an argument of the type target"),
+    ]);
+  });
+
+  test("compiles a target type added with a watch rule, as the fixture's own, in place of the one its source reported", () => {
+    const { wakeup: _wakeup, ...others } = item.targets;
+
+    expect(
+      problemsWith({
+        ...item,
+        targets: {
+          ...others,
+          clock: {
+            of: "entity",
+            form: "clock:<id>",
+            source: "wakeup",
+            statuses: { ticking: { category: "open" }, rang: { category: "closed", resolves: { rel: "about", outcome: "done", preset: "review" } } },
+          },
+        },
+      }),
+    ).toEqual([]);
+  });
+});
+
 describe("the spec's item section", () => {
   test("lets the raiser close a task as done on evidence, so a task whose command has run closes without the person", () => {
     expect(resolve.by).toContainEqual({

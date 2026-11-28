@@ -7,6 +7,7 @@ import fc from "fast-check";
 import type { Entry } from "../../src/items/board.ts";
 import { FIELD_TYPE, fieldOfType } from "../../src/items/shapes.ts";
 import type { Event } from "../../src/protocol/item-model.ts";
+import { RECORD, formParts, targetOf } from "../../src/protocol/targets.ts";
 import type { EventOf, ItemShape, ItemWords, Json } from "../../types/index.d.ts";
 
 /** The turns a random log's events are in, in log order. */
@@ -19,13 +20,27 @@ export const TURNS = ["a0000001", "a0000002", "a0000003", "a0000004"] as const;
  */
 const IDS = fc.oneof({ weight: 4, arbitrary: fc.integer({ min: 1, max: 4 }) }, { weight: 1, arbitrary: fc.integer({ min: 5, max: 9 }) });
 
+/** The value a sample target gives each part of its form: a number's a digit, any other a letter. */
+const SAMPLE_PARTS: Readonly<Record<string, string>> = { owner: "o", repo: "r", number: "1", run: "1", id: "x" };
+
+/** One target of each type the model gives, its parts filled in, those no relation names among them where `records` says so. */
+export const sampleTargets = (model: ItemShape, records = false): readonly string[] =>
+  Object.values(model.targets)
+    .filter((type) => records || type.of !== RECORD)
+    .map((type) => targetOf(type.form, Object.fromEntries(formParts(type.form).map((part) => [part, SAMPLE_PARTS[part] ?? "x"]))));
+
+/** Every status the model's target types hold, once. */
+const statusesOf = (model: ItemShape): readonly string[] => [
+  ...new Set(Object.values(model.targets).flatMap((type) => Object.keys(type.statuses ?? {}))),
+];
+
 /** A link of any relation the model holds, to an item or to a target that's no item. */
 const linkArb = (model: ItemShape): fc.Arbitrary<Json> =>
   fc.record({
     rel: fc.constantFrom(...Object.keys(model.relations)),
     to: fc.oneof(
       IDS.map((id) => `item:${id}`),
-      fc.constantFrom("github:o/r#1", "session:peer"),
+      fc.constantFrom(...sampleTargets(model)),
     ),
   });
 
@@ -37,7 +52,7 @@ const entityLinkArb = (model: ItemShape): fc.Arbitrary<Json> =>
         .filter(([, relation]) => (relation.to as readonly string[]).includes("entity"))
         .map(([rel]) => rel),
     ),
-    to: fc.constant("github:o/r#1"),
+    to: fc.constantFrom(...sampleTargets(model)),
   });
 
 /** The actors of a model: the person, and two of each other class, by id. */
@@ -69,7 +84,11 @@ const argOf = (model: ItemShape, type: string): fc.Arbitrary<Json> =>
             ? linkArb(model)
             : type === "words"
               ? fc.constant("a word on it")
-              : fc.constant("record-1");
+              : type === "target"
+                ? fc.constantFrom(...sampleTargets(model, true))
+                : type === "status"
+                  ? fc.constantFrom(...statusesOf(model), "unheard-of")
+                  : fc.constant("record-1");
 
 /** A response with two options, with or without a default. */
 const responseArb: fc.Arbitrary<Json> = fc.record(

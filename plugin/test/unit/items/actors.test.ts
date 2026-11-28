@@ -50,10 +50,24 @@ describe("rolesOf", () => {
     ]);
   });
 
-  test("gives no actor the observer's role, which no event's field names", () => {
+  test("gives no actor the observer's role on an item, but for a target the item links to", () => {
     expect(["user", "agent:main", "external:ci"].some((actor) => rolesOf(MODEL, item, actor).includes("observer"))).toBe(
       false,
     );
+  });
+
+  test("gives the observer's role to an actor of the observer class, for a target the item links to, and no other", () => {
+    const linking = { ...item, links: [{ rel: "blocked-by", to: "shell:b3f1" }] };
+    const observes = (actor: string, target: string) => rolesOf(MODEL, linking, actor, target).includes("observer");
+
+    expect([
+      observes("external:claude-code", "shell:b3f1"),
+      observes("external", "shell:b3f1"),
+      observes("external:claude-code", "shell:b9"),
+      observes("agent:main", "shell:b3f1"),
+      observes("user", "shell:b3f1"),
+    ]).toEqual([true, true, false, false, false]);
+    expect(rolesOf(RENAMED_ITEM, { ...linking, owner: "human" }, "outsider:x", "shell:b3f1")).toContain("observer");
   });
 });
 

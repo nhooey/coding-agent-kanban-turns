@@ -7,14 +7,18 @@
 
 import { NOTE, hasEffect } from "../protocol/item-model.ts";
 import type { SpecItem } from "../protocol/item-model.ts";
-import type { EventOf, ItemShape, ItemWords, Note } from "../../types/index.d.ts";
+import type { EventOf, ItemShape, ItemWords, Note, Settings } from "../../types/index.d.ts";
 import type { Board, Context } from "./board.ts";
 import { queued } from "./fold.ts";
 import { boardIndex, holdsIn } from "./predicates.ts";
 import { ARG } from "./shapes.ts";
 
+/** A minute, in milliseconds. */
+const MINUTE_MS = 60_000;
+
 /**
- * What a derived field reads besides the board: the link targets' statuses;
+ * What a derived field reads besides the board: the link targets' statuses
+ * known elsewhere, which join the board's own;
  * the pending events and the person's pending words about items, the
  * draft's parse; the turn that's running and the latest turn, by id; and
  * the time, with how long a watch may be silent.
@@ -60,6 +64,13 @@ export const derived = <M extends ItemShape = SpecItem>(
   view: View<M>,
 ): Readonly<Record<string, boolean>> =>
   derivedByItem(model, board, { ...view, queued: queued(model, board, view.pending ?? [], view) }).get(id) ?? {};
+
+/** How long a watch may report nothing before the item it's on is stale, in milliseconds, by the setting in minutes; none, so no item is ever stale, for a setting of 0 or less. */
+export const silenceOf = (settings: Settings): number | undefined => {
+  const minutes = settings.watch["stale-after-minutes"];
+
+  return minutes > 0 ? minutes * MINUTE_MS : undefined;
+};
 
 /**
  * The notes on the item `id`, oldest first: the words each accepted event

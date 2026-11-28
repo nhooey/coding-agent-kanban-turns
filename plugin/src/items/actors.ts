@@ -28,21 +28,26 @@ export const isActor = (model: ItemShape, value: unknown): value is string => {
 export const isNamed = (named: string, actor: string): boolean =>
   named === actor || named === classOf(actor);
 
-/** What an item is to an actor: who owns it and who raised it. */
-type Holder = Readonly<{ owner: string; "raised-by": string }>;
+/** What an item is to an actor: who owns it, who raised it, and what it links to. */
+type Holder = Readonly<{ owner: string; "raised-by": string; links?: readonly Readonly<{ to: string }>[] }>;
 
 /**
  * The roles an actor holds on an item: any actor's; the owner's where the
  * item's owner names it, a bare class naming any actor of it; the
  * raiser's where the actor is the one that raised the item, exactly, and
- * no other of its class; and the user's where its class is the person's. The observer's role, an actor whose watch on a link target
- * reports, has no source among an event's fields, so no actor holds it.
+ * no other of its class; the user's where its class is the person's; and
+ * the observer's, for a report on `target`, where its class is the
+ * model's observer class and the item links to that target. No actor
+ * observes an item but through a target it links to.
  */
-export const rolesOf = (model: ItemShape, item: Holder, actor: string): readonly string[] => [
+export const rolesOf = (model: ItemShape, item: Holder, actor: string, target?: string): readonly string[] => [
   ROLE.any,
   ...(isNamed(item.owner, actor) ? [ROLE.owner] : []),
   ...(item["raised-by"] === actor ? [ROLE.raiser] : []),
   ...(classOf(actor) === model.person ? [ROLE.user] : []),
+  ...(target !== undefined && classOf(actor) === model.observer && (item.links ?? []).some((link) => link.to === target)
+    ? [ROLE.observer]
+    : []),
 ];
 
 /** The roles an actor holds on the session, which no item's owner or raiser is: any actor's, and the user's where it's the person. */

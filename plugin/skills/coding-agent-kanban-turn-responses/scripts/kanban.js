@@ -6618,11 +6618,11 @@ var givenBy = (defaults) => {
   return "value" in parsed2 && "shape" in derived ? { shape: derived.shape, value: parsed2.value } : { problems: "problems" in derived ? derived.problems : [] };
 };
 var keyOf = ([key]) => key;
-var effectiveLines = (merged, defaults, user) => {
+var effectiveLines = (merged2, defaults, user) => {
   const fromUser = new Set(
     user?.value === void 0 ? [] : leaves(user.value).map(keyOf)
   );
-  return leaves(merged).map(
+  return leaves(merged2).map(
     ([key, value]) => `${key} = ${JSON.stringify(value)}  # ${fromUser.has(key) && user ? `user: ${user.path}` : `defaults: ${defaults.path}`}`
   );
 };
@@ -6646,13 +6646,13 @@ var loadedIn = (shape, defaultsValue, defaults, user) => {
   const sound = baseClashes.length === 0 ? base.value : void 0;
   const over = sound === void 0 || layer?.value === void 0 ? void 0 : mergedOver(sound, layer.value);
   const overClashes = over === void 0 ? [] : clashesIn(shape, over);
-  const merged = over !== void 0 && overClashes.length === 0 ? over : sound;
+  const merged2 = over !== void 0 && overClashes.length === 0 ? over : sound;
   return {
-    settings: merged === void 0 ? null : merged,
-    effective: merged === void 0 ? [] : effectiveLines(
-      merged,
+    settings: merged2 === void 0 ? null : merged2,
+    effective: merged2 === void 0 ? [] : effectiveLines(
+      merged2,
       defaults,
-      user && layer && merged === over ? { value: layer.value, path: user.path } : void 0
+      user && layer && merged2 === over ? { value: layer.value, path: user.path } : void 0
     ),
     problems: [
       ...base.problems,
@@ -6892,6 +6892,7 @@ var SPEC = {
       "external"
     ],
     "person": "user",
+    "observer": "external",
     "events": {
       "raise": {
         "from": [],
@@ -7223,8 +7224,41 @@ var SPEC = {
         "by": [
           "observer"
         ],
+        "args": {
+          "target": "target",
+          "status": "status"
+        },
         "effects": [
           "watch"
+        ]
+      },
+      "record": {
+        "from": [],
+        "to": "closed",
+        "by": [
+          {
+            "role": "raiser",
+            "when": {
+              "actor": [
+                "external"
+              ]
+            }
+          }
+        ],
+        "when": {
+          "kind": [
+            "question"
+          ]
+        },
+        "args": {
+          "payload": "payload",
+          "cites": "evidence"
+        },
+        "effects": [
+          "create",
+          {
+            "close": "answered"
+          }
         ]
       }
     },
@@ -7257,6 +7291,264 @@ var SPEC = {
           "entity",
           "artefact"
         ]
+      }
+    },
+    "targets": {
+      "shell": {
+        "of": "entity",
+        "form": "shell:<id>",
+        "source": "shell",
+        "statuses": {
+          "running": {
+            "category": "open"
+          },
+          "completed": {
+            "category": "closed",
+            "unblocks": true
+          },
+          "failed": {
+            "category": "closed",
+            "unblocks": true,
+            "warns": true
+          },
+          "killed": {
+            "category": "closed",
+            "reads": [
+              "killed",
+              "stopped",
+              "cancelled"
+            ],
+            "unblocks": true,
+            "warns": true
+          }
+        }
+      },
+      "workflow": {
+        "of": "entity",
+        "form": "workflow:<id>",
+        "source": "workflow",
+        "statuses": {
+          "running": {
+            "category": "open"
+          },
+          "completed": {
+            "category": "closed",
+            "unblocks": true
+          },
+          "failed": {
+            "category": "closed",
+            "unblocks": true,
+            "warns": true
+          },
+          "killed": {
+            "category": "closed",
+            "reads": [
+              "killed",
+              "stopped",
+              "cancelled"
+            ],
+            "unblocks": true,
+            "warns": true
+          }
+        }
+      },
+      "agent": {
+        "of": "entity",
+        "form": "agent:<id>",
+        "source": "agent",
+        "statuses": {
+          "pending": {
+            "category": "open"
+          },
+          "running": {
+            "category": "open"
+          },
+          "waiting": {
+            "category": "open"
+          },
+          "idle": {
+            "category": "open"
+          },
+          "completed": {
+            "category": "closed",
+            "unblocks": true
+          },
+          "failed": {
+            "category": "closed",
+            "unblocks": true,
+            "warns": true
+          },
+          "killed": {
+            "category": "closed",
+            "reads": [
+              "killed",
+              "stopped",
+              "cancelled"
+            ],
+            "unblocks": true,
+            "warns": true
+          }
+        }
+      },
+      "monitor": {
+        "of": "entity",
+        "form": "monitor:<id>",
+        "source": "monitor",
+        "statuses": {
+          "running": {
+            "category": "open"
+          },
+          "fired": {
+            "category": "closed",
+            "reads": [
+              "event"
+            ],
+            "unblocks": true
+          },
+          "expired": {
+            "category": "closed",
+            "reads": [
+              "[Monitor expired"
+            ],
+            "unblocks": true
+          },
+          "stopped": {
+            "category": "closed",
+            "reads": [
+              "stopped",
+              "killed",
+              "cancelled"
+            ]
+          }
+        }
+      },
+      "wakeup": {
+        "of": "entity",
+        "form": "wakeup:<id>",
+        "source": "wakeup",
+        "statuses": {
+          "scheduled": {
+            "category": "open",
+            "reads": [
+              "ScheduleWakeup"
+            ]
+          },
+          "fired": {
+            "category": "closed",
+            "reads": [
+              "schedule_wakeup"
+            ],
+            "unblocks": true
+          },
+          "stopped": {
+            "category": "closed"
+          }
+        }
+      },
+      "session": {
+        "of": "entity",
+        "form": "session:<id>",
+        "source": "session"
+      },
+      "branch": {
+        "of": "artefact",
+        "form": "branch:<id>",
+        "source": "branch"
+      },
+      "github": {
+        "of": "artefact",
+        "form": "github:<owner>/<repo>#<number>",
+        "source": "pull-request",
+        "statuses": {
+          "open": {
+            "category": "open",
+            "reads": [
+              "OPEN"
+            ]
+          },
+          "merged": {
+            "category": "closed",
+            "reads": [
+              "MERGED"
+            ],
+            "unblocks": true,
+            "resolves": {
+              "rel": "about",
+              "outcome": "done",
+              "preset": "review"
+            }
+          },
+          "closed": {
+            "category": "closed",
+            "reads": [
+              "CLOSED"
+            ],
+            "warns": true,
+            "resolves": {
+              "rel": "about",
+              "outcome": "dropped",
+              "preset": "review"
+            }
+          }
+        }
+      },
+      "ci": {
+        "of": "artefact",
+        "form": "ci:<owner>/<repo>/<run>",
+        "source": "ci-run",
+        "statuses": {
+          "running": {
+            "category": "open",
+            "reads": [
+              "queued",
+              "in_progress",
+              "waiting",
+              "requested",
+              "pending"
+            ]
+          },
+          "passed": {
+            "category": "closed",
+            "reads": [
+              "success"
+            ],
+            "unblocks": true
+          },
+          "failed": {
+            "category": "closed",
+            "reads": [
+              "failure",
+              "cancelled",
+              "timed_out",
+              "startup_failure",
+              "action_required"
+            ],
+            "unblocks": true,
+            "warns": true
+          }
+        }
+      },
+      "task": {
+        "of": "record",
+        "form": "task:<id>",
+        "source": "task",
+        "statuses": {
+          "pending": {
+            "category": "open"
+          },
+          "in-progress": {
+            "category": "open",
+            "reads": [
+              "in_progress"
+            ]
+          },
+          "completed": {
+            "category": "closed"
+          },
+          "deleted": {
+            "category": "closed"
+          }
+        }
       }
     },
     "derived": {
@@ -8098,10 +8390,11 @@ var closing = (open, tag) => {
 var withTag = (state, m) => {
   const closed = m[1]?.toLowerCase();
   const tag = (m[2] ?? "").toLowerCase();
+  const depth = state.open === void 0 ? 0 : state.open.top.depth + 1;
   return closed !== void 0 ? { ...state, open: closing(state.open, closed) } : {
-    found: { top: { tag, attrs: attrsOf(m[3] ?? "") }, below: state.found },
+    found: { top: { tag, attrs: attrsOf(m[3] ?? ""), depth }, below: state.found },
     count: state.count + 1,
-    open: m[4] === "/" ? state.open : { top: { at: state.count, tag }, below: state.open },
+    open: m[4] === "/" ? state.open : { top: { at: state.count, tag, depth }, below: state.open },
     parts: state.parts
   };
 };
@@ -8117,7 +8410,8 @@ var ownTexts = (parts) => {
     })
   );
 };
-var elements = (text) => {
+var elements = (text) => nestedElements(text).map(({ tag, attrs, text: own }) => ({ tag, attrs, text: own }));
+var nestedElements = (text) => {
   const tags = [...text.matchAll(TAG)];
   const ends = tags.map((m) => (m.index ?? 0) + m[0].length);
   const parsed2 = tags.reduce(
@@ -8129,10 +8423,11 @@ var elements = (text) => {
   );
   const done = withData(parsed2, unescaped(text.slice(ends.at(-1) ?? 0)));
   const texts = ownTexts(bottomFirst(done.parts));
-  return bottomFirst(done.found).map(({ tag, attrs }, at2) => ({
+  return bottomFirst(done.found).map(({ tag, attrs, depth }, at2) => ({
     tag,
     attrs,
-    text: (texts.get(at2) ?? "").trim()
+    text: (texts.get(at2) ?? "").trim(),
+    depth
   }));
 };
 var BRANCH_SHAPE = SPEC.subject.branch;
@@ -8156,8 +8451,11 @@ var ROLE = {
   user: "user",
   observer: "observer"
 };
+var CLOSED = "closed";
 var SESSION = "session";
 var CREATE = "create";
+var WATCH = "watch";
+var EVIDENCE_ARG = "evidence";
 var CONDITION_TESTS = ["kind", "outcome", "actor"];
 var roleOf = (entry) => typeof entry === "string" ? entry : entry.role;
 var whenOf = (entry) => typeof entry === "string" ? void 0 : entry.when;
@@ -8174,6 +8472,7 @@ var effectValues = (event, key) => effectObjects(event).flatMap((effect) => {
 var hasEffect = (event, primitive) => (event.effects ?? []).includes(primitive);
 var creates = (event) => hasEffect(event, CREATE);
 var closingArg = (event) => effectValues(event, "close-with")[0];
+var closesItem = (event) => effectValues(event, "close").length > 0 || closingArg(event) !== void 0;
 var isSession = (event) => event.scope === SESSION;
 var allowedBy = (event, roles, facts) => mayHold(event.when, facts) && event.by.some((entry) => roles.includes(roleOf(entry)) && mayHold(whenOf(entry), facts));
 var WORDS = { answer: "answer", note: "note" };
@@ -8201,6 +8500,411 @@ var answerRuleOf = (item) => Object.entries(item.events).flatMap(([verb, event])
   const payloadArg = argOfType(event, ARG_TYPE.payload);
   return isSession(event) || creates(event) || outcomeArg === void 0 || payloadArg === void 0 ? [] : Object.entries(item.outcomes).filter(([outcome, { payload }]) => payload === ANSWER_PAYLOAD && personMay(item, event, { outcome })).map(([outcome]) => ({ verb, outcome, outcomeArg, payloadArg }));
 }).at(0);
+
+// src/protocol/targets.ts
+var PAYLOAD_ARG2 = "payload";
+var TEXT_FIELD = "text";
+var RESPONSE_FIELD = "response";
+var KIND_FIELD = "kind";
+var OWNER_FIELD = "owner";
+var SEPARATOR = ":";
+var PART_OPEN = "<";
+var PART_CLOSE = ">";
+var TARGET_ARG = "target";
+var STATUS_ARG = "status";
+var SOURCE = {
+  shell: "shell",
+  workflow: "workflow",
+  agent: "agent",
+  monitor: "monitor",
+  wakeup: "wakeup",
+  session: "session",
+  branch: "branch",
+  task: "task",
+  pullRequest: "pull-request",
+  ciRun: "ci-run"
+};
+var ID_PART = "id";
+var PARTS = {
+  [SOURCE.shell]: [ID_PART],
+  [SOURCE.workflow]: [ID_PART],
+  [SOURCE.agent]: [ID_PART],
+  [SOURCE.monitor]: [ID_PART],
+  [SOURCE.wakeup]: [ID_PART],
+  [SOURCE.session]: [ID_PART],
+  [SOURCE.branch]: [ID_PART],
+  [SOURCE.task]: [ID_PART],
+  [SOURCE.pullRequest]: ["owner", "repo", "number"],
+  [SOURCE.ciRun]: ["owner", "repo", "run"]
+};
+var formTokens = (form) => {
+  const [head = "", ...rest] = form.split(PART_OPEN);
+  return [
+    { literal: head },
+    ...rest.flatMap((piece) => {
+      const close = piece.indexOf(PART_CLOSE);
+      return close < 0 ? [{ literal: `${PART_OPEN}${piece}` }] : [{ part: piece.slice(0, close) }, { literal: piece.slice(close + PART_CLOSE.length) }];
+    })
+  ].filter((token) => !("literal" in token) || token.literal !== "");
+};
+var partsOf = (form, target) => {
+  const tokens = formTokens(form);
+  const read = tokens.reduce((sofar, token, n) => {
+    const next = tokens[n + 1];
+    const end = sofar === void 0 || "literal" in token ? -1 : next === void 0 ? target.length : "literal" in next ? target.indexOf(next.literal, sofar.at) : -1;
+    return sofar === void 0 ? void 0 : "literal" in token ? target.startsWith(token.literal, sofar.at) ? { at: sofar.at + token.literal.length, parts: sofar.parts } : void 0 : end <= sofar.at ? void 0 : { at: end, parts: { ...sofar.parts, [token.part]: target.slice(sofar.at, end) } };
+  }, { at: 0, parts: {} });
+  return read === void 0 || read.at !== target.length ? void 0 : read.parts;
+};
+var targetOf = (form, parts) => formTokens(form).map((token) => "literal" in token ? token.literal : parts[token.part] ?? "").join("");
+var typeOf = (model, target) => {
+  const at2 = target.indexOf(SEPARATOR);
+  const name = at2 < 0 ? "" : target.slice(0, at2);
+  const type = Object.hasOwn(model.targets, name) ? model.targets[name] : void 0;
+  return type === void 0 || partsOf(type.form, target) === void 0 ? void 0 : name;
+};
+var targetType = (model, target) => {
+  const name = typeOf(model, target);
+  return name === void 0 ? void 0 : model.targets[name];
+};
+var typesOf = (model, source) => Object.entries(model.targets).filter(([, type]) => type.source === source).map(([name]) => name);
+var sourceTarget = (model, source, parts) => {
+  const [name] = typesOf(model, source);
+  const type = name === void 0 ? void 0 : model.targets[name];
+  return type === void 0 ? void 0 : targetOf(type.form, parts);
+};
+var statusOfWord = (type, word) => Object.entries(type.statuses ?? {}).find(([name, status]) => (status.reads ?? [name]).includes(word))?.[0];
+var watchRuleOf = (model) => Object.entries(model.events).flatMap(([verb, rule]) => {
+  const args = Object.entries(rule.args ?? {});
+  const target = args.find(([, type]) => type === TARGET_ARG)?.[0];
+  const status = args.find(([, type]) => type === STATUS_ARG)?.[0];
+  return !hasEffect(rule, WATCH) || target === void 0 || closesItem(rule) || effectObjects(rule).length > 0 ? [] : [{ verb, target, ...status === void 0 ? {} : { status } }];
+}).at(0);
+var observation = (model, observed) => {
+  const rule = watchRuleOf(model);
+  return rule === void 0 ? void 0 : {
+    verb: rule.verb,
+    by: observed.by,
+    in: observed.in,
+    ...observed.at === void 0 ? {} : { at: observed.at },
+    args: {
+      [rule.target]: observed.target,
+      ...observed.status === void 0 || rule.status === void 0 ? {} : { [rule.status]: observed.status }
+    },
+    ...observed.evidence === void 0 ? {} : { evidence: observed.evidence }
+  };
+};
+var observerOf = (model, source) => `${model.observer}${SEPARATOR}${source}`;
+var fieldOf = (model, type) => Object.entries(model.fields).find(([, of]) => of === type)?.[0];
+var argOf = (args, type) => Object.entries(args ?? {}).find(([, of]) => of === type)?.[0];
+var recordRuleOf = (model) => {
+  const summary = fieldOf(model, TEXT_FIELD);
+  const response = fieldOf(model, RESPONSE_FIELD);
+  return Object.entries(model.events).flatMap(([verb, rule]) => {
+    const outcome = effectValues(rule, "close")[0];
+    const payload = argOf(rule.args, PAYLOAD_ARG2);
+    const kind = Object.entries(model.kinds).find(
+      ([name, shape]) => shape.words === ANSWER_WORDS && outcome !== void 0 && shape.outcomes.includes(outcome) && mayHold(rule.when, { kind: name })
+    )?.[0];
+    const onlyObserved = rule.by.length > 0 && rule.by.every((entry) => {
+      const actors = whenOf(entry)?.actor ?? [];
+      return actors.length > 0 && actors.every((actor) => actor === model.observer);
+    });
+    return !creates(rule) || rule.to === void 0 || model.states[rule.to]?.category !== CLOSED || outcome === void 0 || model.outcomes[outcome]?.payload !== ANSWER_PAYLOAD || payload === void 0 || kind === void 0 || summary === void 0 || response === void 0 || !onlyObserved ? [] : [{ verb, kind, payload, cites: argOf(rule.args, EVIDENCE_ARG), summary, response }];
+  }).at(0);
+};
+var answeredQuestion = (model, answered, letters) => {
+  const rule = recordRuleOf(model);
+  const span = letters.last.charCodeAt(0) - letters.first.charCodeAt(0) + 1;
+  const lettered = firstLetters(letters.first, Math.min(answered.options.length, Math.max(span, 0)));
+  const options = answered.options.map((name, n) => ({ letter: lettered[n] ?? "", name }));
+  return rule === void 0 || answered.options.length > span ? void 0 : {
+    verb: rule.verb,
+    by: answered.by,
+    in: answered.in,
+    ...answered.at === void 0 ? {} : { at: answered.at },
+    args: {
+      [KIND_FIELD]: rule.kind,
+      [OWNER_FIELD]: model.person,
+      [rule.summary]: answered.question,
+      ...answered.options.length === 0 ? {} : { [rule.response]: { picks: answered.picks, options } },
+      [rule.payload]: { words: answered.answer }
+    },
+    ...answered.evidence === void 0 ? {} : { evidence: answered.evidence }
+  };
+};
+
+// src/harness/observations.ts
+var HARNESS = "claude-code";
+var STARTED_BY = {
+  Bash: SOURCE.shell,
+  Agent: SOURCE.agent,
+  Task: SOURCE.agent,
+  Monitor: SOURCE.monitor,
+  Workflow: SOURCE.workflow
+};
+var TASK_UPDATE = "TaskUpdate";
+var SCHEDULE_WAKEUP = "ScheduleWakeup";
+var ASK_USER = "AskUserQuestion";
+var WAKEUP_SOURCE = "schedule_wakeup";
+var WAITING_OPENS = 'Agent "';
+var WAITING_ENDS = '" is waiting on its own background work';
+var isStillWaiting = (summary, description) => {
+  const named2 = description === void 0 ? void 0 : `${WAITING_OPENS}${description}`;
+  return named2 !== void 0 && summary.startsWith(`${named2}"`) ? summary.startsWith(`${named2}${WAITING_ENDS}`) : summary.startsWith(WAITING_OPENS) && summary.includes(WAITING_ENDS, WAITING_OPENS.length);
+};
+var MONITOR_ENDED = "[Monitor expired";
+var MONITOR_EVENT = "event";
+var NOTIFICATION_STAMPS = ["task_notification", "task-notification"];
+var PEER_STAMPS = ["peer"];
+var NOTIFICATION = "task-notification";
+var AGENT_MESSAGE = "agent-message";
+var SESSION_MESSAGE = "cross-session-message";
+var EVENT = "event";
+var SUMMARY = "summary";
+var FIELDS_END = [SUMMARY, "result", EVENT, NOTIFICATION];
+var isOwn = (record) => record.isSidechain !== true;
+var blocksOf = (record) => {
+  const content = field(record.message, "content");
+  return Array.isArray(content) ? content : [];
+};
+var textField = (value, name) => {
+  const found2 = field(value, name);
+  return typeof found2 === "string" ? found2 : void 0;
+};
+var callsOf = (record) => record.type === "assistant" && isOwn(record) ? blocksOf(record).flatMap((block) => {
+  const id = textField(block, "id");
+  const name = textField(block, "name");
+  return field(block, "type") === "tool_use" && id !== void 0 && name !== void 0 ? [{ id, call: { name, input: field(block, "input") } }] : [];
+}) : [];
+var isWakeup = (record) => record.type === "user" && isOwn(record) && record.wakeupSource === WAKEUP_SOURCE;
+var appended = (levels, added) => {
+  const last = levels.at(-1);
+  return last !== void 0 && last.length <= added.length ? appended(levels.slice(0, -1), [...last, ...added]) : [...levels, added];
+};
+var keyedIn = (levels, key) => levels.findLast((level) => level.has(key))?.get(key);
+var withKeyed = (levels, key, value) => {
+  const merged2 = (sofar, level) => {
+    const last = sofar.at(-1);
+    return last !== void 0 && last.size <= level.size ? merged2(sofar.slice(0, -1), new Map([...last, ...level])) : [...sofar, level];
+  };
+  return merged2(levels, /* @__PURE__ */ new Map([[key, value]]));
+};
+var refusedOf = (records) => new Set(
+  records.flatMap(
+    (record) => record.type === "user" && isOwn(record) ? blocksOf(record).flatMap((block) => {
+      const id = textField(block, "tool_use_id");
+      return field(block, "type") === "tool_result" && field(block, "is_error") === true && id !== void 0 ? [id] : [];
+    }) : []
+  )
+);
+var timeOf = (record) => {
+  const time = typeof record.timestamp === "string" ? Date.parse(record.timestamp) : Number.NaN;
+  return Number.isFinite(time) ? time : void 0;
+};
+var dueOf = (made, input) => {
+  const delay = field(input, "delaySeconds");
+  return made === void 0 || typeof delay !== "number" || !Number.isFinite(delay) ? void 0 : made + delay * 1e3;
+};
+var firingsOf = (records) => {
+  const wakeups = records.filter(isWakeup);
+  const first = new Map(
+    wakeups.flatMap((record) => typeof record.promptId === "string" ? [[record.promptId, record]] : []).toReversed()
+  );
+  return new Set(wakeups.filter((record) => typeof record.promptId !== "string" || first.get(record.promptId) === record));
+};
+var freeFrom = (at2, until, isTaken) => at2 < until && isTaken(at2) ? freeFrom(at2 + 1, until, isTaken) : at2;
+var wakeupsOf = (records, refused2) => {
+  const firings = firingsOf(records);
+  const steps = records.flatMap((record) => {
+    const time = timeOf(record);
+    return [
+      ...callsOf(record).filter(({ id, call }) => call.name === SCHEDULE_WAKEUP && !refused2.has(id)).map(({ id, call }) => {
+        const prompt = textField(call.input, "prompt");
+        const due = dueOf(time, call.input);
+        return { call: id, ...prompt === void 0 ? {} : { prompt }, ...due === void 0 ? {} : { due } };
+      }),
+      ...firings.has(record) ? [{ fired: record, text: textOf(record), ...time === void 0 ? {} : { when: time } }] : []
+    ];
+  });
+  const scheduled = steps.flatMap((step2) => "call" in step2 ? [step2] : []);
+  const made = (sofar, prompt) => ({
+    ...sofar,
+    seen: sofar.seen + 1,
+    pending: prompt === void 0 ? sofar.pending : withKeyed(sofar.pending, prompt, [...keyedIn(sofar.pending, prompt) ?? [], sofar.seen])
+  });
+  const fire = (sofar, fired, text, when) => {
+    const isTaken = (at2) => keyedIn(sofar.taken, String(at2)) !== void 0;
+    const free = keyedIn(sofar.pending, text) ?? [];
+    const timed2 = when === void 0 ? [] : free.filter((at2) => scheduled[at2]?.due !== void 0);
+    const distance = (at2) => Math.abs((scheduled[at2]?.due ?? 0) - (when ?? 0));
+    const nearest = timed2.reduce((best, at2) => best === void 0 || distance(at2) < distance(best) ? at2 : best, void 0);
+    const head = freeFrom(sofar.head, sofar.seen, isTaken);
+    const call = nearest ?? free[0] ?? (head < sofar.seen ? head : void 0);
+    const id = call === void 0 ? void 0 : scheduled[call]?.call;
+    const prompt = call === void 0 ? void 0 : scheduled[call]?.prompt;
+    const left = prompt === void 0 ? [] : (keyedIn(sofar.pending, prompt) ?? []).filter((at2) => at2 !== call);
+    return call === void 0 || id === void 0 ? { ...sofar, head } : {
+      seen: sofar.seen,
+      head: call === head ? head + 1 : head,
+      pending: prompt === void 0 ? sofar.pending : withKeyed(sofar.pending, prompt, left),
+      taken: withKeyed(sofar.taken, String(call), true),
+      pairs: appended(sofar.pairs, [[fired, id]])
+    };
+  };
+  const read = steps.reduce(
+    (sofar, step2) => "call" in step2 ? made(sofar, step2.prompt) : fire(sofar, step2.fired, step2.text, step2.when),
+    { seen: 0, head: 0, pending: [], taken: [], pairs: [] }
+  );
+  return new Map(read.pairs.flat());
+};
+var noticeOf = (text) => {
+  const found2 = text.includes("<") ? nestedElements(text) : [];
+  const close = found2.findIndex((element, n) => n > 0 && element.depth === 0);
+  const own = found2.slice(1, close < 0 ? found2.length : close).filter((element) => element.depth === 1);
+  const end = own.findIndex((element) => FIELDS_END.includes(element.tag));
+  const fields = own.slice(0, end < 0 ? own.length : end);
+  const id = fieldText(fields, "task-id") ?? "";
+  const callId = fieldText(fields, "tool-use-id") ?? "";
+  const event = own.find((element) => element.tag === EVENT)?.text;
+  return found2[0]?.tag !== NOTIFICATION || id === "" ? void 0 : {
+    id,
+    ...callId === "" ? {} : { callId },
+    fields,
+    ...event === void 0 ? {} : { event },
+    summary: own.find((element) => element.tag === SUMMARY)?.text ?? ""
+  };
+};
+var startedSource = (calls, id) => {
+  const call = id === void 0 ? void 0 : calls.get(id);
+  return call === void 0 ? void 0 : STARTED_BY[call.name];
+};
+var isNotification = (record) => isOwn(record) && NOTIFICATION_STAMPS.includes(stampOf(record));
+var repeatsOf = (records, calls) => {
+  const notices = records.flatMap((record, at2) => {
+    const notice = isNotification(record) ? noticeOf(textOf(record)) : void 0;
+    return notice === void 0 ? [] : [{ record, at: at2, notice }];
+  });
+  const named2 = new Map(
+    notices.flatMap(({ at: at2, notice }) => {
+      const source = startedSource(calls, notice.callId);
+      return source === void 0 || notice.callId === void 0 ? [] : [[notice.id, { at: at2, source, call: notice.callId }]];
+    }).toReversed()
+  );
+  return new Map(
+    notices.flatMap(({ record, at: at2, notice }) => {
+      const first = named2.get(notice.id);
+      return notice.callId === void 0 && first !== void 0 && first.at < at2 ? [[record, { source: first.source, call: first.call }]] : [];
+    })
+  );
+};
+var callsIn = (records) => {
+  const calls = new Map(records.flatMap((record) => callsOf(record).map(({ id, call }) => [id, call])));
+  const refused2 = refusedOf(records);
+  return { calls, refused: refused2, wakeups: wakeupsOf(records, refused2), repeats: repeatsOf(records, calls) };
+};
+var textOf = (record) => {
+  const content = field(record.message, "content");
+  const queued = field(record.attachment, "prompt");
+  return typeof queued === "string" ? queued : typeof content === "string" ? content : blocksOf(record).flatMap((block) => field(block, "type") === "text" ? [textField(block, "text") ?? ""] : []).join("\n");
+};
+var isQueued = (record) => record.type === "attachment" && field(record.attachment, "type") === "queued_command";
+var stampOf = (record) => isQueued(record) ? field(field(record.attachment, "origin"), "kind") : record.type === "user" ? record.turnOrigin : void 0;
+var stampedName = (record) => textField(isQueued(record) ? field(record.attachment, "origin") : record.origin, "name");
+var fieldText = (fields, tag) => fields.find((element) => element.tag === tag)?.text;
+var notifiedWord = (notice, source, description) => {
+  const status = fieldText(notice.fields, "status");
+  return status !== void 0 && status !== "" ? source === SOURCE.agent && isStillWaiting(notice.summary, description) ? void 0 : status : notice.event === void 0 ? void 0 : notice.event.startsWith(MONITOR_ENDED) ? MONITOR_ENDED : MONITOR_EVENT;
+};
+var notified = (record, calls) => {
+  const notice = noticeOf(textOf(record));
+  const repeat = notice === void 0 || notice.callId !== void 0 ? void 0 : calls.repeats.get(record);
+  const callId = notice?.callId ?? repeat?.call;
+  const source = notice === void 0 ? void 0 : notice.callId === void 0 ? repeat?.source : startedSource(calls.calls, notice.callId);
+  const description = callId === void 0 ? void 0 : textField(calls.calls.get(callId)?.input, "description");
+  const word = notice === void 0 || source === void 0 ? void 0 : notifiedWord(notice, source, description);
+  return notice === void 0 || source === void 0 ? [] : [{ source, id: notice.id, ...word === void 0 ? {} : { word } }];
+};
+var messaged = (text, record) => {
+  const head = (text.includes("<") ? elements(text) : [])[0];
+  const agent = head?.tag === AGENT_MESSAGE ? head.attrs["from"] : void 0;
+  const session = head?.tag === SESSION_MESSAGE ? stampedName(record) : void 0;
+  const sender = [
+    ...agent === void 0 || agent === "" ? [] : [{ source: SOURCE.agent, id: agent }],
+    ...session === void 0 || session === "" ? [] : [{ source: SOURCE.session, id: session }]
+  ];
+  return sender.length === 0 ? [] : [...sender, ...[...new Set(branchSpans(head?.text ?? ""))].map((branch) => ({ source: SOURCE.branch, id: branch }))];
+};
+var taskIdOf = (input) => {
+  const id = field(input, "taskId");
+  return typeof id === "string" && id !== "" ? id : typeof id === "number" && Number.isSafeInteger(id) ? String(id) : void 0;
+};
+var calledSaid = (refused2) => ({ id, call }) => {
+  const taskId = taskIdOf(call.input);
+  const status = textField(call.input, "status");
+  return call.name === TASK_UPDATE && taskId !== void 0 ? [{ source: SOURCE.task, id: taskId, ...status === void 0 ? {} : { word: status } }] : call.name === SCHEDULE_WAKEUP && !refused2.has(id) ? [{ source: SOURCE.wakeup, id, word: SCHEDULE_WAKEUP }] : [];
+};
+var firedSaid = (record, calls) => {
+  const id = calls.wakeups.get(record);
+  return id === void 0 ? [] : [{ source: SOURCE.wakeup, id, word: WAKEUP_SOURCE }];
+};
+var saidBy = (record, calls) => {
+  const stamp = stampOf(record);
+  return [
+    ...callsOf(record).flatMap(calledSaid(calls.refused)),
+    ...firedSaid(record, calls),
+    ...NOTIFICATION_STAMPS.includes(stamp) ? notified(record, calls) : PEER_STAMPS.includes(stamp) ? messaged(textOf(record), record) : []
+  ];
+};
+var cited = (record) => ({
+  ...typeof record.timestamp === "string" && record.timestamp !== "" ? { at: record.timestamp } : {},
+  ...typeof record.uuid === "string" && record.uuid !== "" ? { evidence: record.uuid } : {}
+});
+var observedOf = (model, said2, record, turn) => {
+  const target = sourceTarget(model, said2.source, { [ID_PART]: said2.id });
+  const type = target === void 0 ? void 0 : targetType(model, target);
+  const status = type === void 0 || said2.word === void 0 ? void 0 : statusOfWord(type, said2.word);
+  return target === void 0 || type === void 0 ? void 0 : observation(model, {
+    target,
+    ...status === void 0 ? {} : { status },
+    by: observerOf(model, HARNESS),
+    in: turn,
+    ...cited(record)
+  });
+};
+var resultText = (content) => typeof content === "string" ? content : Array.isArray(content) ? content.flatMap((block) => field(block, "type") === "text" ? [textField(block, "text") ?? ""] : []).join("\n") : "";
+var labelsOf = (options) => (Array.isArray(options) ? options : []).flatMap((option) => {
+  const label = textField(option, "label");
+  return label === void 0 || label === "" ? [] : [label];
+});
+var questionsOf = (input) => {
+  const questions = field(input, "questions");
+  return (Array.isArray(questions) ? questions : []).flatMap((each) => {
+    const question = textField(each, "question");
+    return question === void 0 || question === "" ? [] : [{ question, options: labelsOf(field(each, "options")), picks: field(each, "multiSelect") === true ? "any" : "one" }];
+  });
+};
+var QUESTIONS_JOINED = "; ";
+var recordedOf = (questions) => questions.length <= 1 ? questions : [{ question: questions.map((asked) => asked.question).join(QUESTIONS_JOINED), options: [], picks: "one" }];
+var answeredIn = (model, record, calls, turn) => record.type === "user" ? blocksOf(record).flatMap((block) => {
+  const call = calls.calls.get(textField(block, "tool_use_id") ?? "");
+  const answer2 = resultText(field(block, "content"));
+  return field(block, "type") !== "tool_result" || field(block, "is_error") === true || call?.name !== ASK_USER || answer2 === "" ? [] : recordedOf(questionsOf(call.input)).flatMap((asked) => {
+    const event = answeredQuestion(
+      model,
+      { ...asked, answer: answer2, by: observerOf(model, HARNESS), in: turn, ...cited(record) },
+      SPEC.reference.letters
+    );
+    return event === void 0 ? [] : [event];
+  });
+}) : [];
+var observationsOf = (model, record, calls, turn) => isOwn(record) ? [
+  ...saidBy(record, calls).flatMap((said2) => {
+    const event = observedOf(model, said2, record, turn);
+    return event === void 0 ? [] : [event];
+  }),
+  ...answeredIn(model, record, calls, turn)
+] : [];
 
 // src/protocol/picks.ts
 var LETTERS2 = SPEC.reference.letters;
@@ -8397,7 +9101,7 @@ var eventsIn = (model, grammar, text) => readLines(grammar, wordsOf(model), text
 var eventsOf = (text) => eventsIn(SPEC.item, GRAMMAR, text);
 
 // src/harness/turns.ts
-var isOwn = (owner) => owner === "user" || owner === "this-plugin";
+var isOwn2 = (owner) => owner === "user" || owner === "this-plugin";
 var DRAFT_HEADER = new RegExp(
   String.raw`^${escaped(PLUGIN)}(?:@[\w.-]+)?:\r?\n`
 );
@@ -8407,17 +9111,10 @@ var textsOf = (turn) => [
   ...turn.messages
 ];
 var ownLinesOf = (turns) => turns.flatMap(
-  (turn, n) => n === 0 ? [] : textsOf(turn).filter((message) => isOwn(message.owner)).flatMap((message) => withoutDraftHeader(message.text).split("\n")).map((line) => ({ line, at: n - 1, sent: turn.id }))
+  (turn, n) => n === 0 ? [] : textsOf(turn).filter((message) => isOwn2(message.owner)).flatMap((message) => withoutDraftHeader(message.text).split("\n")).map((line) => ({ line, at: n - 1, sent: turn.id }))
 );
-var entriesOf = (turn, texts, evidence) => texts.filter((message) => isOwn(message.owner)).flatMap((message) => eventsOf(withoutDraftHeader(message.text))).map(({ entry }) => ({ ...entry, in: turn.id, evidence }));
-var withPersonEvents = (turn, evidence) => {
-  const events = [
-    ...entriesOf(turn, [turn.prompt], evidence),
-    ...turn.events ?? [],
-    ...entriesOf(turn, turn.messages, evidence)
-  ];
-  return events.length === 0 ? turn : { ...turn, events };
-};
+var entriesOf = (turn, texts, evidence) => texts.filter((message) => isOwn2(message.owner)).flatMap((message) => eventsOf(withoutDraftHeader(message.text))).map(({ entry }) => ({ ...entry, in: turn.id, evidence }));
+var personEntriesOf = (turn, message, evidence) => entriesOf(turn, [message], evidence);
 var UTF8 = new TextDecoder();
 var NOT_DECODED = { text: "", carry: new Uint8Array() };
 var COMMANDS = Object.fromEntries(
@@ -8474,7 +9171,7 @@ var commandOf = (prompt) => {
   return commandOfWord(commandWords(text)[0] ?? "") ?? lastLineCommand(text);
 };
 var reassessStart = (turns) => Math.max(turns.findLastIndex(isReassessTurn), 0);
-var isReassessTurn = (turn) => isOwn(turn.prompt.owner) && commandOf(turn.prompt.text) === REASSESS;
+var isReassessTurn = (turn) => isOwn2(turn.prompt.owner) && commandOf(turn.prompt.text) === REASSESS;
 var reassessStarts = (turns) => {
   const reassesses = turns.map(isReassessTurn);
   return reassesses.map(
@@ -8504,14 +9201,13 @@ var DONE_STATUSES = [
   "stopped",
   "cancelled"
 ];
-var STILL_WAITING = "is waiting on its own background work";
-var MONITOR_ENDED = "[Monitor expired";
+var MONITOR_ENDED2 = "[Monitor expired";
 var QUOTED = /"([^"]+)"/g;
 var recordsOf = (text) => text.split("\n").flatMap((line) => {
   const value = line.trim() === "" ? void 0 : parsedJson(line);
   return isObject(value) ? [value] : [];
 });
-var textOf = (content) => typeof content === "string" ? content : Array.isArray(content) ? content.filter((block) => field(block, "type") === "text").map((block) => {
+var textOf2 = (content) => typeof content === "string" ? content : Array.isArray(content) ? content.filter((block) => field(block, "type") === "text").map((block) => {
   const text = field(block, "text");
   return typeof text === "string" ? text : "";
 }).join("\n") : "";
@@ -8520,7 +9216,7 @@ var pluginText = (record) => {
   const text = field(record.pluginPrompt, "text");
   return typeof text === "string" ? text : void 0;
 };
-var promptOf = (record) => pluginText(record) ?? textOf(contentOf(record));
+var promptOf = (record) => pluginText(record) ?? textOf2(contentOf(record));
 var pluginOwner = (name) => name === PLUGIN ? "this-plugin" : "other-plugin";
 var isSentAsUser = (record) => field(record.origin, "kind") === PLUGIN_ORIGIN && (record.turnOrigin !== void 0 || record.isMeta !== true);
 var writerOf = (record) => record.pluginPrompt !== void 0 ? pluginText(record) === void 0 ? void 0 : pluginOwner(field(record.pluginPrompt, "name")) : isSentAsUser(record) ? pluginOwner(field(record.origin, "name")) : ORIGIN_OWNERS.get(record.turnOrigin);
@@ -8529,7 +9225,7 @@ var reportNames = (text) => {
   const found2 = text.includes("<") ? elements(text) : [];
   const first = (tag) => found2.find((element) => element.tag === tag);
   const summary = first("summary")?.text ?? "";
-  const isFinished = DONE_STATUSES.includes((first("status")?.text ?? "").toLowerCase()) && !summary.includes(STILL_WAITING) || (first("event")?.text ?? "").startsWith(MONITOR_ENDED);
+  const isFinished = DONE_STATUSES.includes((first("status")?.text ?? "").toLowerCase()) && !isStillWaiting(summary) || (first("event")?.text ?? "").startsWith(MONITOR_ENDED2);
   const session = first("cross-session-message");
   const agent = first("agent-message");
   return session !== void 0 ? [session.attrs["from-name"] ?? ""] : agent !== void 0 ? [agent.attrs["from"] ?? ""] : first("task-notification") !== void 0 && isFinished ? [
@@ -8560,65 +9256,75 @@ var decideOf = (record) => {
 };
 var timed = (key, record) => typeof record.timestamp === "string" && record.timestamp !== "" ? { [key]: record.timestamp } : {};
 var unanswered = ({ answeredAt: _answeredAt, ...turn }) => turn;
-var opened = (record, owner) => {
-  const promptId = typeof record.promptId === "string" ? record.promptId : "";
+var saidIn = (record) => {
+  const text = textOf2(contentOf(record));
+  return text.trim() === "" ? [] : [text];
+};
+var opened = (model, prompt, owner, rest, calls) => {
+  const promptId = typeof prompt.promptId === "string" ? prompt.promptId : "";
+  const id = promptId.slice(0, ID_LENGTH);
+  const replies = rest.filter(isReply);
+  const last = replies.at(-1);
+  const base = {
+    id,
+    prompt: messageOf(owner, promptOf(prompt)),
+    replies: replies.flatMap(saidIn),
+    decide: replies.flatMap(decideOf),
+    messages: rest.flatMap((record) => queuedOf(record) ?? []),
+    ...timed("promptedAt", prompt),
+    ...last === void 0 ? {} : timed("answeredAt", last)
+  };
   return {
     promptId,
-    answered: void 0,
-    turn: {
-      id: promptId.slice(0, ID_LENGTH),
-      prompt: messageOf(owner, promptOf(record)),
-      replies: [],
-      decide: [],
-      messages: [],
-      ...timed("promptedAt", record)
-    }
+    answered: last === void 0 ? void 0 : answers(last),
+    promptObserved: observationsOf(model, prompt, calls, id),
+    later: rest.flatMap((record) => {
+      const queued = queuedOf(record);
+      return [
+        ...observationsOf(model, record, calls, id),
+        ...queued === void 0 ? [] : personEntriesOf(base, queued, promptId)
+      ];
+    }),
+    turn: base
   };
 };
-var withLast = (turns, change) => {
-  const last = turns.at(-1);
-  return last === void 0 ? turns : [...turns.slice(0, -1), change(last)];
-};
-var step = (turns, record) => {
+var promptsAt = (records) => records.flatMap((record, at2) => {
   const owner = promptOwnerOf(record);
-  const text = textOf(contentOf(record));
-  const queued = queuedOf(record);
-  return owner !== void 0 ? [...turns, opened(record, owner)] : isReply(record) ? withLast(turns, ({ promptId, turn }) => ({
-    promptId,
-    answered: answers(record),
-    turn: {
-      ...unanswered(turn),
-      replies: text.trim() === "" ? turn.replies : [...turn.replies, text],
-      decide: [...turn.decide, ...decideOf(record)],
-      ...timed("answeredAt", record)
-    }
-  })) : queued === void 0 ? turns : withLast(turns, (last) => ({
-    ...last,
-    turn: { ...last.turn, messages: [...last.turn.messages, queued] }
-  }));
-};
-var mergeRepeats = (turns) => {
-  const first = new Map(
-    turns.map((opened2, n) => [opened2.promptId, n]).reverse()
+  return owner === void 0 ? [] : [{ at: at2, owner }];
+});
+var openedOf = (model, records, calls) => {
+  const prompts = promptsAt(records);
+  return prompts.map(
+    ({ at: at2, owner }, n) => opened(model, records[at2] ?? {}, owner, records.slice(at2 + 1, prompts[n + 1]?.at ?? records.length), calls)
   );
-  return turns.filter((opened2, n) => first.get(opened2.promptId) === n).map(({ promptId, turn }) => {
-    const repeats = turns.filter((other) => other.promptId === promptId);
-    const last = repeats.findLast((other) => other.answered !== void 0);
-    const answered = last?.answered;
-    return withPersonEvents(
-      {
-        ...unanswered(turn),
-        ...last?.turn.answeredAt === void 0 ? {} : { answeredAt: last.turn.answeredAt },
-        replies: repeats.flatMap((other) => other.turn.replies),
-        decide: repeats.flatMap((other) => other.turn.decide),
-        messages: repeats.flatMap((other) => other.turn.messages),
-        ...answered === true ? {} : { unanswered: true }
-      },
-      promptId
-    );
-  });
 };
-var turnsOf = (records) => mergeRepeats(records.reduce(step, []));
+var repeatRuns = (turns) => {
+  const sorted = turns.map((opened2, n) => ({ opened: opened2, n })).toSorted((one, other) => one.opened.promptId < other.opened.promptId ? -1 : one.opened.promptId > other.opened.promptId ? 1 : one.n - other.n);
+  const starts = sorted.flatMap((each, k) => k === 0 || sorted[k - 1]?.opened.promptId !== each.opened.promptId ? [k] : []);
+  return starts.map((start, k) => sorted.slice(start, starts[k + 1])).toSorted((one, other) => (one[0]?.n ?? 0) - (other[0]?.n ?? 0)).map((run2) => run2.map((each) => each.opened));
+};
+var merged = (repeats) => {
+  const first = repeats[0];
+  const last = repeats.findLast((other) => other.answered !== void 0);
+  const turn = first === void 0 ? void 0 : unanswered(first.turn);
+  const events = first === void 0 || turn === void 0 ? [] : [
+    ...personEntriesOf(turn, turn.prompt, first.promptId),
+    ...first.promptObserved,
+    ...repeats.flatMap((other) => other.later)
+  ];
+  return turn === void 0 ? [] : [
+    {
+      ...turn,
+      ...last?.turn.answeredAt === void 0 ? {} : { answeredAt: last.turn.answeredAt },
+      replies: repeats.flatMap((other) => other.turn.replies),
+      decide: repeats.flatMap((other) => other.turn.decide),
+      messages: repeats.flatMap((other) => other.turn.messages),
+      ...last?.answered === true ? {} : { unanswered: true },
+      ...events.length === 0 ? {} : { events }
+    }
+  ];
+};
+var turnsOf = (records, model = SPEC.item) => repeatRuns(openedOf(model, records, callsIn(records))).flatMap(merged);
 var turnsOfText = (text) => turnsOf(recordsOf(text));
 var projectSlug = (cwd) => cwd.replace(/\/(?:\.worktrees|\.claude\/worktrees)\/.*$/, "").replace(/[/.]/g, "-");
 var projectsFolder = (home, configDir) => `${configDir === void 0 || configDir === "" ? `${home}/.claude` : configDir}/projects`;
@@ -8636,6 +9342,7 @@ import { parseArgs } from "node:util";
 // src/artefacts/pull-requests.ts
 var PULL_URL = /https?:\/\/github\.com\/([\p{L}\p{N}_.-]+)\/([\p{L}\p{N}_.-]+)\/pull\/(\d+)/gu;
 var PULL_REF = /(?<![\p{L}\p{N}_./-])([\p{L}\p{N}_.-]+)\/([\p{L}\p{N}_.-]+)#(\d+)(?![\p{L}\p{N}_])/gu;
+var GRAPHQL_INT_MAX = 2 ** 31 - 1;
 var pullRequestsOf = (text) => [
   ...new Set(
     [...text.matchAll(PULL_URL), ...text.matchAll(PULL_REF)].map(
@@ -8911,16 +9618,16 @@ var proseLines = (blocks) => blocks.flatMap(
   ] : block.lines
 );
 var isCountLine = (line) => line.trimStart().startsWith(COUNT_LINE);
-var appended = (done, block) => done.map(
+var appended2 = (done, block) => done.map(
   (section, n) => n === done.length - 1 ? { ...section, blocks: [...section.blocks, block] } : section
 );
 var endsSection = (block) => block.kind === "roll-up" || block.kind === "topic";
-var sectioned = ({ isOpen, done }, block) => block.kind === "header" ? { isOpen: true, done: [...done, { name: block.name, blocks: [block] }] } : endsSection(block) ? { isOpen: false, done } : !isOpen ? { isOpen, done } : { isOpen, done: appended(done, block) };
+var sectioned = ({ isOpen, done }, block) => block.kind === "header" ? { isOpen: true, done: [...done, { name: block.name, blocks: [block] }] } : endsSection(block) ? { isOpen: false, done } : !isOpen ? { isOpen, done } : { isOpen, done: appended2(done, block) };
 var sectionsIn = (blocks) => blocks.reduce(sectioned, { isOpen: false, done: [] }).done;
 
 // src/items/outstanding.ts
 var LIST_KEYS = Object.keys(SPEC.lists).filter((key) => SPEC.lists[key]["rolls-up"]);
-var SEPARATOR = SPEC.characters.separator;
+var SEPARATOR2 = SPEC.characters.separator;
 var keyOfName = (name) => LIST_KEYS.find((key) => SPEC.lists[key].header === name);
 var ROLL_UP3 = SPEC["roll-up"];
 var TAG2 = escaped(SPEC.tag.glyph);
@@ -9024,7 +9731,7 @@ var itemsIn = (turns, starts) => withResolvedFrees(
     )
   )
 );
-var answeredIn = (lines) => lines.flatMap(
+var answeredIn2 = (lines) => lines.flatMap(
   ({ line, at: at2, sent }) => answersOfLine(line).map((answer2) => ({ ...answer2, at: at2, sent }))
 );
 var answerFor = (answers2, id, at2, number) => answers2.findLast(
@@ -9104,9 +9811,9 @@ var SETTLERS = {
     pullRequests: askNothing
   },
   "merged-pull-request": {
-    settles: (item, { merged }) => {
+    settles: (item, { merged: merged2 }) => {
       const refs = pullRequestsOf(item.line);
-      return refs.length > 0 && refs.every((ref) => merged.has(ref));
+      return refs.length > 0 && refs.every((ref) => merged2.has(ref));
     },
     pullRequests: (item) => pullRequestsOf(item.line)
   },
@@ -9127,8 +9834,8 @@ var SETTLERS = {
   none: { settles: () => false, pullRequests: askNothing }
 };
 var settlerOf = (item) => SETTLERS[SPEC.lists[item.list]["settled-by"]];
-var settlingIn = (facts, merged) => ({
-  merged,
+var settlingIn = (facts, merged2) => ({
+  merged: merged2,
   decided: decidedOf(facts.answers, latestDecideItems(facts.turns, facts.start)),
   worded: wordedIn(facts),
   reports: reportsOf(facts.turns),
@@ -9147,12 +9854,12 @@ var wordedIn = (facts) => new Set(
 );
 var reportsOf = (turns) => turns.flatMap(
   (turn, n) => textsOf(turn).flatMap(
-    ({ owner, text, reportNames: reportNames2 }) => isOwn(owner) || reportNames2 === void 0 ? [] : [{ n, names: reportNames2, report: text }]
+    ({ owner, text, reportNames: reportNames2 }) => isOwn2(owner) || reportNames2 === void 0 ? [] : [{ n, names: reportNames2, report: text }]
   )
 );
-var unsettled = (turns, items, merged) => unsettledIn(factsOf2(turns), items, merged);
-var unsettledIn = (facts, items, merged) => {
-  const settling = settlingIn(facts, merged);
+var unsettled = (turns, items, merged2) => unsettledIn(factsOf2(turns), items, merged2);
+var unsettledIn = (facts, items, merged2) => {
+  const settling = settlingIn(facts, merged2);
   return items.filter((item) => !settlerOf(item).settles(item, settling));
 };
 var countsOf = (items) => {
@@ -9164,8 +9871,8 @@ var countsOf = (items) => {
   ).filter(([, count]) => count > 0).map(([glyph, count]) => `${glyph} ${count}`);
   return shown.length > 0 ? `${ROLL_UP3.glyph} ${ROLL_UP3["count-label"]}: ${shown.join(ROLL_UP3["count-separator"])}` : "";
 };
-var countLine = (turns, window, merged = /* @__PURE__ */ new Set()) => countLineIn(factsOf2(turns), window, merged);
-var countLineIn = (facts, window, merged) => countsOf(unsettledIn(facts, rollUpIn(facts, window), merged));
+var countLine = (turns, window, merged2 = /* @__PURE__ */ new Set()) => countLineIn(factsOf2(turns), window, merged2);
+var countLineIn = (facts, window, merged2) => countsOf(unsettledIn(facts, rollUpIn(facts, window), merged2));
 var factsOf2 = (turns) => {
   const starts = reassessStarts(turns);
   const start = starts.at(-1) ?? 0;
@@ -9174,7 +9881,7 @@ var factsOf2 = (turns) => {
   return {
     turns,
     start,
-    answers: answeredIn(lines),
+    answers: answeredIn2(lines),
     words: wordAnsweredIn(lines),
     items,
     latestOwn: new Map(
@@ -9186,14 +9893,14 @@ var factsOf2 = (turns) => {
 // src/items/roll-up-due.ts
 var INTERVAL = SPEC["roll-up"].interval;
 var MINUTE = 6e4;
-var timeOf = (text) => {
+var timeOf2 = (text) => {
   const time = text === void 0 ? Number.NaN : Date.parse(text);
   return Number.isNaN(time) ? void 0 : time;
 };
 var printsFullRollUp = (text) => parseReply(text).some((block) => block.kind === "roll-up");
 var turnDurations = (turns) => turns.slice(0, -1).flatMap((turn, n) => {
-  const start = timeOf(turn.promptedAt);
-  const end = timeOf(turns[n + 1]?.promptedAt);
+  const start = timeOf2(turn.promptedAt);
+  const end = timeOf2(turns[n + 1]?.promptedAt);
   return start === void 0 || end === void 0 || end < start ? [] : [end - start];
 });
 var rollUpInterval = (turns) => {
@@ -9202,7 +9909,7 @@ var rollUpInterval = (turns) => {
   const total = last.reduce((sum, duration) => sum + duration, 0);
   return last.length === 0 ? most : Math.min(most, INTERVAL.times * total / last.length);
 };
-var lastFullAt = (turns) => timeOf(
+var lastFullAt = (turns) => timeOf2(
   turns.findLast((turn) => turn.unanswered !== true && printsFullRollUp(turn.replies.at(-1) ?? ""))?.answeredAt
 );
 var rollUpDue = (turns, now) => {
@@ -9285,10 +9992,10 @@ var cutTo = (text, width) => {
 };
 var headerLine = (glyph, header) => `${glyph} **${header}:**  `;
 var underlineOf = (line, char) => char.repeat(cellWidth(line.trimEnd().replaceAll("**", "")));
-var rollUpDraft = (turns, window, merged = /* @__PURE__ */ new Set(), width = Number.POSITIVE_INFINITY) => {
+var rollUpDraft = (turns, window, merged2 = /* @__PURE__ */ new Set(), width = Number.POSITIVE_INFINITY) => {
   const start = windowStart(turns, window);
   const occurrences = allItems(turns).filter((item) => item.at >= start);
-  const items = unsettled(turns, rollUp(turns, window), merged);
+  const items = unsettled(turns, rollUp(turns, window), merged2);
   const groups = LIST_KEYS.map((key) => ({
     key,
     members: items.filter((item) => item.list === key)
@@ -9330,7 +10037,7 @@ var RULES = {
 };
 var RULE_NAMES = Object.keys(RULES);
 var { characters: CHARS2 } = SPEC;
-var SEPARATOR2 = CHARS2.separator;
+var SEPARATOR3 = CHARS2.separator;
 var HEADER_RULE = CHARS2["header-underline"];
 var TOPIC_RULE = CHARS2["topic-underline"];
 var UNDERLINES2 = [
@@ -9338,10 +10045,10 @@ var UNDERLINES2 = [
   CHARS2["roll-up-underline"],
   TOPIC_RULE
 ];
-var SEP_LINE = new RegExp(`^( *)${escaped(SEPARATOR2)} *$`, "u");
+var SEP_LINE = new RegExp(`^( *)${escaped(SEPARATOR3)} *$`, "u");
 var SPACES = /^[ \t ]+$/;
 var ITEM2 = /^( *)([-*+]|\d{1,9}[.)])( +)(?=\S)/;
-var SUMMARY = /^\*\*.+?\*\*/;
+var SUMMARY2 = /^\*\*.+?\*\*/;
 var LIST_NAME = /\*\*([^*]+?):\*\*/;
 var FENCE = /^ *(```|~~~)/;
 var ROW = /^ *\|/;
@@ -9492,7 +10199,7 @@ var itemStep = (state, number, line, item) => {
     indent
   );
   const rest = line.slice(whole.length);
-  const summary = /^\d/.test(marker) ? SUMMARY.exec(rest) : null;
+  const summary = /^\d/.test(marker) ? SUMMARY2.exec(rest) : null;
   const after = summary === null ? "" : rest.slice(summary[0].length);
   const summed = summary !== null && after.trim() !== "" ? found(closed, number, "text-after-summary") : closed;
   const prevAt = summed.stack.at(-1);
@@ -9526,7 +10233,7 @@ var optionStep = (state, option) => ({
   ...state,
   options: (option[1] ?? "").length
 });
-var step2 = (before, raw, at2) => {
+var step = (before, raw, at2) => {
   const number = at2 + 1;
   const line = raw.replace(/\r$/, "");
   if (before.fence !== void 0) {
@@ -9586,7 +10293,7 @@ var linesOf = (text) => {
   return lines.at(-1) === "" ? lines.slice(0, -1) : lines;
 };
 var lintReply = (text) => {
-  const end = linesOf(text).reduce(step2, START);
+  const end = linesOf(text).reduce(step, START);
   return [...end.findings, ...itemFindings(end.items)].toSorted(byLine);
 };
 var findingLine = (finding) => `${finding.line}: [${finding.rule}] ${RULES[finding.rule]}${finding.detail === void 0 ? "" : `; ${finding.detail}`}`;
@@ -9606,9 +10313,9 @@ var isKanbanReply = (text) => {
 };
 
 // src/items/actors.ts
-var SEPARATOR3 = ":";
+var SEPARATOR4 = ":";
 var isActor = (model, value) => {
-  const parts = typeof value === "string" ? value.split(SEPARATOR3) : [];
+  const parts = typeof value === "string" ? value.split(SEPARATOR4) : [];
   return parts.length >= 1 && parts.length <= 2 && model.actors.includes(parts[0] ?? "") && parts.every((part) => part !== "");
 };
 
@@ -9973,7 +10680,7 @@ var requestOf = (argv, session) => {
   const [word, ...rest] = positionals;
   const window = numberOf("window", values.window);
   const width = numberOf("width", values.width);
-  const merged = mergedOf(values.merged ?? []);
+  const merged2 = mergedOf(values.merged ?? []);
   const harness = values.harness ?? DEFAULT_HARNESS;
   const command = word !== void 0 && isCommand(word) ? word : void 0;
   const isDrafted = command === "lint" && values.draft !== void 0;
@@ -9983,7 +10690,7 @@ var requestOf = (argv, session) => {
     ...rest.map((extra) => `${JSON.stringify(extra)} is an argument no command takes`),
     ..."problems" in window ? window.problems : [],
     ..."problems" in width ? width.problems : [],
-    ..."problems" in merged ? merged.problems : [],
+    ..."problems" in merged2 ? merged2.problems : [],
     ...Object.hasOwn(ADAPTERS, harness) ? [] : [`--harness names no harness with an adapter here: ${harness}; give one of ${HARNESSES}`],
     ...values.harness !== void 0 && values.transcript === void 0 ? ["--harness names the harness of a --transcript, and none is given"] : [],
     ...values.draft !== void 0 && command !== "lint" ? ["--draft is lint's alone"] : [],
@@ -9995,7 +10702,7 @@ var requestOf = (argv, session) => {
     ...values.stdin === true && values.transcript !== void 0 ? ["--stdin and --transcript each name where the turns come from: give one"] : [],
     ...isDrafted && values.stdin === true ? ["lint reads a --draft or the turns' last final response, not both"] : []
   ];
-  return values.help === true ? { value: { help: true } } : problems.length > 0 || command === void 0 || !("value" in window) || !("value" in width) || !("value" in merged) ? { problems } : {
+  return values.help === true ? { value: { help: true } } : problems.length > 0 || command === void 0 || !("value" in window) || !("value" in width) || !("value" in merged2) ? { problems } : {
     value: {
       help: false,
       command,
@@ -10003,7 +10710,7 @@ var requestOf = (argv, session) => {
       draft: values.draft,
       window: window.value,
       width: width.value,
-      merged: merged.value,
+      merged: merged2.value,
       json: values.json === true
     }
   };
@@ -10095,7 +10802,7 @@ var textAt = (path) => {
 };
 var defaultsFile = () => {
   const path = new URL(`../${DEFAULTS_FILE}`, import.meta.url);
-  const read = true ? { text: "# The defaults of the coding-agent-kanban-turns plugin: every setting it\n# reads, with the value it uses when no file of yours sets it.\n#\n# The plugin reads this file from its own folder each session, and nothing\n# else holds these values. To change a setting, write only that key in\n# your own file, $XDG_CONFIG_HOME/coding-agent-kanban-turns/config.yaml\n# (~/.config/coding-agent-kanban-turns/config.yaml when XDG_CONFIG_HOME\n# is unset), such as\n#\n#   keys:\n#     help: o\n#\n# Both files are YAML 1.2, read under its core schema: `on` and `yes` are\n# strings, a key written twice refuses the file, and quoting a value keeps\n# it a string. Sections merge key by key, so every key you leave out comes\n# from here and follows this file as it changes. A key that's no setting\n# here, or a value of the wrong type, refuses your whole file: the plugin\n# uses these defaults and says why in the pane and in /answers-config,\n# which lists every setting in effect and the file it came from. Your\n# own file is `config.yaml`; no other name is read.\n\n# The count line above the prompt, such as `\u{1F4CC} Outstanding: \u{1F6A7} 2 \xB7 \u{1F9E0} 3`,\n# which the plugin works out from this session's transcript.\ncounts:\n  # How many of the latest turns it reads the open items from, as the\n  # kanban skill's `outstanding.py render --counts` does; never further\n  # back than the latest `reassess` turn, whose lists replace the rest.\n  # 0 or less reads every turn since that `reassess` turn, or since the\n  # session began when there is none.\n  turns: 20\n  # How long the one `gh api graphql` call that asks which of the Review\n  # items' pull requests merged may take, in milliseconds. A `gh` that\n  # takes longer, fails or is missing settles no Review item.\n  gh-timeout-ms: 20000\n\n# The pane's keys, pressed while the pane holds the keyboard (as it\n# opens from /answers or the line above the prompt, or after a click).\n# Each is one lowercase letter or one digit, the only keys the engine\n# takes. A button draws no hint of its key, such as `[ \u{1F4E4} Submit ]`; the\n# panel `? Keys` opens lists them. Options take no key of their own. The\n# pane has no close key of its own: Claude Code's ctrl+x x and Escape\n# close it, as its close mark in the pane's top right does.\nkeys:\n  # \u2193 Next: move the focus ring to the next item, or header.\n  next: j\n  # \u2191 Previous: move the focus ring to the item before.\n  previous: k\n  # \u{1F4E4} Submit: send the draft.\n  submit: s\n  # \u{1F504} Reassess: add the `reassess` line to the draft, or take it out.\n  reassess: r\n  # ? Keys: open the panel under the pane's header that lists every\n  # key and what it does, or close it. `?` itself can't be one: the\n  # engine takes only a lowercase letter or a digit.\n  help: h\n\n# The pane itself.\npane:\n  # Whether \u{1F4E4} Submit closes the pane once, counting the answers it\n  # sends, no item is left open. A Submit the engine refuses, or that\n  # sends nothing, leaves it open; so does false.\n  close-when-all-submitted: true\n\n# The \u270F\uFE0F notes field under each open item in the pane.\nnotes:\n  # How many lines tall the field is, so a long note wraps inside it\n  # and stays in sight; a longer one scrolls within. Less than 1 is\n  # drawn as 1.\n  rows: 3\n\n# The rows an item's card draws for what you may do with it, and the\n# buttons an item's box carries. A card draws one row for each of the\n# protocol's controls whose event you may fire on the item, each a\n# line of its own that opens on its emoji, then its label, such as\n# `\u2705 Done`, keyed here by the control's name; the emoji turns to\n# `marks.chosen` while the draft picks it. A question's options open on\n# their option kind's glyph, the protocol's, and take no setting.\n#\n# A box's buttons: the one every list's open item has under a reply, then\n# each list's own, each named by the word it writes after the item's\n# reference, `9efb08a1.Todo.3: done`, which settles the item; a second\n# press takes the word out again. The words are the protocol's, so only\n# what each button says is a setting.\nactions:\n  # The note control's row, and the button under a reply, in place of\n  # the pane's notes field, which opens the pane at that field; it writes\n  # nothing itself.\n  note:\n    # What the row opens on.\n    emoji: \u270F\uFE0F\n    # The row's text, and the button's, after `marks.note`.\n    label: Add a note\n  # A \u{1F449} Todo item's buttons.\n  todo:\n    # The item done.\n    done:\n      # The button's text.\n      label: Done\n      # What the item's Done row says once the word settled it, such as\n      # `Done: done`.\n      settled: done\n    # The item not to be done.\n    skip:\n      # The button's text.\n      label: Skip\n      # What the item's Done row says, such as `Done: skipped`.\n      settled: skipped\n  # The item done: the `done` control.\n  done:\n    # What the row opens on.\n    emoji: \u2705\n    # The row's text.\n    label: Done\n  # The item not to be done: the `skip` control.\n  skip:\n    # What the row opens on.\n    emoji: \u{1F6AB}\n    # The row's text.\n    label: Skip\n  # Work on the item begun: the `start` control.\n  start:\n    # What the row opens on.\n    emoji: \u25B6\uFE0F\n    # The row's text.\n    label: Start\n  # The question taken back: the `withdraw` control.\n  withdraw:\n    # What the row opens on.\n    emoji: \u{1F5D1}\uFE0F\n    # The row's text.\n    label: Withdraw\n  # The item handed to the agent: the `hand-over` control.\n  hand-over:\n    # What the row opens on.\n    emoji: \u21AA\uFE0F\n    # The row's text.\n    label: To agent\n  # A closed item opened again: the `reopen` control.\n  reopen:\n    # What the row opens on.\n    emoji: \u{1F501}\n    # The row's text.\n    label: Reopen\n  # The row under a question's options for an answer in your own words.\n  answer:\n    # What the row opens on.\n    emoji: \u270F\uFE0F\n    # The row's text.\n    label: Answer in words\n\n# The words an item's row says after its summary, `\u25CB ? #12 Which loader\n# to keep \xB7 you \xB7 frees #14`: its owner, then its status clause, which\n# names what its links point at, what makes it special and what the draft\n# queues for it. A name the protocol gives that isn't here is drawn as\n# the protocol writes it.\nlabels:\n  # An actor, by its class; an actor of a class not here is drawn by its\n  # own name, `github` for `external:github`.\n  actors:\n    # You.\n    user: you\n    # The agent, the main loop and every subagent alike.\n    agent: agent\n  # A link, by its relation, `blocked by #12`, or by the inverse its\n  # target reads it by, `frees #14`.\n  relations:\n    # The items an item waits on.\n    blocked-by: blocked by\n    # The items waiting on an item, which its close frees.\n    frees: frees\n    # The items an item takes the place of.\n    supersedes: supersedes\n    # What an item is about outside the board, such as an issue, with its\n    # live state where one is known.\n    about: about\n  # What sets an item apart, by the protocol's name for it.\n  special:\n    # An open item an open item of the agent's is blocked by.\n    blocks-agent: blocks the agent\n    # An item a reassess still running covers: drawn dim, with no rows.\n    reassessing: being reassessed\n  # What opens the clause naming what the draft queues for the item,\n  # `queued: B` or `queued: done`.\n  queued: queued\n  # What parts the pieces of a row's words.\n  separators:\n    # A name from what it says: an option's name from its consequence,\n    # `Keep the fast loader: it survives restarts`, an answer's letters\n    # from its words, `B: for now`, and the queued clause's opening from\n    # what it names, `queued: B`.\n    label: \": \"\n    # The items one clause names, `blocked by #12, #13`, and the events\n    # the queued clause names, `queued: start, done`.\n    list: \", \"\n    # A clause's word from what it names: a relation's label from its\n    # items, `blocked by #12`, and an outcome from its answer, `answered\n    # B`.\n    word: \" \"\n\n# The marks the pane draws, each a short string, such as an emoji or one\n# character, drawn as it is on one line: an empty one, or one holding a\n# control character or a line break, refuses your file. Quote a mark YAML\n# would read as something else, such as \">\" or \"-\". An option's mark is\n# padded to the widest of `chosen`, `sent` and its item's glyphs, and a\n# toggle's, each branch's header and each turn's, to the wider of\n# `collapsed` and `expanded`, and a card's row's emoji to the widest of\n# its card's and `chosen`, so a pick or a toggle moves no text.\nmarks:\n  # A Done item's options that the answer which made it Done picked,\n  # drawn at full strength in the dimmed item, with no underline, beside\n  # its letter: the draft's own picks keep `chosen` underlined. The same\n  # as `chosen`, so an answered option reads as a picked one; \u2611\uFE0F, which\n  # common terminals draw grey, sets it apart.\n  sent: \u2705\n  # An option the draft picks, in place of its glyph beside its letter,\n  # the option's line underlined; also the glyph of \u{1F504} Reassess while the\n  # draft ends on the `reassess` line; and the emoji of a card's row the\n  # draft picks, an option's or a control's.\n  chosen: \u2705\n  # The label of the notes field under each open item in the pane, the\n  # glyph of the \u270F\uFE0F Add a note button under a reply, and what opens the\n  # count of picks above the prompt, `\u270F\uFE0F 2 picked`.\n  note: \u270F\uFE0F\n  # The bar that opens a Done item's line under the Done branch, drawn\n  # in colors.settled.\n  settled-bar: \u258C\n  # What opens a toggle while what it folds is collapsed: a branch's\n  # header, such as `\u25B8 Done (2)`, or a turn's, such as\n  # `\u25B8 \u2500\u2500 9efb08a1 \u208B\u2082 (2) \u2500\u2500`.\n  collapsed: \u25B8\n  # What opens a toggle while what it folds is expanded, such as\n  # `\u25BE Open (3)`.\n  expanded: \u25BE\n  # What parts the two halves of a call's compact row in the transcript,\n  # for each of the plugin's tools: the tool's name and a short summary of\n  # its result, such as `kanban_lint \xB7 2 findings`.\n  tool-summary: \xB7\n  # The glyph each of the pane's buttons is drawn with, before its label,\n  # and beside its key in the panel ? Keys opens; a keyed button's by the\n  # name of its key in `keys`.\n  buttons:\n    # \u2193 Next.\n    next: \u2193\n    # \u2191 Previous.\n    previous: \u2191\n    # \u{1F4E4} Submit.\n    submit: \u{1F4E4}\n    # \u{1F504} Reassess, while the draft doesn't end on the `reassess` line.\n    reassess: \u{1F504}\n    # ? Keys. Quoted, since YAML reads a bare `?` as the start of a key.\n    help: \"?\"\n    # \u{1F5A5}\uFE0F Kanban, above the prompt and atop the pane, which opens the pane.\n    kanban: \u{1F5A5}\uFE0F\n\n# The colours each part is drawn in, by the name of a colour in Claude\n# Code's theme, so each keeps its contrast in light and dark themes.\ncolors:\n  # The rounded border round an item.\n  border: promptBorder\n  # The label that opens an item's title line, `\u{1F9E0} Decide.1`, drawn bold\n  # on title-background; the summary after it is plain text.\n  title-label: inverseText\n  # The background of that label, while the item is open; a Done item's\n  # label is dimmed, on no background.\n  title-background: claude\n  # Code spans in a summary, note or option.\n  code: permission\n  # The bar in the column left of an option, lit down the option's\n  # full height while the pointer is over any of its lines.\n  hover: suggestion\n  # The bar in the same column beside each of a Done item's option, \u2795\n  # and \u2796 lines, which stays lit, and marks.settled-bar, which opens a\n  # Done item's line under the Done branch; a Done item lights no\n  # hover bar.\n  settled: ide\n  # The word Kanban in \u{1F5A5}\uFE0F Kanban, above the prompt and atop the pane.\n  kanban: claude\n\n# The draft of the full \u{1F4CC} roll-up the `kanban_outstanding` tool gives.\nroll-up:\n  # How long an item's summary may be, a whole number of Unicode code\n  # points, a Markdown link counting its label alone, as the kanban\n  # skill's `outstanding.py --width` counts them; a longer one is cut,\n  # ending on `\u2026`, a link kept whole. 0 or less keeps summaries whole.\n  summary-width: 100\n\n# The reply lint, which checks a final response's layout: its separator\n# lines, its summary lines, its Decide options, its underlines and where\n# its tables go. The `kanban_lint` tool lints a draft whatever this says.\nlint:\n  # Whether the plugin lints each final response as its turn ends: what\n  # it finds shows beneath the response, and reaches the agent with the\n  # next prompt in the same conversation. false lints only the drafts the\n  # agent hands `kanban_lint`.\n  turn-end: true\n" } : textAt(path);
+  const read = true ? { text: "# The defaults of the coding-agent-kanban-turns plugin: every setting it\n# reads, with the value it uses when no file of yours sets it.\n#\n# The plugin reads this file from its own folder each session, and nothing\n# else holds these values. To change a setting, write only that key in\n# your own file, $XDG_CONFIG_HOME/coding-agent-kanban-turns/config.yaml\n# (~/.config/coding-agent-kanban-turns/config.yaml when XDG_CONFIG_HOME\n# is unset), such as\n#\n#   keys:\n#     help: o\n#\n# Both files are YAML 1.2, read under its core schema: `on` and `yes` are\n# strings, a key written twice refuses the file, and quoting a value keeps\n# it a string. Sections merge key by key, so every key you leave out comes\n# from here and follows this file as it changes. A key that's no setting\n# here, or a value of the wrong type, refuses your whole file: the plugin\n# uses these defaults and says why in the pane and in /answers-config,\n# which lists every setting in effect and the file it came from. Your\n# own file is `config.yaml`; no other name is read.\n\n# The count line above the prompt, such as `\u{1F4CC} Outstanding: \u{1F6A7} 2 \xB7 \u{1F9E0} 3`,\n# which the plugin works out from this session's transcript.\ncounts:\n  # How many of the latest turns it reads the open items from, as the\n  # kanban skill's `outstanding.py render --counts` does; never further\n  # back than the latest `reassess` turn, whose lists replace the rest.\n  # 0 or less reads every turn since that `reassess` turn, or since the\n  # session began when there is none.\n  turns: 20\n  # How long the one `gh api graphql` call that asks the state of the\n  # Review items' pull requests may take, in milliseconds. A `gh` that\n  # takes longer, fails or is missing settles no Review item, and the\n  # pane says it couldn't read their state.\n  gh-timeout-ms: 20000\n\n# The watches on what an item links to that's no item, such as a shell,\n# an agent or a pull request, whose reports reach the items as\n# observations.\nwatch:\n  # How long, in minutes, a watch on an item an external actor owns may\n  # report nothing, since its last report or since the item was raised or\n  # given that owner where none came since, before the item is stale. 0\n  # or less: no item is ever stale.\n  stale-after-minutes: 60\n\n# The pane's keys, pressed while the pane holds the keyboard (as it\n# opens from /answers or the line above the prompt, or after a click).\n# Each is one lowercase letter or one digit, the only keys the engine\n# takes. A button draws no hint of its key, such as `[ \u{1F4E4} Submit ]`; the\n# panel `? Keys` opens lists them. Options take no key of their own. The\n# pane has no close key of its own: Claude Code's ctrl+x x and Escape\n# close it, as its close mark in the pane's top right does.\nkeys:\n  # \u2193 Next: move the focus ring to the next item, or header.\n  next: j\n  # \u2191 Previous: move the focus ring to the item before.\n  previous: k\n  # \u{1F4E4} Submit: send the draft.\n  submit: s\n  # \u{1F504} Reassess: add the `reassess` line to the draft, or take it out.\n  reassess: r\n  # ? Keys: open the panel under the pane's header that lists every\n  # key and what it does, or close it. `?` itself can't be one: the\n  # engine takes only a lowercase letter or a digit.\n  help: h\n\n# The pane itself.\npane:\n  # Whether \u{1F4E4} Submit closes the pane once, counting the answers it\n  # sends, no item is left open. A Submit the engine refuses, or that\n  # sends nothing, leaves it open; so does false.\n  close-when-all-submitted: true\n\n# The \u270F\uFE0F notes field under each open item in the pane.\nnotes:\n  # How many lines tall the field is, so a long note wraps inside it\n  # and stays in sight; a longer one scrolls within. Less than 1 is\n  # drawn as 1.\n  rows: 3\n\n# The rows an item's card draws for what you may do with it, and the\n# buttons an item's box carries. A card draws one row for each of the\n# protocol's controls whose event you may fire on the item, each a\n# line of its own that opens on its emoji, then its label, such as\n# `\u2705 Done`, keyed here by the control's name; the emoji turns to\n# `marks.chosen` while the draft picks it. A question's options open on\n# their option kind's glyph, the protocol's, and take no setting.\n#\n# A box's buttons: the one every list's open item has under a reply, then\n# each list's own, each named by the word it writes after the item's\n# reference, `9efb08a1.Todo.3: done`, which settles the item; a second\n# press takes the word out again. The words are the protocol's, so only\n# what each button says is a setting.\nactions:\n  # The note control's row, and the button under a reply, in place of\n  # the pane's notes field, which opens the pane at that field; it writes\n  # nothing itself.\n  note:\n    # What the row opens on.\n    emoji: \u270F\uFE0F\n    # The row's text, and the button's, after `marks.note`.\n    label: Add a note\n  # A \u{1F449} Todo item's buttons.\n  todo:\n    # The item done.\n    done:\n      # The button's text.\n      label: Done\n      # What the item's Done row says once the word settled it, such as\n      # `Done: done`.\n      settled: done\n    # The item not to be done.\n    skip:\n      # The button's text.\n      label: Skip\n      # What the item's Done row says, such as `Done: skipped`.\n      settled: skipped\n  # The item done: the `done` control.\n  done:\n    # What the row opens on.\n    emoji: \u2705\n    # The row's text.\n    label: Done\n  # The item not to be done: the `skip` control.\n  skip:\n    # What the row opens on.\n    emoji: \u{1F6AB}\n    # The row's text.\n    label: Skip\n  # Work on the item begun: the `start` control.\n  start:\n    # What the row opens on.\n    emoji: \u25B6\uFE0F\n    # The row's text.\n    label: Start\n  # The question taken back: the `withdraw` control.\n  withdraw:\n    # What the row opens on.\n    emoji: \u{1F5D1}\uFE0F\n    # The row's text.\n    label: Withdraw\n  # The item handed to the agent: the `hand-over` control.\n  hand-over:\n    # What the row opens on.\n    emoji: \u21AA\uFE0F\n    # The row's text.\n    label: To agent\n  # A closed item opened again: the `reopen` control.\n  reopen:\n    # What the row opens on.\n    emoji: \u{1F501}\n    # The row's text.\n    label: Reopen\n  # The row under a question's options for an answer in your own words.\n  answer:\n    # What the row opens on.\n    emoji: \u270F\uFE0F\n    # The row's text.\n    label: Answer in words\n\n# The words an item's row says after its summary, `\u25CB ? #12 Which loader\n# to keep \xB7 you \xB7 frees #14`: its owner, then its status clause, which\n# names what its links point at, what makes it special and what the draft\n# queues for it. A name the protocol gives that isn't here is drawn as\n# the protocol writes it.\nlabels:\n  # An actor, by its class; an actor of a class not here is drawn by its\n  # own name, `github` for `external:github`.\n  actors:\n    # You.\n    user: you\n    # The agent, the main loop and every subagent alike.\n    agent: agent\n  # A link, by its relation, `blocked by #12`, or by the inverse its\n  # target reads it by, `frees #14`.\n  relations:\n    # The items an item waits on.\n    blocked-by: blocked by\n    # The items waiting on an item, which its close frees.\n    frees: frees\n    # The items an item takes the place of.\n    supersedes: supersedes\n    # What an item is about outside the board, such as an issue, with its\n    # live state where one is known.\n    about: about\n  # What sets an item apart, by the protocol's name for it.\n  special:\n    # An open item an open item of the agent's is blocked by.\n    blocks-agent: blocks the agent\n    # An item a reassess still running covers: drawn dim, with no rows.\n    reassessing: being reassessed\n  # What opens the clause naming what the draft queues for the item,\n  # `queued: B` or `queued: done`.\n  queued: queued\n  # What parts the pieces of a row's words.\n  separators:\n    # A name from what it says: an option's name from its consequence,\n    # `Keep the fast loader: it survives restarts`, an answer's letters\n    # from its words, `B: for now`, and the queued clause's opening from\n    # what it names, `queued: B`.\n    label: \": \"\n    # The items one clause names, `blocked by #12, #13`, and the events\n    # the queued clause names, `queued: start, done`.\n    list: \", \"\n    # A clause's word from what it names: a relation's label from its\n    # items, `blocked by #12`, and an outcome from its answer, `answered\n    # B`.\n    word: \" \"\n\n# The marks the pane draws, each a short string, such as an emoji or one\n# character, drawn as it is on one line: an empty one, or one holding a\n# control character or a line break, refuses your file. Quote a mark YAML\n# would read as something else, such as \">\" or \"-\". An option's mark is\n# padded to the widest of `chosen`, `sent` and its item's glyphs, and a\n# toggle's, each branch's header and each turn's, to the wider of\n# `collapsed` and `expanded`, and a card's row's emoji to the widest of\n# its card's and `chosen`, so a pick or a toggle moves no text.\nmarks:\n  # A Done item's options that the answer which made it Done picked,\n  # drawn at full strength in the dimmed item, with no underline, beside\n  # its letter: the draft's own picks keep `chosen` underlined. The same\n  # as `chosen`, so an answered option reads as a picked one; \u2611\uFE0F, which\n  # common terminals draw grey, sets it apart.\n  sent: \u2705\n  # An option the draft picks, in place of its glyph beside its letter,\n  # the option's line underlined; also the glyph of \u{1F504} Reassess while the\n  # draft ends on the `reassess` line; and the emoji of a card's row the\n  # draft picks, an option's or a control's.\n  chosen: \u2705\n  # The label of the notes field under each open item in the pane, the\n  # glyph of the \u270F\uFE0F Add a note button under a reply, and what opens the\n  # count of picks above the prompt, `\u270F\uFE0F 2 picked`.\n  note: \u270F\uFE0F\n  # The bar that opens a Done item's line under the Done branch, drawn\n  # in colors.settled.\n  settled-bar: \u258C\n  # What opens a toggle while what it folds is collapsed: a branch's\n  # header, such as `\u25B8 Done (2)`, or a turn's, such as\n  # `\u25B8 \u2500\u2500 9efb08a1 \u208B\u2082 (2) \u2500\u2500`.\n  collapsed: \u25B8\n  # What opens a toggle while what it folds is expanded, such as\n  # `\u25BE Open (3)`.\n  expanded: \u25BE\n  # What parts the two halves of a call's compact row in the transcript,\n  # for each of the plugin's tools: the tool's name and a short summary of\n  # its result, such as `kanban_lint \xB7 2 findings`.\n  tool-summary: \xB7\n  # The glyph each of the pane's buttons is drawn with, before its label,\n  # and beside its key in the panel ? Keys opens; a keyed button's by the\n  # name of its key in `keys`.\n  buttons:\n    # \u2193 Next.\n    next: \u2193\n    # \u2191 Previous.\n    previous: \u2191\n    # \u{1F4E4} Submit.\n    submit: \u{1F4E4}\n    # \u{1F504} Reassess, while the draft doesn't end on the `reassess` line.\n    reassess: \u{1F504}\n    # ? Keys. Quoted, since YAML reads a bare `?` as the start of a key.\n    help: \"?\"\n    # \u{1F5A5}\uFE0F Kanban, above the prompt and atop the pane, which opens the pane.\n    kanban: \u{1F5A5}\uFE0F\n\n# The colours each part is drawn in, by the name of a colour in Claude\n# Code's theme, so each keeps its contrast in light and dark themes.\ncolors:\n  # The rounded border round an item.\n  border: promptBorder\n  # The label that opens an item's title line, `\u{1F9E0} Decide.1`, drawn bold\n  # on title-background; the summary after it is plain text.\n  title-label: inverseText\n  # The background of that label, while the item is open; a Done item's\n  # label is dimmed, on no background.\n  title-background: claude\n  # Code spans in a summary, note or option.\n  code: permission\n  # The bar in the column left of an option, lit down the option's\n  # full height while the pointer is over any of its lines.\n  hover: suggestion\n  # The bar in the same column beside each of a Done item's option, \u2795\n  # and \u2796 lines, which stays lit, and marks.settled-bar, which opens a\n  # Done item's line under the Done branch; a Done item lights no\n  # hover bar.\n  settled: ide\n  # The word Kanban in \u{1F5A5}\uFE0F Kanban, above the prompt and atop the pane.\n  kanban: claude\n\n# The draft of the full \u{1F4CC} roll-up the `kanban_outstanding` tool gives.\nroll-up:\n  # How long an item's summary may be, a whole number of Unicode code\n  # points, a Markdown link counting its label alone, as the kanban\n  # skill's `outstanding.py --width` counts them; a longer one is cut,\n  # ending on `\u2026`, a link kept whole. 0 or less keeps summaries whole.\n  summary-width: 100\n\n# The reply lint, which checks a final response's layout: its separator\n# lines, its summary lines, its Decide options, its underlines and where\n# its tables go. The `kanban_lint` tool lints a draft whatever this says.\nlint:\n  # Whether the plugin lints each final response as its turn ends: what\n  # it finds shows beneath the response, and reaches the agent with the\n  # next prompt in the same conversation. false lints only the drafts the\n  # agent hands `kanban_lint`.\n  turn-end: true\n" } : textAt(path);
   return { path: DEFAULTS_FILE, text: "text" in read ? read.text : void 0 };
 };
 var settings = () => {

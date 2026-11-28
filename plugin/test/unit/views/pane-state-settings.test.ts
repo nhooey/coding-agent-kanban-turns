@@ -230,7 +230,7 @@ describe("a refresh's transcript read", () => {
     const timeout = { ...SETTINGS, counts: { ...SETTINGS.counts, "gh-timeout-ms": 7 } };
     const last = steps([ASK, loads(1, { ...CLEAN, settings: timeout }), read(1, { turns: TRANSCRIPTS.open })]).at(-1);
 
-    expect(last?.effects).toMatchObject([{ kind: "ask-merged", timeoutMs: 7 }]);
+    expect(last?.effects).toMatchObject([{ kind: "ask-statuses", timeoutMs: 7 }]);
   });
 });
 

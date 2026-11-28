@@ -58,7 +58,7 @@ describe("holds", () => {
 
   test("tests a link's target's category, an item's by its state and another's by its status, none read as open", () => {
     const blocked = { "any-link": "blocked-by", target: "open" };
-    const closedTargets = { statusOf: () => "closed" as const };
+    const closedTargets = { statuses: new Map([["github:o/r#1", "merged"]]) };
 
     expect([of(2, blocked), of(2, { "any-link": "blocked-by", target: "closed" }, closedTargets), of(1, blocked)]).toEqual([
       true,

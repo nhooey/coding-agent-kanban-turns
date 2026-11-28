@@ -252,7 +252,7 @@ definitions:
         type: object
         propertyNames: { $ref: "#/definitions/item-name" }
         additionalProperties:
-          enum: [outcome, payload, actor, items, link, words, evidence]
+          enum: [outcome, payload, actor, items, link, words, evidence, target, status]
       effects:
         type: array
         items: { $ref: "#/definitions/effect" }
@@ -306,6 +306,59 @@ definitions:
         properties:
           state: { $ref: "#/definitions/item-name" }
           outcome: { $ref: "#/definitions/item-name" }
+  # A status a link target's source may report, with its category and
+  # the words its source says it by, and its watch rule.
+  target-status:
+    type: object
+    additionalProperties: false
+    required: [category]
+    properties:
+      category: { $ref: "#/definitions/category" }
+      reads:
+        type: array
+        items: { type: string, minLength: 1 }
+        minItems: 1
+        uniqueItems: true
+      unblocks: { const: true }
+      warns: { const: true }
+      resolves:
+        type: object
+        additionalProperties: false
+        required: [rel, outcome, preset]
+        properties:
+          rel: { $ref: "#/definitions/item-name" }
+          outcome: { $ref: "#/definitions/item-name" }
+          preset: { $ref: "#/definitions/item-name" }
+  # A type of link target that's no item: what it is, its shape, what
+  # reports it, and its statuses.
+  target:
+    type: object
+    additionalProperties: false
+    required: [of, form, source]
+    properties:
+      of: { enum: [entity, artefact, record] }
+      form:
+        type: string
+        pattern: ^[a-z]+(-[a-z]+)*:(<[a-z]+>|[^<>\s])+$
+      source:
+        enum:
+          [
+            shell,
+            workflow,
+            agent,
+            monitor,
+            wakeup,
+            session,
+            branch,
+            task,
+            pull-request,
+            ci-run,
+          ]
+      statuses:
+        type: object
+        propertyNames: { $ref: "#/definitions/item-name" }
+        additionalProperties: { $ref: "#/definitions/target-status" }
+        minProperties: 1
   facet:
     type: object
     additionalProperties: false
@@ -364,8 +417,10 @@ properties:
         outcomes,
         actors,
         person,
+        observer,
         events,
         relations,
+        targets,
         derived,
         facets,
         controls,
@@ -424,6 +479,7 @@ properties:
             payload: { enum: [none, answer, text, link, item] }
       actors: { $ref: "#/definitions/item-names" }
       person: { $ref: "#/definitions/item-name" }
+      observer: { $ref: "#/definitions/item-name" }
       events:
         type: object
         propertyNames: { $ref: "#/definitions/item-name" }
@@ -432,6 +488,10 @@ properties:
         type: object
         propertyNames: { $ref: "#/definitions/item-name" }
         additionalProperties: { $ref: "#/definitions/relation" }
+      targets:
+        type: object
+        propertyNames: { $ref: "#/definitions/item-name" }
+        additionalProperties: { $ref: "#/definitions/target" }
       derived:
         type: object
         propertyNames: { $ref: "#/definitions/item-name" }

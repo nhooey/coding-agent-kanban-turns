@@ -1,0 +1,68 @@
+title: >-
+  An observation that a pull request merged closes the review about it as
+  done, by the observer that reported it, citing its record, by the github
+  target's watch rule; the approval about the same pull request stays open,
+  since only the person's text answers a question
+example: false
+turns:
+  - id: a0000001
+    prompt: Put up the pull request, and ask me before it merges.
+    events:
+      - verb: raise
+        by: agent:main
+        args:
+          preset: review
+          summary: Look over the loader's pull request
+          links: [{ rel: about, to: "github:example/kanban#21" }]
+        evidence: call-1
+      - verb: raise
+        by: agent:main
+        args:
+          preset: approval
+          summary: Merge the loader's pull request?
+          links: [{ rel: about, to: "github:example/kanban#21" }]
+        evidence: call-2
+    replies:
+      - text: "\
+          The pull request is up.\n"
+        lint: []
+        turn-end-lints: false
+  - id: a0000002
+    prompt: Carry on.
+    events:
+      - verb: observe
+        by: external:github
+        args: { target: "github:example/kanban#21", status: merged }
+        evidence: gh-read-1
+    replies:
+      - text: "\
+          GitHub says the pull request merged.\n"
+        lint: []
+        turn-end-lints: false
+expect:
+  open: []
+  outstanding: []
+  counts: ""
+  items:
+    - id: 1
+      kind: task
+      preset: review
+      summary: Look over the loader's pull request
+      raised-by: agent:main
+      raised-in: a0000001
+      owner: user
+      state: closed
+      resolution: { outcome: done, by: external:github, in: a0000002, evidence: gh-read-1 }
+      links: [{ rel: about, to: "github:example/kanban#21" }]
+    - id: 2
+      kind: question
+      preset: approval
+      summary: Merge the loader's pull request?
+      raised-by: agent:main
+      raised-in: a0000001
+      owner: user
+      response:
+        picks: one
+        options: [{ letter: A, name: "Yes" }, { letter: B, name: "No" }]
+      state: open
+      links: [{ rel: about, to: "github:example/kanban#21" }]

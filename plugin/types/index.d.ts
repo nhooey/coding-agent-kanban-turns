@@ -317,9 +317,18 @@ export type SettingsState = Readonly<
  * overtook, which finish as they would have, since a hook already running
  * when the plugin reloads still settles, and what the last of them to end
  * said; the refresh; the raised items; the answers Submit holds Done; the
- * pull requests `gh` said merged, as `owner/repo#N`, a merge staying so
- * none is asked about again; the skill's count line, empty when nothing is
- * open; and the settings.
+ * reads of the pull requests the github target's reader found merged, the
+ * one state the count line settles on, as a merge never reopens, so none
+ * is asked about again while its read stands in the turns read, each as
+ * it was first read, with its turn and stamp, so it folds again as it did;
+ * the reads it found in another final status, such as closed, each its
+ * target's first of that status, which the fold alone takes, let go once
+ * the target reads open again; each of these kept for each target and
+ * conversation that read it; what the pane says of the pull requests
+ * whose status couldn't be read, empty when every one asked was; the
+ * skill's count line, empty when nothing is open; and the settings. A
+ * pull request found closed, or open, is asked about again at each
+ * refresh.
  */
 export type PaneState = Readonly<{
   presses: number;
@@ -329,7 +338,9 @@ export type PaneState = Readonly<{
   refresh: Refresh;
   raised: Raised;
   sent: readonly Held[];
-  merged: readonly string[];
+  merged: readonly KnownRead[];
+  closed: readonly KnownRead[];
+  unread: string;
   counts: string;
   settings: SettingsState;
 }>;
@@ -391,6 +402,56 @@ export type EventRule = Readonly<{
   covers?: Predicate;
 }>;
 
+/**
+ * A status a link target's source may report: its category, a closed one
+ * final; the words its source says it by; and its watch rule: whether it
+ * unblocks the items blocked by the target, whether the status clause
+ * warns of it, and the outcome it resolves the items of `preset` that
+ * link to the target by `rel` with.
+ */
+export type TargetStatus = Readonly<{
+  category: string;
+  reads?: readonly string[];
+  unblocks?: boolean;
+  warns?: boolean;
+  resolves?: Readonly<{ rel: string; outcome: string; preset: string }>;
+}>;
+
+/** A type of link target that's no item: its class, its form, what reports it, and its statuses. */
+export type TargetType = Readonly<{
+  of: string;
+  form: string;
+  source: string;
+  statuses?: Readonly<Record<string, TargetStatus>>;
+}>;
+
+/**
+ * A link target's status as a reader found it outside the log: the
+ * target; the observer that read it, `external:<source>`; the status, one
+ * of its type's, and the word its source said it by; when it was read,
+ * what it was read from, the turn it was read in, and where the log stood
+ * when it was read, `stood`: the turn of the log's last entry then and how
+ * many of that turn's entries the log held, which the hooks stamp and the
+ * fold steps it onto the log after. Or why it couldn't be read, which
+ * closes and reopens nothing.
+ */
+export type StatusRead = Readonly<
+  | {
+      target: string;
+      by: Actor;
+      status: string;
+      word: string;
+      at?: string;
+      evidence?: string;
+      in?: string;
+      stood?: Readonly<{ in: string; held: number }>;
+    }
+  | { target: string; by: Actor; unreadable: string }
+>;
+
+/** A link target's status a reader read, with the word its source said it by. */
+export type KnownRead = Extract<StatusRead, { status: string }>;
+
 /** A kind of item, as its schema shapes it. */
 export type ItemKind = Readonly<{
   glyph: string;
@@ -420,6 +481,8 @@ export type ItemShape = Readonly<{
   outcomes: Readonly<Record<string, Readonly<{ payload: string }>>>;
   actors: readonly string[];
   person: string;
+  /** The class whose actors observe a link target, and hold the `observer` role on an item linking to it. */
+  observer: string;
   events: Readonly<Record<string, EventRule>>;
   relations: Readonly<
     Record<
@@ -434,6 +497,8 @@ export type ItemShape = Readonly<{
       }>
     >
   >;
+  /** The link targets that are no item, by their type. */
+  targets: Readonly<Record<string, TargetType>>;
   derived: Readonly<Record<string, Predicate>>;
   facets: Readonly<
     Record<string, Readonly<{ of: string; by?: string; values?: readonly string[]; order?: string }>>
@@ -630,6 +695,7 @@ export type ControlLabel = Readonly<{ emoji: string; label: string }>;
  */
 export type Settings = Readonly<{
   counts: Readonly<{ turns: number; "gh-timeout-ms": number }>;
+  watch: Readonly<{ "stale-after-minutes": number }>;
   keys: Readonly<{
     next: string;
     previous: string;

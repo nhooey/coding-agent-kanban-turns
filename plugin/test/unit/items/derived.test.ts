@@ -48,16 +48,36 @@ describe("blocked and ready", () => {
     expect([field(resolved, 1, "blocked"), field(resolved, 1, "ready")]).toEqual([false, true]);
   });
 
-  test("reads a target outside the session by its status, and a target with no status as not closed", () => {
+  test("reads a target outside the session by its latest status, closed where it unblocks, and a target with no status as not closed", () => {
     const log = [
       task(),
       event("link", AGENT, { item: 1, args: { link: { rel: "blocked-by", to: "github:o/r#9" } } }),
     ];
+    const statuses = (status: string) => ({ statuses: new Map([["github:o/r#9", status]]) });
 
-    expect(field(log, 1, "blocked", { statusOf: () => "closed" })).toBe(false);
-    expect(field(log, 1, "blocked", { statusOf: () => "open" })).toBe(true);
-    expect(field(log, 1, "blocked", { statusOf: () => undefined })).toBe(true);
+    expect(field(log, 1, "blocked", statuses("merged"))).toBe(false);
+    expect(field(log, 1, "blocked", statuses("open"))).toBe(true);
+    expect(field(log, 1, "blocked", { statuses: new Map() })).toBe(true);
     expect(field(log, 1, "blocked")).toBe(true);
+    expect(
+      field([...log, event("observe", "external:github", { args: { target: "github:o/r#9", status: "merged" } })], 1, "blocked"),
+    ).toBe(false);
+  });
+
+  test("reads a closed pull request, which no watch rule unblocks by, as not closed", () => {
+    const log = [task(AGENT, { links: [{ rel: "blocked-by", to: "github:o/r#9" }] })];
+
+    expect(field(log, 1, "blocked", { statuses: new Map([["github:o/r#9", "closed"]]) })).toBe(true);
+    expect(
+      field([...log, event("observe", "external:github", { args: { target: "github:o/r#9", status: "closed" } })], 1, "blocked"),
+    ).toBe(true);
+  });
+
+  test("reads a status no watch rule unblocks by as not closed: a stopped monitor never fired", () => {
+    const log = [task(AGENT, { links: [{ rel: "blocked-by", to: "monitor:m1" }] })];
+
+    expect(field(log, 1, "blocked", { statuses: new Map([["monitor:m1", "stopped"]]) })).toBe(true);
+    expect(field(log, 1, "blocked", { statuses: new Map([["monitor:m1", "fired"]]) })).toBe(false);
   });
 
   test("an active item is never ready, and a closed one never blocked", () => {

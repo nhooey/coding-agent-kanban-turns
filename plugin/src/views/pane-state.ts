@@ -20,11 +20,18 @@ import type {
   Settings,
   SettingsState,
   Settlement,
+  KnownRead,
+  StatusRead,
   Submit,
   SubmitStage,
   Turn,
 } from "../../types/index.d.ts";
+import { mergedRefs } from "../artefacts/pull-requests.ts";
+import { SPEC } from "../protocol/spec.ts";
+import { isFinal } from "../protocol/targets.ts";
+import { groupedBy } from "../items/grouped.ts";
 import { openTodoIn } from "../items/listed.ts";
+import { statusesOf, unreadText } from "../items/statuses.ts";
 import {
   countLine,
   factsOf,
@@ -81,8 +88,8 @@ export type Answer = Readonly<
 /** What a refresh's transcript read found: the session's turns, or why it couldn't read them. */
 export type Found = Readonly<{ turns: readonly Turn[] } | { problem: string }>;
 
-/** The refresh a `gh` answer is for, with the turns and the window its count line was drawn from. */
-export type MergeAsked = Readonly<{
+/** The refresh a status reader's answer is for, with the turns and the window its count line was drawn from. */
+export type StatusesAsked = Readonly<{
   refresh: number;
   turns: readonly Turn[];
   window: number;
@@ -94,7 +101,8 @@ export type MergeAsked = Readonly<{
  * whose answer couldn't be stepped, and `settings-dropped` a settings read
  * whose answer couldn't, so no refresh waits on either. `settings-asked` is
  * a read of the settings files that no refresh waits on, as a tool or a
- * command asks for.
+ * command asks for. `statuses-found` is what a status reader read, `over`
+ * the ids of the turns read when it was asked.
  */
 export type Event =
   | Readonly<
@@ -110,7 +118,7 @@ export type Event =
       | { type: "settings-dropped"; read: number }
       | { type: "transcript-read"; refresh: number; found: Found }
       | { type: "read-dropped"; refresh: number }
-      | { type: "merged-found"; found: readonly string[]; asked?: MergeAsked }
+      | { type: "statuses-found"; reads: readonly StatusRead[]; over: readonly string[]; said?: string; asked?: StatusesAsked }
       | { type: "announced" }
       | { type: "seen" }
     >
@@ -138,10 +146,10 @@ export type Effect = Readonly<
   | { kind: "read-settings"; read: number }
   | { kind: "read-transcript"; refresh: number }
   | {
-      kind: "ask-merged";
+      kind: "ask-statuses";
       refs: readonly string[];
       timeoutMs: number;
-      asked: MergeAsked;
+      asked: StatusesAsked;
     }
   | { kind: "open-pane" }
   | { kind: "reveal"; to: "start" }
@@ -163,6 +171,8 @@ export const INITIAL_PANE: PaneState = {
   raised: emptyRaised,
   sent: [],
   merged: [],
+  closed: [],
+  unread: "",
   counts: "",
   settings: { tag: "unread", asked: 0 },
 };
@@ -651,12 +661,14 @@ const settingsDropped = (state: PaneState, read: number): PaneState => ({
 
 /**
  * The count line and the raised items from what the turns leave open,
- * given the pull requests known merged: open items, the Decide items the
+ * given the pull requests known merged among the turns, as `mergedOf`
+ * gives them: open items, the Decide items the
  * `kanban_options` calls raised and the Todo items the replies' own lists
  * print, join the raised ones, raised ones no longer open settle, each as
- * its list's reading says, and `gh` is asked which of the Review
- * items' pull requests not yet known merged have, the pane and the count
- * line drawn without waiting for it.
+ * its list's reading says, and the github target's status reader is asked
+ * the status of the Review items' pull requests not yet known merged,
+ * the pane and the count line drawn without waiting for it. With none to
+ * ask, nothing is left unread.
  */
 const settled = (
   state: PaneState,
@@ -665,7 +677,7 @@ const settled = (
   { counts }: Settings,
   settingsProblems: readonly string[],
 ): Stepped => {
-  const known = new Set(state.merged);
+  const known = mergedOf(state, turns);
   const facts = factsOf(turns);
   const open = openIn(facts, counts.turns, known);
   const todo = openTodoIn(facts);
@@ -675,6 +687,7 @@ const settled = (
     state: {
       ...state,
       counts: open.counts,
+      unread: refs.length === 0 ? "" : state.unread,
       raised: refreshed(
         state.raised,
         [...open.items, ...todo.items],
@@ -688,7 +701,7 @@ const settled = (
         ? []
         : [
             {
-              kind: "ask-merged",
+              kind: "ask-statuses",
               refs,
               timeoutMs: counts["gh-timeout-ms"],
               asked: { refresh, turns, window: counts.turns },
@@ -764,28 +777,172 @@ const readDropped = (state: PaneState, refresh: number): PaneState => {
     : { ...state, refresh: withoutReading(state.refresh, reading) };
 };
 
-/**
- * `gh` named pull requests merged: they join the known ones, and, for a
- * refresh's ask, redraw the count line from that refresh's turns while no
- * later refresh has been asked for; one that has reads the merges itself.
- * The raised items don't hang on merges, so they stay.
- */
-const mergedFound = (
-  state: PaneState,
-  found: readonly string[],
-  asked: MergeAsked | undefined,
-): Stepped => {
-  const merged = [...new Set([...state.merged, ...found])].sort();
+/** Whether a kept read stands in the turns given: the turn its stamp names, else its own, among them; or no turn at all. */
+const standsIn = (read: KnownRead, turns: ReadonlySet<string>): boolean => {
+  const turn = read.stood?.in ?? read.in;
 
-  return found.length === 0
+  return turn === undefined || turns.has(turn);
+};
+
+/**
+ * The pull requests the pane knows merged among `turns`, as
+ * `owner/repo#N`: those whose kept read stands in them. A read kept from
+ * another conversation, after a clear or a resume, stands in none of its
+ * turns, so its pull request is asked about again.
+ */
+export const mergedOf = (state: PaneState, turns: readonly Turn[]): ReadonlySet<string> => {
+  const ids = new Set(turns.map((turn) => turn.id));
+
+  return new Set(mergedRefs(SPEC.item, state.merged.filter((read) => standsIn(read, ids))));
+};
+
+/**
+ * The reads the pane keeps for the fold, of each target and conversation:
+ * a merge's, and another final status's, each its first there.
+ */
+export type Kept = Readonly<{ merged: readonly KnownRead[]; closed: readonly KnownRead[] }>;
+
+/** Whether a read found its pull request merged, by the word `gh` gave. */
+const isMerge = (read: KnownRead): boolean => mergedRefs(SPEC.item, [read]).length > 0;
+
+/** Where a read's stamp stood among the turns, by their places: its turn's place, then the entries it held; none where it has no turn among them. */
+const placeOf = (read: KnownRead, places: ReadonlyMap<string, number>): readonly [number, number] | undefined => {
+  const turn = read.stood?.in ?? read.in;
+  const place = turn === undefined ? undefined : places.get(turn);
+
+  return place === undefined ? undefined : [place, read.stood?.held ?? 0];
+};
+
+/** Whether `read` was read earlier than `kept`, as their stamps place them; not where either has no place. */
+const isEarlier = (read: KnownRead, kept: KnownRead, places: ReadonlyMap<string, number>): boolean => {
+  const one = placeOf(read, places);
+  const other = placeOf(kept, places);
+
+  return one !== undefined && other !== undefined && (one[0] < other[0] || (one[0] === other[0] && one[1] < other[1]));
+};
+
+/**
+ * What the pane keeps of a target in the conversation of the turns
+ * `over`, its turns' ids in order, once `found` is read of it there: a
+ * kept merge that stands in them stays, as a merge never reopens; else a
+ * merge found is kept as the merge; another final status found, such as a
+ * closed pull request's, is kept as the target's closed read, the one kept
+ * already where it read the same status, so a status read again keeps its
+ * first read and its place; and an open status found lets go of the closed
+ * read, so a second close is a status new to the target, unless it was
+ * read earlier than the closed one, as a slow answer to an earlier ask is.
+ * Nothing found keeps what was kept.
+ */
+const keptHere = (
+  merged: KnownRead | undefined,
+  closed: KnownRead | undefined,
+  found: KnownRead | undefined,
+  places: ReadonlyMap<string, number>,
+): Readonly<{ merged?: KnownRead; closed?: KnownRead }> =>
+  found === undefined
+    ? { ...(merged === undefined ? {} : { merged }), ...(closed === undefined ? {} : { closed }) }
+    : merged !== undefined
+      ? { merged }
+      : isMerge(found)
+        ? { merged: found }
+        : isFinal(SPEC.item, found.target, found.status)
+          ? { closed: closed !== undefined && closed.status === found.status ? closed : found }
+          : closed !== undefined && isEarlier(found, closed, places)
+            ? { closed }
+            : {};
+
+/**
+ * The reads kept of a target, once `found` is read of it over the turns
+ * `over`: those kept in another conversation, which stand in none of the
+ * turns, as they were, beside what `keptHere` keeps of this one.
+ */
+const keptOf = (
+  merged: readonly KnownRead[],
+  closed: readonly KnownRead[],
+  found: KnownRead | undefined,
+  turns: ReadonlySet<string>,
+  places: ReadonlyMap<string, number>,
+): Kept => {
+  const here = keptHere(
+    merged.find((read) => standsIn(read, turns)),
+    closed.find((read) => standsIn(read, turns)),
+    found,
+    places,
+  );
+
+  return {
+    merged: [...merged.filter((read) => !standsIn(read, turns)), ...(here.merged === undefined ? [] : [here.merged])],
+    closed: [...closed.filter((read) => !standsIn(read, turns)), ...(here.closed === undefined ? [] : [here.closed])],
+  };
+};
+
+/**
+ * The reads kept, once `reads` were read over the turns `over`, as
+ * `keptOf` gives each target's: the kept targets' in the order they were
+ * first kept, then those found. A read kept in a conversation stays while
+ * the pane's state does, as that conversation may be resumed, so at most
+ * one merge and one other final status are kept of each target for each
+ * conversation that read it.
+ */
+export const withKept = (kept: Kept, reads: readonly StatusRead[], over: readonly string[]): Kept => {
+  const turns = new Set(over);
+  const places = new Map(over.map((id, place) => [id, place] as const));
+  const found = statusesOf(SPEC.item, reads).known;
+  const merged = groupedBy(kept.merged.map((read) => [read.target, read] as const));
+  const closed = groupedBy(kept.closed.map((read) => [read.target, read] as const));
+  const targets = [...new Set([...kept.merged, ...kept.closed].map((read) => read.target).concat([...found.keys()]))];
+  const each = targets.map((target) => keptOf(merged.get(target) ?? [], closed.get(target) ?? [], found.get(target), turns, places));
+
+  return { merged: each.flatMap((one) => one.merged), closed: each.flatMap((one) => one.closed) };
+};
+
+/**
+ * The reads the fold takes over the turns `over`, as the pane's facet
+ * tree passes them to `foldStatuses` from the state after the refresh's
+ * `statuses-found` step: each read kept in that conversation, with its
+ * first stamp, and those of `reads` of a target it keeps none of, such as
+ * an open pull request's. A read kept in another conversation, which the
+ * fold would drop, its stamp naming no turn the log holds, isn't passed,
+ * as the fold takes one read of each target.
+ */
+export const foldedReads = (state: PaneState, reads: readonly StatusRead[], over: readonly string[]): readonly StatusRead[] => {
+  const turns = new Set(over);
+  const here = [...state.merged, ...state.closed].filter((read) => standsIn(read, turns));
+  const kept = new Set(here.map((read) => read.target));
+
+  return [...here, ...reads.filter((read) => !kept.has(read.target))];
+};
+
+/**
+ * The github target's status reader answered: the reads join the kept
+ * ones as `withKept` gives, in the conversation of the turns the ask read,
+ * however late the answer, a merge never reopening, and, for a refresh's
+ * ask, redraw the count line from that refresh's turns while no later
+ * refresh has been asked for; one that has reads the statuses itself. The
+ * count line settles on a merge alone: a pull request found closed is
+ * kept for the fold alone, and, as one found open, is asked about again at
+ * the next refresh. A status that couldn't be read settles nothing, and
+ * the pane says why, for the outstanding tool's ask or the newest
+ * refresh's, with what the reader said once of the whole call, `said`,
+ * after. The raised items don't hang on the statuses, so they stay. No
+ * reads change nothing.
+ */
+const statusesFound = (state: PaneState, event: Extract<Event, { type: "statuses-found" }>): Stepped => {
+  const { reads, asked, said } = event;
+  const kept = withKept(state, reads, event.over);
+  const newest = asked === undefined || asked.refresh === state.refresh.asked;
+  const unread = [unreadText(statusesOf(SPEC.item, reads).unread), said ?? ""].filter((text) => text !== "").join(" ");
+
+  return reads.length === 0
     ? { state, effects: [] }
     : {
         state: {
           ...state,
-          merged,
+          ...kept,
+          unread: newest ? unread : state.unread,
           counts:
-            asked !== undefined && asked.refresh === state.refresh.asked
-              ? countLine(asked.turns, asked.window, new Set(merged))
+            asked !== undefined && newest
+              ? countLine(asked.turns, asked.window, mergedOf({ ...state, ...kept }, asked.turns))
               : state.counts,
         },
         effects: [],
@@ -866,8 +1023,8 @@ export const step = (state: PaneState, event: Event): Stepped => {
       return transcriptRead(state, event);
     case "read-dropped":
       return { state: readDropped(state, event.refresh), effects: [] };
-    case "merged-found":
-      return mergedFound(state, event.found, event.asked);
+    case "statuses-found":
+      return statusesFound(state, event);
     case "announced":
       return announced(state);
     case "seen":

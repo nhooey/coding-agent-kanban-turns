@@ -1,0 +1,64 @@
+title: >-
+  An observation that closes nothing changes no item: another session's
+  report, which no item links to, records its evidence alone; a shell still
+  running keeps the task it blocks blocked; a task-list entry's update is
+  evidence alone; and a report from an actor outside the observer class is
+  refused
+example: false
+turns:
+  - id: a0000001
+    prompt: Run the checks in the background.
+    events:
+      - verb: raise
+        by: agent:main
+        args:
+          kind: task
+          owner: agent:main
+          summary: Push once the checks pass
+          links: [{ rel: blocked-by, to: "shell:b3f1" }]
+        evidence: call-1
+    replies:
+      - text: "\
+          The checks are running.\n"
+        lint: []
+        turn-end-lints: false
+  - id: a0000002
+    owner: peer
+    prompt: The config session reports in.
+    events:
+      - verb: observe
+        by: external:claude-code
+        args: { target: "session:github-config" }
+        evidence: record-1
+      - verb: observe
+        by: external:claude-code
+        args: { target: "shell:b3f1", status: running }
+        evidence: record-2
+      - verb: observe
+        by: external:claude-code
+        args: { target: "task:3", status: in-progress }
+        evidence: record-3
+      - verb: observe
+        by: agent:main
+        args: { target: "shell:b3f1", status: completed }
+        evidence: record-4
+    replies:
+      - text: "\
+          The checks are still running.\n"
+        lint: []
+        turn-end-lints: false
+expect:
+  open: []
+  outstanding: []
+  counts: ""
+  items:
+    - id: 1
+      kind: task
+      summary: Push once the checks pass
+      raised-by: agent:main
+      raised-in: a0000001
+      owner: agent:main
+      state: open
+      links: [{ rel: blocked-by, to: "shell:b3f1" }]
+  refused:
+    - { in: a0000002, verb: observe, reason: role }

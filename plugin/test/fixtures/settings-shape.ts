@@ -7,6 +7,7 @@ import type { Shape } from "../../src/config/config.ts";
 /** Every setting the plugin reads, by the type its value must have. */
 export const SETTINGS_SHAPE: Shape = {
   counts: { turns: "number", "gh-timeout-ms": "number" },
+  watch: { "stale-after-minutes": "number" },
   keys: {
     next: "key",
     previous: "key",

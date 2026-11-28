@@ -121,6 +121,7 @@ const LATER = {
 // which YAML reads too.
 const DEFAULTS = JSON.stringify({
   counts: { turns: 20, "gh-timeout-ms": 20000 },
+  watch: { "stale-after-minutes": 60 },
   keys: { next: "j", previous: "k", submit: "s", reassess: "r", help: "h" },
   pane: { "close-when-all-submitted": true },
   notes: { rows: 3 },
@@ -1684,16 +1685,39 @@ test("a transcript that can't be read settles nothing, and the pane says why", a
   await ui.unmount();
 });
 
-for (const [why, gh] of [
-  ["is missing", () => undefined],
-  ["fails", () => ""],
+test("a gh answer that a pull request closed leaves the count line as it was, is asked again at the next refresh, and the pane says nothing went unread", async ($, on) => {
+  const response = JSON.stringify({
+    data: { pr0: { pullRequest: { state: "CLOSED" } } },
+  });
+  const state = engine(on, () => [], () => REVIEW_TEXT, () => [], () => response);
+  await $.turn.complete(replyDone("t1"));
+  await $.turn.complete(replyDone("t2"));
+  const line = await $.ui.mount({ ...ABOVE_PROMPT, surface: "terminal" });
+  const ui = await $.ui.mount({ ...PANE, surface: "terminal" });
+
+  expect(await countsOn(line)).toBe("📌 Outstanding: 🔍 2");
+  expect(state.runs).toHaveLength(2);
+  expect(await ui.find({ type: "Text", text: /Couldn't read the status/ })).toBeUndefined();
+  await ui.unmount();
+  await line.unmount();
+});
+
+for (const [why, gh, said] of [
+  ["is missing", () => undefined, /github:nhooey\/kanban#21, so it closes nothing: gh couldn't be asked/],
+  ["fails", () => "", /github:nhooey\/kanban#21, so it closes nothing: gh gave no state for it/],
 ] as const) {
-  test(`a gh that ${why} keeps every Review item`, async ($, on) => {
+  test(`a gh that ${why} keeps every Review item, and the pane says why`, async ($, on) => {
     engine(on, () => [], () => REVIEW_TEXT, () => [], gh);
     await $.turn.complete(replyDone("t1"));
     const line = await $.ui.mount({ ...ABOVE_PROMPT, surface: "terminal" });
+    const ui = await $.ui.mount({ ...PANE, surface: "terminal" });
+    const unread = async () =>
+      said.test((await ui.find({ type: "Text", text: /^Couldn't read the status of / }))?.text ?? "");
 
     expect(await countsOn(line)).toBe("📌 Outstanding: 🔍 2");
+    expect(await eventually(unread, true)).toBe(true);
+    expect(await countsOn(line)).toBe("📌 Outstanding: 🔍 2");
+    await ui.unmount();
     await line.unmount();
   });
 }

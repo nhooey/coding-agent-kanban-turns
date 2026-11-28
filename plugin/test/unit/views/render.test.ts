@@ -478,8 +478,22 @@ describe("the status clause", () => {
     const about = task("user", { links: [{ rel: "about", to: "github:o/r#1" }] });
 
     expect(textOf([about], 1, "line")).toBe("○ ☐ #1 Run the migration · you · about github:o/r#1");
-    expect(textOf([about], 1, "line", { statusOf: () => "closed" })).toBe(
+    expect(textOf([about], 1, "line", { statuses: new Map([["github:o/r#1", "closed"]]) })).toBe(
       "○ ☐ #1 Run the migration · you · about github:o/r#1 (closed)",
+    );
+  });
+
+  test("draws a target's status from the log as the predicates read it, the board's final one over a live read", () => {
+    const waits = task("user", { links: [{ rel: "blocked-by", to: "shell:b1" }] });
+    const observed = (status: string) => event("observe", "external:shell", { in: FIRST, args: { target: "shell:b1", status } });
+    const log = [waits, observed("completed")];
+
+    expect(textOf(log, 1, "line")).toBe("○ ☐ #1 Run the migration · you · blocked by shell:b1 (completed)");
+    expect(textOf(log, 1, "line", { statuses: new Map([["shell:b1", "running"]]) })).toBe(
+      "○ ☐ #1 Run the migration · you · blocked by shell:b1 (completed)",
+    );
+    expect(textOf([waits, observed("running")], 1, "line", { statuses: new Map([["shell:b1", "failed"]]) })).toBe(
+      "○ ☐ #1 Run the migration · you · blocked by shell:b1 (failed)",
     );
   });
 

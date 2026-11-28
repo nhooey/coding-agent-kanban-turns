@@ -128,6 +128,18 @@ describe("isLink, linkedItems and namedIds", () => {
     ]).toEqual([true, true, false, false, false, false, false]);
   });
 
+  test("take a target that's no item only of a type the spec gives, whose class the relation takes, and of its form", () => {
+    expect([
+      isLink(MODEL, { rel: "blocked-by", to: "shell:b3f1" }),
+      isLink(MODEL, { rel: "about", to: "ci:o/r/7" }),
+      isLink(MODEL, { rel: "blocked-by", to: "task:3" }),
+      isLink(MODEL, { rel: "about", to: "ask:toolu_1" }),
+      isLink(MODEL, { rel: "blocked-by", to: "pager:x" }),
+      isLink(MODEL, { rel: "blocked-by", to: "github:o/r" }),
+      isLink(MODEL, { rel: "blocked-by", to: "just words" }),
+    ]).toEqual([true, true, false, false, false, false, false]);
+  });
+
   test("refuse a target that looks like an item's but for its case or a space around it, rather than take it as an entity", () => {
     expect(
       ["Item:1", "ITEM:2", " item:1", "item:1 "].flatMap((to) => [
@@ -158,6 +170,17 @@ describe("isArg", () => {
       isArg(MODEL, "outcome", 7),
       isArg(MODEL, "payload", {}),
     ]).toEqual([true, false, true, true, false, true, true]);
+  });
+
+  test("judges a target by the types the spec gives, and leaves a status to the fold, which reads it by its target's type", () => {
+    expect([
+      isArg(MODEL, "target", "shell:b3f1"),
+      isArg(MODEL, "target", "task:3"),
+      isArg(MODEL, "target", "pager:x"),
+      isArg(MODEL, "target", 7),
+      isArg(MODEL, "status", "completed"),
+      isArg(MODEL, "status", ""),
+    ]).toEqual([true, true, false, false, true, false]);
   });
 });
 

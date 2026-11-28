@@ -11,11 +11,15 @@
 import type { EngineInterface } from "claude-code";
 
 import {
-  isMergeKnown,
-  mergedOfResponse,
-  mergedQuery,
+  ghSaid,
+  pullStatusQuery,
+  pullStatusesOf,
+  pullTargetOf,
 } from "../src/artefacts/pull-requests.ts";
+import { whereLogStood } from "../src/items/fold.ts";
+import type { GhAnswer } from "../src/artefacts/pull-requests.ts";
 import { transcriptPathFor, turnsOfText } from "../src/harness/claude-code.ts";
+import { SPEC } from "../src/protocol/spec.ts";
 import {
   NOT_DECODED,
   chunkOffsets,
@@ -30,7 +34,7 @@ import {
 } from "../src/views/pane-state.ts";
 import type { Effect, Event, Found, Stepped } from "../src/views/pane-state.ts";
 import { PANE_NAME } from "../src/views/view.ts";
-import type { Loaded, Turn } from "../types/index.d.ts";
+import type { Loaded, StatusRead, Turn } from "../types/index.d.ts";
 import { loadSettings } from "./settings.ts";
 import { readPane, stepNow, updateDraft, updateNoting } from "./state.ts";
 
@@ -100,29 +104,39 @@ export async function transcriptText(
 }
 
 /**
- * The pull requests among `refs` that GitHub says merged, asked of `gh` in
- * one call; none when there's nothing to ask, or `gh` is missing, fails or
- * outlasts `timeoutMs`; and whether its answer covers every one asked, as
- * `isMergeKnown` says. A GraphQL error exits non-zero yet still answers for
- * the other pull requests, so the output is read whatever the exit code.
+ * The status of each pull request among `refs`, read by the github
+ * target's reader from one `gh` call, each read stamped with its turn and
+ * where the log stood once `turns` were read, as `whereLogStood` gives;
+ * none when there's nothing to ask; and what the
+ * pane says once of the call, `gh`'s exit code and the first line of its
+ * error output where it failed. Where `gh` is missing, fails to start or
+ * outlasts `timeoutMs`, each says why it couldn't be read. A GraphQL
+ * error exits non-zero yet still answers for the other pull requests, so
+ * the output is read whatever the exit code.
  */
-export async function mergedNow(
+export async function pullStatusesNow(
   $: EngineInterface,
   refs: readonly string[],
   timeoutMs: number,
-): Promise<Readonly<{ found: ReadonlySet<string>; isKnown: boolean }>> {
-  const { ordered, argv } = mergedQuery(refs);
-  const stdout =
-    ordered.length === 0
-      ? ""
+  turns: readonly Turn[],
+): Promise<Readonly<{ reads: readonly StatusRead[]; said?: string }>> {
+  const targets = refs.flatMap((ref) => pullTargetOf(SPEC.item, ref) ?? []);
+  const { argv } = pullStatusQuery(SPEC.item, targets);
+  const answer: GhAnswer =
+    argv.length === 0
+      ? { stdout: "" }
       : await $.process.run(argv, { timeoutMs }).then(
-          (done) => done.stdout,
-          () => "",
+          (done) => ({ stdout: done.stdout, exit: done.exitCode, stderr: done.stderr }),
+          (error: unknown) => ({ failed: String(error) }),
         );
+  const stood = whereLogStood(turns);
+  const said = ghSaid(answer);
 
   return {
-    found: mergedOfResponse(ordered, stdout),
-    isKnown: isMergeKnown(ordered, stdout),
+    reads: pullStatusesOf(SPEC.item, targets, answer, new Date().toISOString()).map((read) =>
+      "status" in read && stood !== undefined ? { ...read, ...stood } : read,
+    ),
+    ...(said === undefined ? {} : { said }),
   };
 }
 
@@ -304,12 +318,14 @@ async function runEffect(
         refresh: effect.refresh,
         found: await transcriptFound($),
       };
-    case "ask-merged":
-      void attempt(() => mergedNow($, effect.refs, effect.timeoutMs))
-        .then(({ found }) =>
+    case "ask-statuses":
+      void attempt(() => pullStatusesNow($, effect.refs, effect.timeoutMs, effect.asked.turns))
+        .then(({ reads, said }) =>
           dispatch($, {
-            type: "merged-found",
-            found: [...found],
+            type: "statuses-found",
+            reads,
+            over: effect.asked.turns.map((turn) => turn.id),
+            ...(said === undefined ? {} : { said }),
             asked: effect.asked,
           }),
         )

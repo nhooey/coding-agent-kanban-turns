@@ -7,7 +7,7 @@
 import fc from "fast-check";
 
 import type { Effect, Event, Found } from "../../src/views/pane-state.ts";
-import type { DecideItem, Loaded, Turn } from "../../types/index.d.ts";
+import type { DecideItem, Loaded, StatusRead, Turn } from "../../types/index.d.ts";
 import {
   ENGINE,
   ITEMS,
@@ -57,8 +57,16 @@ const foundArb: fc.Arbitrary<Found> = fc.oneof(
   { arbitrary: fc.constant<Found>({ problem: GONE }), weight: 1 },
 );
 
-/** What `gh` may say merged. */
-const mergedArb: fc.Arbitrary<readonly string[]> = fc.subarray([PULL]);
+/** What `gh` may say of the pull request, once an answer: merged, closed or open, or that it couldn't read its state; or nothing. */
+const readsArb: fc.Arbitrary<readonly StatusRead[]> = fc.subarray<StatusRead>(
+  [
+    { target: `github:${PULL}`, by: "external:github", status: "merged", word: "MERGED" },
+    { target: `github:${PULL}`, by: "external:github", status: "closed", word: "CLOSED" },
+    { target: `github:${PULL}`, by: "external:github", status: "open", word: "OPEN" },
+    { target: `github:${PULL}`, by: "external:github", unreadable: "gh gave no state for it" },
+  ],
+  { maxLength: 1 },
+);
 
 /** An item no transcript raises, which a `kanban_options` call may draw. */
 export const DRAWN: DecideItem = {
@@ -68,13 +76,13 @@ export const DRAWN: DecideItem = {
   summary: "Which branch to cut",
 };
 
-/** What the engine answers any call with: a prompt call as Submit's fixtures say, a settings read with the files' merge, a transcript read with what it found, `gh` with what merged. */
+/** What the engine answers any call with: a prompt call as Submit's fixtures say, a settings read with the files' merge, a transcript read with what it found, `gh` with the statuses it read. */
 export type PaneReply = Reply &
-  Readonly<{ loaded: Loaded; found: Found; merged: readonly string[] }>;
+  Readonly<{ loaded: Loaded; found: Found; reads: readonly StatusRead[] }>;
 
 export const paneReplyArb: fc.Arbitrary<PaneReply> = fc
-  .tuple(replyArb, loadedArb, foundArb, mergedArb)
-  .map(([reply, loaded, found, merged]) => ({ ...reply, loaded, found, merged }));
+  .tuple(replyArb, loadedArb, foundArb, readsArb)
+  .map(([reply, loaded, found, reads]) => ({ ...reply, loaded, found, reads }));
 
 /** The event the hooks dispatch when the call `effect` asked for answers with `reply`; none for an effect that asks nothing. */
 export const paneAnswerTo = (effect: Effect, reply: PaneReply): Event | undefined =>
@@ -82,10 +90,11 @@ export const paneAnswerTo = (effect: Effect, reply: PaneReply): Event | undefine
     ? { type: "settings-read", read: effect.read, loaded: reply.loaded }
     : effect.kind === "read-transcript"
     ? { type: "transcript-read", refresh: effect.refresh, found: reply.found }
-    : effect.kind === "ask-merged"
+    : effect.kind === "ask-statuses"
       ? {
-          type: "merged-found",
-          found: reply.merged.filter((ref) => effect.refs.includes(ref)),
+          type: "statuses-found",
+          reads: reply.reads.filter((read) => effect.refs.some((ref) => read.target === `github:${ref}`)),
+          over: effect.asked.turns.map((turn) => turn.id),
           asked: effect.asked,
         }
       : answerTo(effect, reply);
@@ -95,7 +104,7 @@ export const PANE_ASKS: readonly Effect["kind"][] = [
   ...ENGINE,
   "read-settings",
   "read-transcript",
-  "ask-merged",
+  "ask-statuses",
 ];
 
 /**
@@ -131,11 +140,12 @@ export const paneEventArb: fc.Arbitrary<Event> = fc.oneof(
     .integer({ min: 1, max: 4 })
     .map((refresh): Event => ({ type: "read-dropped", refresh })),
   fc
-    .record({ found: mergedArb, refresh: fc.integer({ min: 0, max: 4 }) })
+    .record({ reads: readsArb, refresh: fc.integer({ min: 0, max: 4 }) })
     .map(
-      ({ found, refresh }): Event => ({
-        type: "merged-found",
-        found,
+      ({ reads, refresh }): Event => ({
+        type: "statuses-found",
+        reads,
+        over: TRANSCRIPTS.open.map((turn) => turn.id),
         ...(refresh === 0
           ? {}
           : { asked: { refresh, turns: TRANSCRIPTS.open, window: COUNTS.turns } }),

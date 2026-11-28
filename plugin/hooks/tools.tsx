@@ -4,6 +4,7 @@
 
 import type { CatchHandler, EngineInterface, MatchedHook } from "claude-code";
 
+import { mergedRefs } from "../src/artefacts/pull-requests.ts";
 import { lintToolText } from "../src/harness/reply-lint.ts";
 import { pullRequestsToAsk } from "../src/items/outstanding.ts";
 import {
@@ -17,8 +18,10 @@ import {
   TOOL_CALLED,
 } from "../src/protocol/instructions.ts";
 import { ignoredSupersedes, itemsOf } from "../src/protocol/options-input.ts";
+import { SPEC } from "../src/protocol/spec.ts";
+import { mergedOf } from "../src/views/pane-state.ts";
 import { drewText } from "../src/views/view.ts";
-import { dispatch, mergedNow, reloadSettings, turnsNow } from "./effects.ts";
+import { dispatch, pullStatusesNow, reloadSettings, turnsNow } from "./effects.ts";
 import { readPane } from "./state.ts";
 
 /** `on("tool.call", { tool })`'s hook for one of the plugin's tools. */
@@ -26,11 +29,11 @@ type ToolHook<T extends string> = MatchedHook<"tool.call", { readonly tool: T }>
 
 /**
  * `kanban_outstanding`: the count line, the roll-up's draft and the open
- * Decide items over the window the count line reads, once `gh` has said
- * which of the Review items' pull requests not yet known merged have; a
- * merge joins the known ones, and a `gh` that says nothing leaves the
- * merges unknown, which the result says. Settings that can't be used say
- * why instead.
+ * Decide items over the window the count line reads, once the github
+ * target's status reader has read the status of the Review items' pull
+ * requests not yet known merged; a merged one joins the known ones, and
+ * one whose status couldn't be read leaves the merges unknown, which the
+ * result says. Settings that can't be used say why instead.
  */
 async function outstandingNow($: EngineInterface): Promise<string> {
   const { settings: s, problems } = await reloadSettings($);
@@ -39,22 +42,28 @@ async function outstandingNow($: EngineInterface): Promise<string> {
     return unreadSettingsText(problems);
   }
   const turns = await turnsNow($);
-  const known = new Set((await readPane($)).merged);
-  const { found, isKnown } = await mergedNow(
+  const known = mergedOf(await readPane($), turns);
+  const { reads, said } = await pullStatusesNow(
     $,
     pullRequestsToAsk(turns, s.counts.turns, known),
     s.counts["gh-timeout-ms"],
+    turns,
   );
 
-  if (found.size > 0) {
-    await dispatch($, { type: "merged-found", found: [...found] });
+  if (reads.length > 0) {
+    await dispatch($, {
+      type: "statuses-found",
+      reads,
+      over: turns.map((turn) => turn.id),
+      ...(said === undefined ? {} : { said }),
+    });
   }
 
   return outstandingText(turns, {
     window: s.counts.turns,
     width: s["roll-up"]["summary-width"],
-    merged: new Set([...known, ...found]),
-    isMergeKnown: isKnown,
+    merged: new Set([...known, ...mergedRefs(SPEC.item, reads)]),
+    isMergeKnown: reads.every((read) => "status" in read),
   });
 }
 

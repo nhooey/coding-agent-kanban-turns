@@ -201,6 +201,13 @@ export const paneDrawn: MatchedHook<
           {problemsOf(r)}
         </Text>
       ) : null}
+      {/* The statuses the status readers couldn't read, which close
+          nothing, and why. */}
+      {state.unread ? (
+        <Text key="unread-statuses" dimColor wrap="wrap">
+          {state.unread}
+        </Text>
+      ) : null}
       {openCount === 0 ? (
         <Text key="nothing-open" dimColor>
           Nothing open

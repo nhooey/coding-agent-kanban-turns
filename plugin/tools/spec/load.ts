@@ -41,8 +41,11 @@ import {
   isSession,
   mayHold,
   personMay,
+  ROLE,
+  roleOf,
   whenOf,
 } from "../../src/protocol/item-model.ts";
+import { PARTS, formParts, formTokens, isReport, resolveRuleOf, typesOf, watchRuleOf } from "../../src/protocol/targets.ts";
 import type {
   EventRule,
   ItemKind,
@@ -50,7 +53,13 @@ import type {
   Json,
   LinkedFrom,
   Predicate,
+  RoleEntry,
+  TargetStatus,
+  TargetType,
 } from "../../types/index.d.ts";
+
+/** The payload an outcome carries when it carries none, which a report can close an item with. */
+const NO_PAYLOAD = "none";
 
 /** The spec, its schema, the prose fragments and what they compile to, from the plugin's folder. */
 export const SPEC_FILE = "spec/kanban.yaml";
@@ -606,11 +615,158 @@ const presetProblems = (item: ItemShape): readonly string[] => {
   ]);
 };
 
-/** A person who isn't one of the actors. */
-const actorProblems = (item: ItemShape): readonly string[] =>
-  item.actors.includes(item.person)
+/** A person or an observer who isn't one of the actors, and an observer of the person's class, whose reports would be the person's. */
+const actorProblems = (item: ItemShape): readonly string[] => [
+  ...(item.actors.includes(item.person) ? [] : [`the person, ${item.person}, isn't one of the actors`]),
+  ...(item.actors.includes(item.observer) ? [] : [`the observer, ${item.observer}, isn't one of the actors`]),
+  ...(item.observer === item.person ? [`the observer, ${item.observer}, is the person's class`] : []),
+];
+
+/**
+ * What's wrong with a target type's form: one that doesn't open with the
+ * type's name and a colon, which a target's type is read by; parts other
+ * than those its source fills, or one named twice; or two parts with
+ * nothing between them, which no target parts.
+ */
+const formProblems = (name: string, type: TargetType): readonly string[] => {
+  const tokens = formTokens(type.form);
+  const head = tokens[0];
+  const parts = formParts(type.form);
+  const fills = PARTS[type.source] ?? [];
+  const twice = [...new Set(parts.filter((part, n) => parts.indexOf(part) !== n))];
+
+  return [
+    ...(head !== undefined && "literal" in head && head.literal.startsWith(`${name}:`)
+      ? []
+      : [`the target type ${name}'s form, ${type.form}, doesn't open with its name and a colon`]),
+    ...twice.map((part) => `the target type ${name}'s form names the part ${part} more than once`),
+    ...(twice.length > 0 || (parts.length === fills.length && parts.every((part) => fills.includes(part)))
+      ? []
+      : [`the target type ${name}'s form names the parts ${inWords(parts)}, where its source, ${type.source}, fills ${inWords(fills)}`]),
+    ...(tokens.some((token, n) => "part" in token && tokens[n + 1] !== undefined && "part" in (tokens[n + 1] ?? {}))
+      ? [`the target type ${name}'s form, ${type.form}, holds two parts with nothing between them, which no target parts`]
+      : []),
+  ];
+};
+
+/**
+ * What's wrong with a watch rule's `resolves`: a relation that takes no
+ * target of the type's class; a preset the model doesn't name; an outcome
+ * that carries a payload, which no report gives; or one no event lets the
+ * observer close an item of the preset with.
+ */
+const resolvesProblems = (item: ItemShape, name: string, type: TargetType, status: string, rule: TargetStatus): readonly string[] => {
+  const resolves = rule.resolves;
+  const relation = resolves === undefined ? undefined : item.relations[resolves.rel];
+  const payload = resolves === undefined ? undefined : item.outcomes[resolves.outcome]?.payload;
+
+  return resolves === undefined
     ? []
-    : [`the person, ${item.person}, isn't one of the actors`];
+    : [
+        ...((relation?.to as readonly string[] | undefined)?.includes(type.of) === true
+          ? []
+          : [`the target type ${name}'s status ${status} resolves by ${resolves.rel}, which names no relation whose targets include an ${type.of}`]),
+        ...(Object.hasOwn(item.presets, resolves.preset)
+          ? []
+          : [`the target type ${name}'s status ${status} resolves the preset ${resolves.preset}, which the model doesn't name`]),
+        ...(payload === undefined || payload === NO_PAYLOAD
+          ? []
+          : [`the target type ${name}'s status ${status} resolves as ${resolves.outcome}, which carries a payload, ${payload}, no report gives`]),
+        ...(!Object.hasOwn(item.presets, resolves.preset) || resolveRuleOf(item, resolves.outcome, resolves.preset) !== undefined
+          ? []
+          : [`the target type ${name}'s status ${status} resolves as ${resolves.outcome}, which no event lets the observer close an item of the preset ${resolves.preset} with`]),
+      ];
+};
+
+/**
+ * What's wrong with a target type's statuses: a watch rule on an open
+ * status, which may yet change; a word two statuses read, which would read
+ * as either; and what's wrong with each `resolves`.
+ */
+const targetStatusProblems = (item: ItemShape, name: string, type: TargetType): readonly string[] => {
+  const statuses = Object.entries(type.statuses ?? {});
+  const words = statuses.flatMap(([status, rule]) => rule.reads ?? [status]);
+
+  return [
+    ...statuses
+      .filter(([, rule]) => rule.category !== CLOSED && (rule.unblocks === true || rule.warns === true || rule.resolves !== undefined))
+      .map(([status]) => `the target type ${name}'s status ${status} has a watch rule, yet is open: only a closed status, which never reopens, has one`),
+    ...[...new Set(words.filter((word, n) => words.indexOf(word) !== n))].map(
+      (word) => `the target type ${name} reads ${word} as more than one status`,
+    ),
+    ...statuses.flatMap(([status, rule]) => resolvesProblems(item, name, type, status, rule)),
+  ];
+};
+
+/** The kinds an event may fire on, by its condition, and by an entry's where given. */
+const kindsFiredOn = (item: ItemShape, event: EventRule, entry: RoleEntry): readonly string[] =>
+  Object.keys(item.kinds).filter((kind) => mayHold(event.when, { kind }) && mayHold(whenOf(entry), { kind }));
+
+/**
+ * What's wrong with the observer's events: an event the fold reads as a
+ * report on a target, every one, not only the watch rule's, that a role
+ * other than the observer may fire, so another class's report would set a
+ * target's status; an event on an item the observer may fire to close a
+ * kind whose words are an answer, which only the person's text gives; and
+ * an event that raises such a kind already closed, which only the
+ * harness's record of a question it asked and had answered may, that
+ * another actor may fire.
+ */
+const observerProblems = (item: ItemShape): readonly string[] => {
+  return [
+    ...Object.entries(item.events)
+      .filter(([, rule]) => isReport(rule) && !rule.by.every((entry) => roleOf(entry) === ROLE.observer))
+      .map(([verb]) => `the event ${verb} watches a target, yet a role other than the observer may fire it`),
+    ...Object.entries(item.events).flatMap(([verb, event]) =>
+      creates(event) || isSession(event) || !closesItem(event)
+        ? []
+        : [
+            ...new Set(
+              event.by
+                .filter((entry) => roleOf(entry) === ROLE.observer)
+                .flatMap((entry) => kindsFiredOn(item, event, entry))
+                .filter((kind) => item.kinds[kind]?.words === ANSWER_WORDS),
+            ),
+          ].map((kind) => `the observer may close a ${kind} by ${verb}, whose answer is the person's alone`),
+    ),
+    ...Object.entries(item.events).flatMap(([verb, event]) =>
+      !creates(event) || event.to === undefined || item.states[event.to]?.category !== CLOSED
+        ? []
+        : [
+            ...new Set(
+              event.by
+                .filter((entry) => (whenOf(entry)?.actor ?? []).some((actor) => actor !== item.observer) || whenOf(entry)?.actor === undefined)
+                .flatMap((entry) => kindsFiredOn(item, event, entry))
+                .filter((kind) => item.kinds[kind]?.words === ANSWER_WORDS),
+            ),
+          ].map((kind) => `the event ${verb} raises a ${kind} already answered, yet an actor other than the observer may fire it`),
+    ),
+  ];
+};
+
+/**
+ * What's wrong with the link targets: each type's form and statuses; two
+ * types one source reports, which its reports couldn't tell apart; and
+ * statuses with no event to report them, which the watch effect and an
+ * argument of the target type make one.
+ */
+const targetProblems = (item: ItemShape): readonly string[] => [
+  ...Object.entries(item.targets).flatMap(([name, type]) => [
+    ...formProblems(name, type),
+    ...targetStatusProblems(item, name, type),
+  ]),
+  ...[...new Set(Object.values(item.targets).map((type) => type.source))].flatMap((source) => {
+    const types = typesOf(item, source);
+
+    return types.length > 1 ? [`the target types ${inWords(types)} are all reported by the source ${source}, which reports one type`] : [];
+  }),
+  ...(Object.values(item.targets).some((type) => type.statuses !== undefined) && watchRuleOf(item) === undefined
+    ? [
+        "the target types have statuses, yet no event watches a target: none has the watch effect and takes an argument of the type target",
+      ]
+    : []),
+  ...observerProblems(item),
+];
 
 /** Whether an event may move an item of a kind into a state, or a relation closes an item into it. */
 const reaches = (item: ItemShape, state: string, name: string, kind: ItemKind): boolean =>
@@ -1189,6 +1345,7 @@ export const itemProblems = (spec: SpecShape): readonly string[] => [
   ...presetProblems(spec.item),
   ...defaultProblems(spec.item),
   ...actorProblems(spec.item),
+  ...targetProblems(spec.item),
   ...stateProblems(spec.item),
   ...eventProblems(spec.item),
   ...relationProblems(spec.item),

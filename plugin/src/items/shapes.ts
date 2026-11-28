@@ -7,11 +7,16 @@ import { isObject } from "../json/fields.ts";
 import { ITEM_TARGET, PICKS, isResponse } from "../protocol/item-model.ts";
 import type { AnswerReading } from "../protocol/item-model.ts";
 import { answerOfWords } from "../protocol/picks.ts";
+import { STATUS_ARG, TARGET_ARG, targetType } from "../protocol/targets.ts";
 import type { Answer, ItemShape, Json, Response } from "../../types/index.d.ts";
 import { isActor } from "./actors.ts";
 import { isItemShaped, itemOfTarget } from "./links.ts";
 
-/** The argument types: what an outcome, a payload, an actor, some items, a link, words and evidence are given as. */
+/**
+ * The argument types: what an outcome, a payload, an actor, some items, a
+ * link, words and evidence are given as, and a link target that's no item
+ * and its status, which an observation reports.
+ */
 export const ARG = {
   outcome: "outcome",
   payload: "payload",
@@ -20,6 +25,8 @@ export const ARG = {
   link: "link",
   words: "words",
   evidence: "evidence",
+  target: TARGET_ARG,
+  status: STATUS_ARG,
 } as const;
 
 /** The field types: the schema's, which the fold reads a field by where the spec may name it otherwise. */
@@ -117,9 +124,11 @@ export type LinkArg = Readonly<{ rel: string; to: string; remove?: boolean }>;
 
 /**
  * Whether a value is a link of the model: a relation it names, and a
- * target of a type the relation takes, an item's or another's. A target
+ * target of a type the relation takes, an item's, or one of the model's
+ * target types, of its form, whose class the relation names. A target
  * that opens as an item's but names no whole id, such as `item:01`, is no
- * link, rather than another's target.
+ * link, rather than another's target; nor is one of a type no relation
+ * names, a record's.
  */
 export const isLink = (model: ItemShape, value: unknown): value is LinkArg => {
   const relation = isObject(value) && typeof value["rel"] === "string" ? model.relations[value["rel"]] : undefined;
@@ -132,7 +141,7 @@ export const isLink = (model: ItemShape, value: unknown): value is LinkArg => {
     isString(to) &&
     (value["remove"] === undefined || typeof value["remove"] === "boolean") &&
     (itemOfTarget(to) === undefined
-      ? !isItemShaped(to) && relation.to.some((type) => type !== ITEM_TARGET)
+      ? !isItemShaped(to) && (relation.to as readonly string[]).includes(targetType(model, to)?.of ?? "")
       : relation.to.includes(ITEM_TARGET))
   );
 };
@@ -152,7 +161,8 @@ export const namedIds = (type: string, value: unknown): readonly number[] =>
 /**
  * Whether a value is an argument of `type`, its outcome apart, which the
  * model's outcomes hold or not, and its payload, whose shape its outcome
- * says.
+ * says: a target is one of the model's target types, of its form; a
+ * status, text, which the fold reads by its target's type.
  */
 export const isArg = (model: ItemShape, type: string, value: unknown): boolean =>
   type === ARG.outcome || type === ARG.payload
@@ -163,7 +173,9 @@ export const isArg = (model: ItemShape, type: string, value: unknown): boolean =
         ? isIds(value)
         : type === ARG.link
           ? isLink(model, value)
-          : isString(value);
+          : type === ARG.target
+            ? typeof value === "string" && targetType(model, value) !== undefined
+            : isString(value);
 
 /**
  * Whether a value is a payload of `type`, given the question's response

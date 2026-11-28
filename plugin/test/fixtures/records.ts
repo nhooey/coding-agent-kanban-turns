@@ -174,6 +174,30 @@ export const toolResult = (): TranscriptRecord =>
     { tool_use_id: "toolu_01", type: "tool_result", content: "ok" },
   ]);
 
+/** A tool's result for the call `id`, a user record that opens no turn. */
+export const toolAnswer = (id: string, content: unknown, uuid = "5a1e0b2c-6d3f-4e8a-9b7c-1d2e3f4a5b6c"): TranscriptRecord =>
+  user({ promptId: promptId("0000aaaa"), uuid, timestamp: "2026-11-16T20:06:50.000Z" }, [
+    { tool_use_id: id, type: "tool_result", content },
+  ]);
+
+/** An assistant record that calls the tool `name`, its call's id `id`, with `input`, and says nothing. */
+export const toolCall = (
+  name: string,
+  id: string,
+  input: unknown,
+  uuid = "6b2f1c3d-7e4a-4f9b-8c8d-2e3f4a5b6c7d",
+): TranscriptRecord => ({
+  parentUuid: "29987975-e52f-4287-8fac-ee0dbb349382",
+  isSidechain: false,
+  type: "assistant",
+  message: { role: "assistant", stop_reason: "tool_use", content: [{ type: "tool_use", id, name, input }] },
+  uuid,
+  timestamp: "2026-11-16T20:06:20.000Z",
+});
+
+/** A record as a subagent's transcript holds it beside the session's: a sidechain's. */
+export const sidechain = (record: TranscriptRecord): TranscriptRecord => ({ ...record, isSidechain: true });
+
 /** An assistant record: its text, and a `kanban_options` call for each of `calls`. */
 export const assistant = (
   text: string,

@@ -5,7 +5,7 @@
 // core is.
 
 import type { SpecItem } from "../protocol/item-model.ts";
-import type { Category, EventOf, ItemOf, ItemShape, ItemWords } from "../../types/index.d.ts";
+import type { EventOf, ItemOf, ItemShape, ItemWords } from "../../types/index.d.ts";
 
 /**
  * Why the fold refused an event: `verb`, the table holds no such verb;
@@ -55,12 +55,40 @@ export type Refusal<M extends ItemShape = SpecItem> = Readonly<{
   target?: number;
 }>;
 
-/** What the fold gives: the items, oldest first, and the events it accepted and refused, in log order. */
+/** A link target's latest status, with the accepted report that gave it. */
+export type KnownStatus = Readonly<{ status: string; report: EventOf<ItemShape> }>;
+
+/**
+ * Values by key, as levels, the oldest first, each a newer one's values
+ * over the older ones', no level as large as the one before it, as a
+ * binary counter's digits: adding a value adds a level of one and merges
+ * each level no larger than it into it, so adding costs time logarithmic
+ * in the keys, amortized, and so does a lookup, which reads the newest
+ * level that holds the key.
+ */
+export type Index<V> = readonly ReadonlyMap<string, V>[];
+
+/** The latest status of each link target, by target. */
+export type StatusIndex = Index<KnownStatus>;
+
+/**
+ * What the fold gives: the items, oldest first, and the events it accepted
+ * and refused, in log order; the latest status of each link target the
+ * accepted observations reported, a final one kept once given, as the fold
+ * steps them, so no predicate reads the log again for it; and each item
+ * and link target whose status has acted on the item, its watch rule
+ * judged on it, which it does once, keyed as `actedKey` writes them.
+ */
 export type Board<M extends ItemShape = SpecItem> = Readonly<{
   items: readonly ItemOf<M>[];
   accepted: readonly Accepted<M>[];
   refused: readonly Refusal<M>[];
+  statuses: StatusIndex;
+  acted: Index<true>;
 }>;
+
+/** The key of an item and a link target among the board's `acted`. */
+export const actedKey = (id: number, target: string): string => JSON.stringify([id, target]);
 
 /** A turn's end, in the log after the turn's events: whether the turn ended with a final response. */
 export type TurnEnd = Readonly<{ ended: string; answered: boolean }>;
@@ -69,17 +97,20 @@ export type TurnEnd = Readonly<{ ended: string; answered: boolean }>;
 export type Entry<M extends ItemShape = SpecItem> = EventOf<M> | ItemWords | TurnEnd;
 
 /**
- * The fold's second input, read live rather than from the log: the status
- * of a link's target outside the session, by the target, undefined for a
- * target with no status source, which reads as never closed.
+ * What a predicate reads of the link targets that are no item besides the
+ * board's own statuses: statuses known elsewhere, by target, which join
+ * the board's, a final status of either kept; a target with none reads as
+ * never closed.
  */
-export type Context = Readonly<{ statusOf?: (target: string) => Category | undefined }>;
+export type Context = Readonly<{ statuses?: ReadonlyMap<string, string> }>;
 
-/** The board before any event: no items, nothing accepted or refused. */
+/** The board before any event: no items, nothing accepted or refused, no status reported, and none acted. */
 export const emptyBoard = <M extends ItemShape = SpecItem>(): Board<M> => ({
   items: [],
   accepted: [],
   refused: [],
+  statuses: [],
+  acted: [],
 });
 
 /** Whether a log's entry is a turn's end, rather than an event. */

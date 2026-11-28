@@ -1,10 +1,13 @@
 // The Claude Code adapter: the session's JSONL transcript read into neutral
 // turns, and where that transcript lies. Every reading of a Claude Code
 // record that settles items is here: whose a prompt is, the names a report
-// goes by, the Decide items a tool call raised. The core reads only the
-// turns. instructed.ts reads the same records for one other question,
-// whether the agent's instructions reached the conversation. No `$`, no
-// I/O: hooks/effects.ts reads the file and hands its text here.
+// goes by, the Decide items a tool call raised; and, in observations.ts,
+// the observations its records give, which join each turn's events in
+// the order their records lie, a repeated prompt record's own
+// observations read once. The core reads only the turns. instructed.ts
+// reads the same records for one other question, whether the agent's
+// instructions reached the conversation. No `$`, no I/O: hooks/effects.ts
+// reads the file and hands its text here.
 //
 // A turn opens on a `user` record, not a sidechain, not a compaction's
 // summary and not a shell command's output, that one of these wrote:
@@ -27,11 +30,13 @@
 // A turn's id is the record's `promptId` cut to the spec's turn-id
 // length. Its replies are the text blocks of the assistant records up to
 // the next prompt, and its Decide items those of the `kanban_options`
-// inputs among their tool uses. A message sent while it ran is a `queued_command`
-// attachment: the user's, a peer's or a task's. Its events are the
-// person's, read from its prompt and the messages they sent while it ran,
-// each citing the prompt's whole `promptId`. A prompt record the file
-// repeats, as a continuation does, folds its replies into the first.
+// inputs among their tool uses. A message sent while it ran is a
+// `queued_command` attachment: the user's, a peer's or a task's. Its
+// events are the person's, read from its prompt and the messages they
+// sent while it ran, each citing the prompt's whole `promptId`, and the
+// observations its records give, each in the place its record lies. A
+// prompt record the file repeats, as a continuation does, folds its
+// replies into the first.
 //
 // A turn has a final response where its last assistant record ended it
 // with an answer, as the engine's turn end calls one: every record of a
@@ -53,11 +58,13 @@
 import { itemsOf } from "../protocol/options-input.ts";
 import { PLUGIN, TOOL_CALLED } from "../protocol/instructions.ts";
 import { elements } from "./reports.ts";
-import { withPersonEvents } from "./turns.ts";
+import { callsIn, isStillWaiting, observationsOf } from "./observations.ts";
+import type { Calls } from "./observations.ts";
+import { personEntriesOf } from "./turns.ts";
 import { field, isObject, parsedJson } from "../json/fields.ts";
 import type { Fields } from "../json/fields.ts";
 import { SPEC } from "../protocol/spec.ts";
-import type { DecideItem, Message, Owner, Turn } from "../../types/index.d.ts";
+import type { DecideItem, EventOf, ItemShape, ItemWords, Message, Owner, Turn } from "../../types/index.d.ts";
 
 /** One record of the transcript, a JSON object; only what the plugin reads is looked at. */
 export type TranscriptRecord = Fields;
@@ -92,7 +99,6 @@ const DONE_STATUSES: readonly string[] = [
   "stopped",
   "cancelled",
 ];
-const STILL_WAITING = "is waiting on its own background work";
 const MONITOR_ENDED = "[Monitor expired";
 const QUOTED = /"([^"]+)"/g;
 
@@ -186,7 +192,7 @@ export const reportNames = (text: string): readonly string[] | undefined => {
   const summary = first("summary")?.text ?? "";
   const isFinished =
     (DONE_STATUSES.includes((first("status")?.text ?? "").toLowerCase()) &&
-      !summary.includes(STILL_WAITING)) ||
+      !isStillWaiting(summary)) ||
     (first("event")?.text ?? "").startsWith(MONITOR_ENDED);
   const session = first("cross-session-message");
   const agent = first("agent-message");
@@ -255,10 +261,19 @@ export const decideOf = (record: TranscriptRecord): readonly DecideItem[] => {
 };
 
 /**
- * A turn as it's read, with the whole `promptId` a repeat is matched by,
- * and whether its last assistant record answers; undefined before any.
+ * A turn as it's read from its prompt record and the records up to the
+ * next, with the whole `promptId` a repeat is matched by, and whether its
+ * last assistant record answers, undefined before any; and the events its
+ * records after the prompt give, in the order they lie: each record's
+ * observations, and the person's entries of each message the user sent.
  */
-type Opened = Readonly<{ promptId: string; turn: Turn; answered: boolean | undefined }>;
+type Opened = Readonly<{
+  promptId: string;
+  turn: Turn;
+  answered: boolean | undefined;
+  promptObserved: readonly EventOf[];
+  later: readonly (EventOf | ItemWords)[];
+}>;
 
 /** A record's time as a turn's field `key` holds it: its `timestamp`, where that is text; none where it's unknown. */
 const timed = <K extends "promptedAt" | "answeredAt">(
@@ -272,100 +287,133 @@ const timed = <K extends "promptedAt" | "answeredAt">(
 /** A turn without its answer's time, for one later to give it, or leave it unknown. */
 const unanswered = ({ answeredAt: _answeredAt, ...turn }: Turn): Turn => turn;
 
-const opened = (record: TranscriptRecord, owner: Owner): Opened => {
-  const promptId = typeof record.promptId === "string" ? record.promptId : "";
+/** A reply's text, where it says anything. */
+const saidIn = (record: TranscriptRecord): readonly string[] => {
+  const text = textOf(contentOf(record));
+
+  return text.trim() === "" ? [] : [text];
+};
+
+/**
+ * A turn read from its prompt record, `prompt`, which `owner` wrote, and
+ * the records after it up to the next prompt, `rest`: their replies,
+ * Decide items and messages, whether the last reply answers and when,
+ * and the events they give, each record's in place, the person's entries
+ * of a message the user sent among them.
+ */
+const opened = (
+  model: ItemShape,
+  prompt: TranscriptRecord,
+  owner: Owner,
+  rest: readonly TranscriptRecord[],
+  calls: Calls,
+): Opened => {
+  const promptId = typeof prompt.promptId === "string" ? prompt.promptId : "";
+  const id = promptId.slice(0, ID_LENGTH);
+  const replies = rest.filter(isReply);
+  const last = replies.at(-1);
+  const base: Turn = {
+    id,
+    prompt: messageOf(owner, promptOf(prompt)),
+    replies: replies.flatMap(saidIn),
+    decide: replies.flatMap(decideOf),
+    messages: rest.flatMap((record) => queuedOf(record) ?? []),
+    ...timed("promptedAt", prompt),
+    ...(last === undefined ? {} : timed("answeredAt", last)),
+  };
 
   return {
     promptId,
-    answered: undefined,
-    turn: {
-      id: promptId.slice(0, ID_LENGTH),
-      prompt: messageOf(owner, promptOf(record)),
-      replies: [],
-      decide: [],
-      messages: [],
-      ...timed("promptedAt", record),
-    },
+    answered: last === undefined ? undefined : answers(last),
+    promptObserved: observationsOf(model, prompt, calls, id),
+    later: rest.flatMap((record) => {
+      const queued = queuedOf(record);
+
+      return [
+        ...observationsOf(model, record, calls, id),
+        ...(queued === undefined ? [] : personEntriesOf(base, queued, promptId)),
+      ];
+    }),
+    turn: base,
   };
 };
 
-/** The turns read so far with the last one changed by `change`. */
-const withLast = (
-  turns: readonly Opened[],
-  change: (last: Opened) => Opened,
-): readonly Opened[] => {
-  const last = turns.at(-1);
+/** The place of each record that opens a turn, with who wrote its prompt, in order. */
+const promptsAt = (records: readonly TranscriptRecord[]): readonly Readonly<{ at: number; owner: Owner }>[] =>
+  records.flatMap((record, at) => {
+    const owner = promptOwnerOf(record);
 
-  return last === undefined ? turns : [...turns.slice(0, -1), change(last)];
+    return owner === undefined ? [] : [{ at, owner }];
+  });
+
+/** The turns of the records, one a prompt record, as read, in order; a record before the first prompt lies in none. */
+const openedOf = (model: ItemShape, records: readonly TranscriptRecord[], calls: Calls): readonly Opened[] => {
+  const prompts = promptsAt(records);
+
+  return prompts.map(({ at, owner }, n) =>
+    opened(model, records[at] ?? {}, owner, records.slice(at + 1, prompts[n + 1]?.at ?? records.length), calls),
+  );
 };
 
-const step = (
-  turns: readonly Opened[],
-  record: TranscriptRecord,
-): readonly Opened[] => {
-  const owner = promptOwnerOf(record);
-  const text = textOf(contentOf(record));
-  const queued = queuedOf(record);
+/** The turns read, in runs of one prompt id, each run's in order, the runs by where their first lies. */
+const repeatRuns = (turns: readonly Opened[]): readonly (readonly Opened[])[] => {
+  const sorted = turns
+    .map((opened, n) => ({ opened, n }))
+    .toSorted((one, other) => (one.opened.promptId < other.opened.promptId ? -1 : one.opened.promptId > other.opened.promptId ? 1 : one.n - other.n));
+  const starts = sorted.flatMap((each, k) => (k === 0 || sorted[k - 1]?.opened.promptId !== each.opened.promptId ? [k] : []));
 
-  return owner !== undefined
-    ? [...turns, opened(record, owner)]
-    : isReply(record)
-      ? withLast(turns, ({ promptId, turn }) => ({
-          promptId,
-          answered: answers(record),
-          turn: {
-            ...unanswered(turn),
-            replies: text.trim() === "" ? turn.replies : [...turn.replies, text],
-            decide: [...turn.decide, ...decideOf(record)],
-            ...timed("answeredAt", record),
-          },
-        }))
-      : queued === undefined
-        ? turns
-        : withLast(turns, (last) => ({
-            ...last,
-            turn: { ...last.turn, messages: [...last.turn.messages, queued] },
-          }));
+  return starts
+    .map((start, k) => sorted.slice(start, starts[k + 1]))
+    .toSorted((one, other) => (one[0]?.n ?? 0) - (other[0]?.n ?? 0))
+    .map((run) => run.map((each) => each.opened));
 };
 
 /**
  * One turn per prompt id: a prompt record the file repeats, as a
- * continuation does, folds its replies, Decide items and messages into the
- * first's, keeps the first's prompt time, and is answered, and given its
- * answer's time, as the last repeat with an assistant record is, so a
- * repeat with none yet, such as one after a compaction, leaves it as it
- * was.
+ * continuation does, folds its replies, Decide items, messages and events
+ * into the first's, keeps the first's prompt time, and is answered, and
+ * given its answer's time, as the last repeat with an assistant record
+ * is, so a repeat with none yet, such as one after a compaction, leaves
+ * it as it was. Its events are the person's entries of its prompt, the
+ * first's prompt record's observations, then each repeat's later events,
+ * in the order they lie.
  */
-const mergeRepeats = (turns: readonly Opened[]): readonly Turn[] => {
-  // Built from the last turn back, so each id keeps its first place.
-  const first = new Map(
-    turns.map((opened, n) => [opened.promptId, n] as const).reverse(),
-  );
+const merged = (repeats: readonly Opened[]): readonly Turn[] => {
+  const first = repeats[0];
+  const last = repeats.findLast((other) => other.answered !== undefined);
+  const turn = first === undefined ? undefined : unanswered(first.turn);
+  const events =
+    first === undefined || turn === undefined
+      ? []
+      : [
+          ...personEntriesOf(turn, turn.prompt, first.promptId),
+          ...first.promptObserved,
+          ...repeats.flatMap((other) => other.later),
+        ];
 
-  return turns
-    .filter((opened, n) => first.get(opened.promptId) === n)
-    .map(({ promptId, turn }): Turn => {
-      const repeats = turns.filter((other) => other.promptId === promptId);
-      const last = repeats.findLast((other) => other.answered !== undefined);
-      const answered = last?.answered;
-
-      return withPersonEvents(
+  return turn === undefined
+    ? []
+    : [
         {
-          ...unanswered(turn),
+          ...turn,
           ...(last?.turn.answeredAt === undefined ? {} : { answeredAt: last.turn.answeredAt }),
           replies: repeats.flatMap((other) => other.turn.replies),
           decide: repeats.flatMap((other) => other.turn.decide),
           messages: repeats.flatMap((other) => other.turn.messages),
-          ...(answered === true ? {} : { unanswered: true }),
+          ...(last?.answered === true ? {} : { unanswered: true }),
+          ...(events.length === 0 ? {} : { events }),
         },
-        promptId,
-      );
-    });
+      ];
 };
 
-/** The turns of the transcript's records, oldest first. */
-export const turnsOf = (records: readonly TranscriptRecord[]): readonly Turn[] =>
-  mergeRepeats(records.reduce(step, [] as readonly Opened[]));
+/**
+ * The turns of the transcript's records, oldest first, each with the
+ * events its records give in the model's names, as observations.ts reads
+ * them, the spec's model unless another is given. Each record is read
+ * once, so the turns take time linear in the records.
+ */
+export const turnsOf = (records: readonly TranscriptRecord[], model: ItemShape = SPEC.item): readonly Turn[] =>
+  repeatRuns(openedOf(model, records, callsIn(records))).flatMap(merged);
 
 /** The turns of a transcript's text. */
 export const turnsOfText = (text: string): readonly Turn[] =>

@@ -88,7 +88,7 @@ touches: [plugin/src/views/, plugin/hooks/, plugin/defaults/config.yaml, plugin/
   A harness entity or an artefact is drawn nowhere else: it gets no row of its own.
   A link is live while its target is open, or where its relation is one that closes its target: a closed blocker blocks nothing, and its clause is left out.
   The clause naming what links to an item reads the linker's end the same way: a closed item that waited on it is freed by nothing, and is left out, unless its relation is one that closes its target.
-  The clause names an item target by its id; a harness or artefact target is named by its type's own form once [harness-observations-as-events](harness-observations-as-events.md) gives the model its target types, and that node wires the form into the clause.
+  The clause names an item target by its id; a harness or artefact target is named by its type's own form once [harness-observations-as-events](../closed/harness-observations-as-events.md) gives the model its target types, and that node wires the form into the clause.
 - **Marks.**
   A kind's, a preset's and a state's glyph and the mark an id opens on, `#`, the spec's `item.id-mark`, are the protocol's, from the spec; the marks the pane adds, such as the chosen mark, the separators the clauses are joined by, `labels.separators`, and every colour are settings.
   A card's row's emoji is padded to the widest of its card's emojis and the chosen mark, so a pick moves no text.

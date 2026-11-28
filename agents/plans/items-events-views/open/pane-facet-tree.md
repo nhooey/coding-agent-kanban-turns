@@ -66,8 +66,12 @@ touches: [plugin/src/pane/, plugin/hooks/, plugin/defaults/config.yaml, plugin/s
   The line above the prompt and the pane's header draw the tree's first-level nodes as chips, `Board · you 2 · agent 2 · external 1`, then how many events the draft holds, `✎ 1 queued`.
   It follows the person's order: with state first, it counts by state.
 - **The footer** is the draft's summary, from the pending events, then Reassess and Submit.
+- **The link targets' statuses are read at the refresh.**
+  At its refresh the pane asks the agent, CI and shell readers of [harness-observations-as-events](../closed/harness-observations-as-events.md) for the targets its items link, beside the `github` one, and draws each item's `warns` and `stale` in its status clause.
 - **The cut-over.**
   The pane, the count line and `/answers` read the items from [the fold](item-event-reducer.md) of the transcript's log, with [the item tool](item-tool-declares-events.md) raising them.
+  The fold is `foldStatuses`, given the pane's kept reads of the conversation, its merges and its other final statuses, each its target's first, and the readers' reads of the refresh of a target kept nowhere, as `foldedReads` gives them from the pane's state after the refresh's `statuses-found` step, each stamped with where the log stood; the refresh also asks about the targets of the pane's kept reads, as an open read is the only thing that lets go of a kept closed one and the list path stops asking about a review once it leaves the turns window.
+  The fold gets no production caller until the kept reads outlast the host session, so that a reopen holds across a restart: they're kept in the engine's store, keyed by the conversation's transcript, capped and pruned, the cap a setting, and each read carries a count the hooks stamp on its ask, by which answers are ordered, so a slow answer never overtakes a later ask's at the same log position.
   The branches, the turn groups and their stops in `plugin/src/views/sections.ts` are unreached, and [reply-prose-readers-retired](reply-prose-readers-retired.md) deletes them.
 - **Pure.**
   The tree, a node's key, the stops and the count line are pure functions of the items and the view state; the hooks only map them.

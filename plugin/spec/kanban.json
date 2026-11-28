@@ -223,6 +223,7 @@
       "external"
     ],
     "person": "user",
+    "observer": "external",
     "events": {
       "raise": {
         "from": [],
@@ -554,8 +555,41 @@
         "by": [
           "observer"
         ],
+        "args": {
+          "target": "target",
+          "status": "status"
+        },
         "effects": [
           "watch"
+        ]
+      },
+      "record": {
+        "from": [],
+        "to": "closed",
+        "by": [
+          {
+            "role": "raiser",
+            "when": {
+              "actor": [
+                "external"
+              ]
+            }
+          }
+        ],
+        "when": {
+          "kind": [
+            "question"
+          ]
+        },
+        "args": {
+          "payload": "payload",
+          "cites": "evidence"
+        },
+        "effects": [
+          "create",
+          {
+            "close": "answered"
+          }
         ]
       }
     },
@@ -588,6 +622,264 @@
           "entity",
           "artefact"
         ]
+      }
+    },
+    "targets": {
+      "shell": {
+        "of": "entity",
+        "form": "shell:<id>",
+        "source": "shell",
+        "statuses": {
+          "running": {
+            "category": "open"
+          },
+          "completed": {
+            "category": "closed",
+            "unblocks": true
+          },
+          "failed": {
+            "category": "closed",
+            "unblocks": true,
+            "warns": true
+          },
+          "killed": {
+            "category": "closed",
+            "reads": [
+              "killed",
+              "stopped",
+              "cancelled"
+            ],
+            "unblocks": true,
+            "warns": true
+          }
+        }
+      },
+      "workflow": {
+        "of": "entity",
+        "form": "workflow:<id>",
+        "source": "workflow",
+        "statuses": {
+          "running": {
+            "category": "open"
+          },
+          "completed": {
+            "category": "closed",
+            "unblocks": true
+          },
+          "failed": {
+            "category": "closed",
+            "unblocks": true,
+            "warns": true
+          },
+          "killed": {
+            "category": "closed",
+            "reads": [
+              "killed",
+              "stopped",
+              "cancelled"
+            ],
+            "unblocks": true,
+            "warns": true
+          }
+        }
+      },
+      "agent": {
+        "of": "entity",
+        "form": "agent:<id>",
+        "source": "agent",
+        "statuses": {
+          "pending": {
+            "category": "open"
+          },
+          "running": {
+            "category": "open"
+          },
+          "waiting": {
+            "category": "open"
+          },
+          "idle": {
+            "category": "open"
+          },
+          "completed": {
+            "category": "closed",
+            "unblocks": true
+          },
+          "failed": {
+            "category": "closed",
+            "unblocks": true,
+            "warns": true
+          },
+          "killed": {
+            "category": "closed",
+            "reads": [
+              "killed",
+              "stopped",
+              "cancelled"
+            ],
+            "unblocks": true,
+            "warns": true
+          }
+        }
+      },
+      "monitor": {
+        "of": "entity",
+        "form": "monitor:<id>",
+        "source": "monitor",
+        "statuses": {
+          "running": {
+            "category": "open"
+          },
+          "fired": {
+            "category": "closed",
+            "reads": [
+              "event"
+            ],
+            "unblocks": true
+          },
+          "expired": {
+            "category": "closed",
+            "reads": [
+              "[Monitor expired"
+            ],
+            "unblocks": true
+          },
+          "stopped": {
+            "category": "closed",
+            "reads": [
+              "stopped",
+              "killed",
+              "cancelled"
+            ]
+          }
+        }
+      },
+      "wakeup": {
+        "of": "entity",
+        "form": "wakeup:<id>",
+        "source": "wakeup",
+        "statuses": {
+          "scheduled": {
+            "category": "open",
+            "reads": [
+              "ScheduleWakeup"
+            ]
+          },
+          "fired": {
+            "category": "closed",
+            "reads": [
+              "schedule_wakeup"
+            ],
+            "unblocks": true
+          },
+          "stopped": {
+            "category": "closed"
+          }
+        }
+      },
+      "session": {
+        "of": "entity",
+        "form": "session:<id>",
+        "source": "session"
+      },
+      "branch": {
+        "of": "artefact",
+        "form": "branch:<id>",
+        "source": "branch"
+      },
+      "github": {
+        "of": "artefact",
+        "form": "github:<owner>/<repo>#<number>",
+        "source": "pull-request",
+        "statuses": {
+          "open": {
+            "category": "open",
+            "reads": [
+              "OPEN"
+            ]
+          },
+          "merged": {
+            "category": "closed",
+            "reads": [
+              "MERGED"
+            ],
+            "unblocks": true,
+            "resolves": {
+              "rel": "about",
+              "outcome": "done",
+              "preset": "review"
+            }
+          },
+          "closed": {
+            "category": "closed",
+            "reads": [
+              "CLOSED"
+            ],
+            "warns": true,
+            "resolves": {
+              "rel": "about",
+              "outcome": "dropped",
+              "preset": "review"
+            }
+          }
+        }
+      },
+      "ci": {
+        "of": "artefact",
+        "form": "ci:<owner>/<repo>/<run>",
+        "source": "ci-run",
+        "statuses": {
+          "running": {
+            "category": "open",
+            "reads": [
+              "queued",
+              "in_progress",
+              "waiting",
+              "requested",
+              "pending"
+            ]
+          },
+          "passed": {
+            "category": "closed",
+            "reads": [
+              "success"
+            ],
+            "unblocks": true
+          },
+          "failed": {
+            "category": "closed",
+            "reads": [
+              "failure",
+              "cancelled",
+              "timed_out",
+              "startup_failure",
+              "action_required"
+            ],
+            "unblocks": true,
+            "warns": true
+          }
+        }
+      },
+      "task": {
+        "of": "record",
+        "form": "task:<id>",
+        "source": "task",
+        "statuses": {
+          "pending": {
+            "category": "open"
+          },
+          "in-progress": {
+            "category": "open",
+            "reads": [
+              "in_progress"
+            ]
+          },
+          "completed": {
+            "category": "closed"
+          },
+          "deleted": {
+            "category": "closed"
+          }
+        }
       }
     },
     "derived": {

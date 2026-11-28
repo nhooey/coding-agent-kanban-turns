@@ -10,6 +10,7 @@ import {
   branchSpans,
   elements,
   namesWord,
+  nestedElements,
   numericReference,
   reportNamesItem,
 } from "../../../src/harness/reports.ts";
@@ -40,6 +41,21 @@ describe("elements", () => {
       { tag: "d", attrs: {}, text: "" },
     ]);
     expect(elements("</x>text<y>")).toEqual([{ tag: "y", attrs: {}, text: "" }]);
+  });
+
+  test("nested, each with its depth: 0 at the top, one more for each element open around it", () => {
+    expect(nestedElements("<a>1<b>2<c>3</b>4</a>5<d/>").map(({ tag, depth }) => [tag, depth])).toEqual([
+      ["a", 0],
+      ["b", 1],
+      ["c", 2],
+      ["d", 0],
+    ]);
+    expect(nestedElements("<n><x>1</x><event>o<status>s</status></event></n>").map(({ tag, depth }) => [tag, depth])).toEqual([
+      ["n", 0],
+      ["x", 1],
+      ["event", 1],
+      ["status", 2],
+    ]);
   });
 
   test("a text of many tags parses in time linear in them", () => {

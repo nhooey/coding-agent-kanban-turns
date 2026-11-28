@@ -84,6 +84,7 @@ const SHORT_UNDERLINE = REPLY.replace("▔▔▔▔▔▔▔▔▔▔▔\n1. **R
 
 const DEFAULTS = JSON.stringify({
   counts: { turns: 20, "gh-timeout-ms": 20000 },
+  watch: { "stale-after-minutes": 60 },
   keys: { next: "j", previous: "k", submit: "s", reassess: "r", help: "h" },
   pane: { "close-when-all-submitted": true },
   notes: { rows: 3 },
@@ -308,6 +309,16 @@ test("kanban_outstanding asks gh which pull requests merged, and leaves a merged
   expect(state.runs.map((argv) => argv.slice(0, 3))).toEqual([["gh", "api", "graphql"]]);
   expect(text).toContain("📌 Outstanding: 🚧 1 · 🧠 1");
   expect(text).not.toContain("🔍 **Review:**");
+  expect(text).not.toContain("merged is unknown");
+});
+
+test("kanban_outstanding keeps a closed pull request's Review item, which only a merge settles", async ($, on) => {
+  engine(on, {
+    gh: () => JSON.stringify({ data: { pr0: { pullRequest: { state: "CLOSED" } } } }),
+  });
+  const text = resultOf(await $.tool.call({ tool: OUTSTANDING } as never));
+
+  expect(text).toContain("📌 Outstanding: 🚧 1 · 🔍 1 · 🧠 1");
   expect(text).not.toContain("merged is unknown");
 });
 

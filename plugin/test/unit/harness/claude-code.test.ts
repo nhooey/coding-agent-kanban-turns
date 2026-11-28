@@ -848,7 +848,7 @@ describe("the turns of a transcript as it grows", () => {
   });
 
   test("the random records open several turns, raise Decide items, print Decide lists and send messages while a turn runs", () => {
-    const turns = fc.sample(fc.array(recordArb, { maxLength: 24 }), { seed: 0x6b616e62, numRuns: 400 }).map(turnsOf);
+    const turns = fc.sample(fc.array(recordArb, { maxLength: 24 }), { seed: 0x6b616e62, numRuns: 400 }).map((records) => turnsOf(records));
 
     expect(turns.filter((one) => one.length >= 3).length).toBeGreaterThan(40);
     expect(turns.flat().some((turn) => turn.decide.length > 0)).toBe(true);
