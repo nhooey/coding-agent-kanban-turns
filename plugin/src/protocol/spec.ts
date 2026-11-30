@@ -492,14 +492,7 @@ export const SPEC = {
               ]
             }
           },
-          {
-            "role": "user",
-            "when": {
-              "kind": [
-                "task"
-              ]
-            }
-          }
+          "user"
         ],
         "args": {
           "words": "words"
@@ -991,7 +984,12 @@ export const SPEC = {
       },
       "note": {
         "event": "note",
-        "form": "words"
+        "form": "words",
+        "when": {
+          "kind": [
+            "task"
+          ]
+        }
       },
       "reassess": {
         "event": "reassess",

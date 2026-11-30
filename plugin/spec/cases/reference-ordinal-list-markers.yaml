@@ -1,0 +1,84 @@
+title: >-
+  A reference after a list item's marker at a line's start, a bullet or a
+  number and a dot, is read as the reference alone, the marker skipped; a
+  number and a dot before prose that names no item is prose
+example: false
+turns:
+  - id: f5000001
+    prompt: Pick the loader and take the chores.
+    events:
+      - verb: raise
+        by: agent:main
+        args:
+          preset: decision
+          summary: Which loader to keep
+          response:
+            picks: one
+            options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+        evidence: call-1
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: user, summary: Rotate the deploy key }
+        evidence: call-2
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: user, summary: Migrate the cache }
+        evidence: call-3
+    replies:
+      - text: "\
+          A question and two chores are yours.\n"
+        lint: []
+        turn-end-lints: false
+  - id: f5000002
+    prompt: |-
+      - 1.B
+      * 2 done
+      1. 3: use the staging box first
+      3. 12 of the tests fail
+    replies:
+      - text: "\
+          The safe loader stays, and the key is rotated.\n"
+        lint: []
+        turn-end-lints: false
+expect:
+  open: []
+  outstanding: []
+  counts: ""
+  items:
+    - id: 1
+      kind: question
+      preset: decision
+      summary: Which loader to keep
+      raised-by: agent:main
+      raised-in: f5000001
+      owner: user
+      state: closed
+      response:
+        picks: one
+        options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+      resolution:
+        outcome: answered
+        payload: { letters: [B] }
+        by: user
+        in: f5000002
+        evidence: f5000002
+      links: []
+    - id: 2
+      kind: task
+      summary: Rotate the deploy key
+      raised-by: agent:main
+      raised-in: f5000001
+      owner: user
+      state: closed
+      resolution: { outcome: done, by: user, in: f5000002, evidence: f5000002 }
+      links: []
+    - id: 3
+      kind: task
+      summary: Migrate the cache
+      raised-by: agent:main
+      raised-in: f5000001
+      owner: user
+      state: open
+      links: []
+  notes:
+    "3": [{ words: use the staging box first, by: user, in: f5000002 }]

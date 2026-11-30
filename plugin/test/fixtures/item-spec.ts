@@ -149,7 +149,7 @@ export const RENAMED_ITEM = {
       from: ["todo", "doing", "waiting"],
       by: [
         { role: "any", when: { actor: ["bot", "outsider"] } },
-        { role: "user", when: { kind: ["chore", "alarm"] } },
+        "user",
       ],
       args: { words: "words" },
       effects: ["note"],
@@ -242,7 +242,7 @@ export const RENAMED_ITEM = {
     retract: { event: "retract", word: "retract" },
     "hand-off": { event: "hand", args: { owner: "bot" }, word: "to bot" },
     revive: { event: "revive", word: "revive" },
-    remark: { event: "remark", form: "words" },
+    remark: { event: "remark", form: "words", when: { kind: ["chore", "alarm"] } },
     rethink: { event: "rethink", command: "reassess" },
   },
   special: {

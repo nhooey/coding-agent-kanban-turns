@@ -2,6 +2,7 @@ import { describe, test } from "node:test";
 import { expect } from "expect";
 
 import {
+  answerFault,
   answerReadingOf,
   isAnswer,
   isArg,
@@ -98,16 +99,56 @@ describe("isAnswer", () => {
   });
 });
 
+describe("answerFault", () => {
+  test("names a letter the response doesn't offer as option, ahead of more letters than it picks, which is picks", () => {
+    expect([
+      answerFault({ letters: ["C"] }, RESPONSE),
+      answerFault({ letters: ["A", "C"] }, RESPONSE),
+      answerFault({ letters: ["A", "B"] }, RESPONSE),
+    ]).toEqual(["option", "option", "picks"]);
+  });
+
+  test("names no fault in an answer the response takes, nor in one of another shape, which the payload's test refuses", () => {
+    expect([
+      answerFault({ letters: ["B"] }, RESPONSE),
+      answerFault({ letters: ["A", "B"] }, { ...RESPONSE, picks: "any" }),
+      answerFault({ words: "neither" }, RESPONSE),
+      answerFault({ pick: "A" }, RESPONSE),
+    ]).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  test("names no fault in letters of an answer badly shaped anyway, a key beside them, a letter twice or words that aren't text, which stay the payload's", () => {
+    expect([
+      answerFault({ letters: ["C"], colour: "blue" }, RESPONSE),
+      answerFault({ letters: ["A", "A"] }, RESPONSE),
+      answerFault({ letters: ["A", "A"] }, { ...RESPONSE, picks: "any" }),
+      answerFault({ letters: ["C"], words: 3 }, RESPONSE),
+    ]).toEqual([undefined, undefined, undefined, undefined]);
+  });
+});
+
 describe("answerReadingOf", () => {
   test("reads words that are exactly a pick the question takes as its letters", () => {
     expect(answerReadingOf(RESPONSE)("B")).toEqual({ letters: ["B"] });
     expect(answerReadingOf({ ...RESPONSE, picks: "any" })("B, A")).toEqual({ letters: ["A", "B"] });
   });
 
-  test("reads a pick the question doesn't take as words: a letter it doesn't offer, more than it picks, or any on a question with no options", () => {
-    expect(answerReadingOf(RESPONSE)("C")).toEqual({ words: "C" });
-    expect(answerReadingOf(RESPONSE)("A, B")).toEqual({ words: "A, B" });
+  test("reads a pick a question with options doesn't take as its letters too, a letter it doesn't offer or more than it picks, for the fold to refuse", () => {
+    expect(answerReadingOf(RESPONSE)("C")).toEqual({ letters: ["C"] });
+    expect(answerReadingOf(RESPONSE)("A, B")).toEqual({ letters: ["A", "B"] });
+  });
+
+  test("reads a pick on a question with no options as words, as it has no letters to miss", () => {
     expect(answerReadingOf(undefined)("A")).toEqual({ words: "A" });
+    expect(answerReadingOf(undefined)("b")).toEqual({ words: "b" });
+  });
+
+  test("reads a pick typed in lower case as its letters upper-cased, one it takes or not", () => {
+    expect([answerReadingOf(RESPONSE)("b"), answerReadingOf(RESPONSE)("d"), answerReadingOf(RESPONSE)("a, b")]).toEqual([
+      { letters: ["B"] },
+      { letters: ["D"] },
+      { letters: ["A", "B"] },
+    ]);
   });
 
   test("reads other words as words", () => {

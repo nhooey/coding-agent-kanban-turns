@@ -514,6 +514,8 @@ export type ItemShape = Readonly<{
         word?: string;
         form?: string;
         command?: string;
+        /** The kinds of item the card draws the control on, where it's drawn on some alone. */
+        when?: Readonly<{ kind: readonly string[] }>;
       }>
     >
   >;

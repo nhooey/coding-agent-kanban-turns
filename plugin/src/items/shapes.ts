@@ -107,17 +107,44 @@ export const isAnswer = (value: unknown, response: Response | undefined): value 
 };
 
 /**
+ * What's wrong with letters an answer gives that a question with
+ * `response` can't take: `option`, a letter it offers no option for,
+ * named first; `picks`, more than one where it picks one; none where it
+ * takes them, or where the answer is badly shaped anyway, a key beside
+ * its letters and words, a letter twice or words that aren't text, which
+ * the payload's test refuses.
+ */
+export const answerFault = (value: unknown, response: Response | undefined): "option" | "picks" | undefined => {
+  const letters = isObject(value) && isStrings(value["letters"]) ? value["letters"] : [];
+  const words = isObject(value) ? value["words"] : undefined;
+  const shaped =
+    isObject(value) &&
+    onlyKeys(value, ["letters", "words"]) &&
+    new Set(letters).size === letters.length &&
+    (words === undefined || isString(words));
+
+  return !shaped
+    ? undefined
+    : letters.some((letter) => !lettersOf(response).includes(letter))
+      ? "option"
+      : response?.picks === PICKS.one && letters.length > 1
+        ? "picks"
+        : undefined;
+};
+
+/**
  * How the fold reads the person's words as an answer to a question with
- * `response`: the letters of words that are exactly a pick, by
- * `answerOfWords`, where they're an answer the question takes, letters it
- * offers and as many as it picks; else the words, so `12: A` on a question
- * with no options, or `12: A, C` on one that picks one, is an answer in
- * words.
+ * `response`: where it has options, the letters of words that are exactly
+ * a pick in either case, upper-cased, by `answerOfWords`, whether or not
+ * it takes them, so `12: b` picks B, and it refuses a letter it doesn't
+ * offer or more than it picks as it refuses them typed as letters; else
+ * the words as typed, so `12: A` and `12: b` on a question with no options
+ * are answers in words, as it has no letters to miss.
  */
 export const answerReadingOf =
   (response: Response | undefined): AnswerReading =>
   (words) =>
-    ((answer) => ("letters" in answer && isAnswer(answer, response) ? answer : { words }))(answerOfWords(words));
+    ((answer) => ("letters" in answer && lettersOf(response).length > 0 ? answer : { words }))(answerOfWords(words));
 
 /** A link an event adds or, with `remove`, takes off: its relation and its target. */
 export type LinkArg = Readonly<{ rel: string; to: string; remove?: boolean }>;

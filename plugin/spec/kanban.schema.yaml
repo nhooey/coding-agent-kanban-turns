@@ -375,7 +375,8 @@ definitions:
       values: { $ref: "#/definitions/item-names" }
       order: { enum: [newest-first] }
   # A control is typed by exactly one of a word, its words alone or a
-  # command.
+  # command, and drawn on the kinds of item its `when` names, where it
+  # names some.
   control:
     type: object
     additionalProperties: false
@@ -389,6 +390,12 @@ definitions:
       word: { $ref: "#/definitions/phrase" }
       form: { enum: [words] }
       command: { $ref: "#/definitions/word" }
+      when:
+        type: object
+        additionalProperties: false
+        required: [kind]
+        properties:
+          kind: { $ref: "#/definitions/item-names" }
     oneOf:
       - { type: object, required: [word] }
       - { type: object, required: [form] }

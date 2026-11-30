@@ -101,13 +101,14 @@ describe("the fold's refusals", () => {
     ).toEqual(["outcome"]);
   });
 
-  test("a payload of the wrong shape: a letter the question doesn't offer, an argument the verb doesn't take, a raise with no kind", () => {
+  test("a payload of the wrong shape: an answer of letters and another key, or a letter twice, even letters the question can't take, an argument the verb doesn't take, a raise with no kind", () => {
     expect(
       reasons([
         decision(),
-        event("resolve", "user", { item: 1, args: { outcome: "answered", payload: { letters: ["C"] } } }),
+        event("resolve", "user", { item: 1, args: { outcome: "answered", payload: { letters: ["C"], colour: "blue" } } }),
+        event("resolve", "user", { item: 1, args: { outcome: "answered", payload: { letters: ["A", "A"] } } }),
       ]),
-    ).toEqual(["payload"]);
+    ).toEqual(["payload", "payload"]);
     expect(reasons([task(), event("start", AGENT, { item: 1, args: { colour: "blue" } })])).toEqual([
       "payload",
     ]);
@@ -172,6 +173,40 @@ describe("supersedes", () => {
 
     expect(board.refused).toEqual([{ event: answer, reason: "superseded", head: 2 }]);
     expect(board.items[1]?.state).toBe("open");
+  });
+
+  test("the person's note on a superseded question goes on to its head by the same redirect, where the two hold the same options, and is refused as superseded with the head's id where they differ", () => {
+    const note = event("note", "user", { item: 1, in: SECOND, args: { words: "how would B work?" } });
+    const same = folded([decision(), decision({ supersedes: [1] }), note]);
+    const differing = folded([decision(), changed, note]);
+
+    expect([same.refused, same.accepted.at(-1)?.item, notesOf(MODEL, same, 2), same.items[1]?.state]).toEqual([
+      [],
+      2,
+      [{ words: "how would B work?", by: "user", in: SECOND }],
+      "open",
+    ]);
+    expect([differing.refused, differing.items[1]?.state]).toEqual([[{ event: note, reason: "superseded", head: 2 }], "open"]);
+  });
+
+  test("an answer to a superseded question the head can't take is refused naming the head, as option or picks, the head left open", () => {
+    const answered = (letters: readonly string[]) => event("resolve", "user", { item: 1, in: SECOND, args: { outcome: "answered", payload: { letters } } });
+    const board = folded([decision(), decision({ supersedes: [1] }), answered(["C"]), answered(["A", "B"])]);
+
+    expect([board.refused.map(({ reason, head }) => ({ reason, head })), board.items[1]?.state]).toEqual([
+      [
+        { reason: "option", head: 2 },
+        { reason: "picks", head: 2 },
+      ],
+      "open",
+    ]);
+  });
+
+  test("an answer to a question superseded twice over that the chain's head can't take is refused naming the chain's head", () => {
+    const answer = event("resolve", "user", { item: 1, in: SECOND, args: { outcome: "answered", payload: { letters: ["C"] } } });
+    const board = folded([decision(), decision({ supersedes: [1] }), decision({ supersedes: [2] }), answer]);
+
+    expect([board.refused, board.items[2]?.state]).toEqual([[{ event: answer, reason: "option", head: 3 }], "open"]);
   });
 
   test("an answer to a superseded question applies to its head, where the options are letter for letter the same", () => {
@@ -284,10 +319,40 @@ describe("the person's words about an item", () => {
     ]);
   });
 
-  test("answer a question with the letters of words exactly a pick it takes, and with the words where it doesn't take that pick", () => {
-    const answered = (text: string) => folded([decision(), words(1, text)]).items[0]?.resolution?.payload;
+  test("answer a question with options by the letters of words exactly a pick, refused as option for a letter it doesn't offer and as picks for more than it picks, the question left open", () => {
+    const answered = (text: string) => folded([decision(), words(1, text)]);
 
-    expect([answered("B"), answered("A, B"), answered("C")]).toEqual([{ letters: ["B"] }, { words: "A, B" }, { words: "C" }]);
+    expect(answered("B").items[0]?.resolution?.payload).toEqual({ letters: ["B"] });
+    expect([answered("C"), answered("A, B")].map((board) => [board.refused.map((refusal) => refusal.reason), board.items[0]?.state])).toEqual([
+      [["option"], "open"],
+      [["picks"], "open"],
+    ]);
+  });
+
+  test("answer a question with options by words exactly a pick in lower case as its letters upper-cased, refused as the same pick in capitals is", () => {
+    const answered = (text: string) => folded([decision(), words(1, text)]);
+
+    expect(answered("b").items[0]?.resolution?.payload).toEqual({ letters: ["B"] });
+    expect([answered("d"), answered("a, b")].map((board) => [board.refused.map((refusal) => refusal.reason), board.items[0]?.state])).toEqual([
+      [["option"], "open"],
+      [["picks"], "open"],
+    ]);
+  });
+
+  test("answer a question with no options by words exactly a pick as words, as it has no letters to miss", () => {
+    const board = folded([event("raise", AGENT, { args: { kind: "question", owner: "user", summary: "Which day to ship" } }), words(1, "A")]);
+
+    expect([board.refused, board.items[0]?.resolution?.payload]).toEqual([[], { words: "A" }]);
+    expect(folded([event("raise", AGENT, { args: { kind: "question", owner: "user", summary: "Which day to ship" } }), words(1, "b")]).items[0]?.resolution?.payload).toEqual({
+      words: "b",
+    });
+  });
+
+  test("the person's note on a question is accepted, and the question stays open", () => {
+    const note = event("note", "user", { item: 1, args: { words: "how would B work?" } });
+    const board = folded([decision(), note]);
+
+    expect([board.refused, board.items[0]?.state, notesOf(MODEL, board, 1)]).toEqual([[], "open", [{ words: "how would B work?", by: "user", in: FIRST }]]);
   });
 
   test("are a note on a task, which stays open", () => {
@@ -419,8 +484,15 @@ describe("an answer", () => {
         event("resolve", "user", { item: 1, args: { outcome: "answered", payload: { letters: ["A", "B"] } } }),
       ]);
 
-    expect([both("one"), both("any")]).toEqual([["payload"], []]);
+    expect([both("one"), both("any")]).toEqual([["picks"], []]);
     expect(reasons([decision({ response: { picks: "many", options } })])).toEqual(["payload"]);
+  });
+
+  test("is refused as option where it picks a letter the question doesn't offer, before more than it picks, and as picks where it picks more than one of one that picks one, the question left open", () => {
+    const answer = (letters: readonly string[]) => event("resolve", "user", { item: 1, args: { outcome: "answered", payload: { letters } } });
+    const board = folded([decision({ response: { picks: "one", options } }), answer(["C"]), answer(["A", "C"]), answer(["A", "B"])]);
+
+    expect([board.refused.map((refusal) => refusal.reason), board.items[0]?.state]).toEqual([["option", "option", "picks"], "open"]);
   });
 
   test("to a superseded question is refused where the head's options share its letters but not its names", () => {

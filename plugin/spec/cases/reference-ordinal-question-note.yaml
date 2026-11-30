@@ -1,0 +1,96 @@
+title: >-
+  A line that asks a question is a note on the question it names, which
+  stays open; one typed on a question a newer one superseded goes on to
+  its head, as an answer would, where the two hold the same options
+example: false
+turns:
+  - id: f4000001
+    prompt: Which loader, and which cache?
+    events:
+      - verb: raise
+        by: agent:main
+        args:
+          preset: decision
+          summary: Which loader to keep
+          response:
+            picks: one
+            options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+        evidence: call-1
+      - verb: raise
+        by: agent:main
+        args:
+          preset: decision
+          summary: Which cache to keep
+          response:
+            picks: one
+            options: [{ letter: A, name: Disk }, { letter: B, name: Memory }]
+        evidence: call-2
+      - verb: raise
+        by: agent:main
+        args:
+          preset: decision
+          summary: Which cache to keep, now that both build
+          supersedes: [2]
+          response:
+            picks: one
+            options: [{ letter: A, name: Disk }, { letter: B, name: Memory }]
+        evidence: call-3
+    replies:
+      - text: "\
+          Two choices are yours.\n"
+        lint: []
+        turn-end-lints: false
+  - id: f4000002
+    prompt: |-
+      1: how would B work?
+      2: what would A cost?
+    replies:
+      - text: "\
+          The safe loader restarts in place; the disk cache costs a gigabyte.\n"
+        lint: []
+        turn-end-lints: false
+expect:
+  open: []
+  outstanding: []
+  counts: ""
+  items:
+    - id: 1
+      kind: question
+      preset: decision
+      summary: Which loader to keep
+      raised-by: agent:main
+      raised-in: f4000001
+      owner: user
+      state: open
+      response:
+        picks: one
+        options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+      links: []
+    - id: 2
+      kind: question
+      preset: decision
+      summary: Which cache to keep
+      raised-by: agent:main
+      raised-in: f4000001
+      owner: user
+      state: closed
+      response:
+        picks: one
+        options: [{ letter: A, name: Disk }, { letter: B, name: Memory }]
+      resolution: { outcome: superseded, payload: 3, by: agent:main, in: f4000001, evidence: call-3 }
+      links: []
+    - id: 3
+      kind: question
+      preset: decision
+      summary: Which cache to keep, now that both build
+      raised-by: agent:main
+      raised-in: f4000001
+      owner: user
+      state: open
+      response:
+        picks: one
+        options: [{ letter: A, name: Disk }, { letter: B, name: Memory }]
+      links: [{ rel: supersedes, to: "item:2" }]
+  notes:
+    "1": [{ words: how would B work?, by: user, in: f4000002 }]
+    "3": [{ words: what would A cost?, by: user, in: f4000002 }]

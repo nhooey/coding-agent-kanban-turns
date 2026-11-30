@@ -114,6 +114,11 @@ describe("withEvent", () => {
     expect(withEvent("Before\n12.B\nAfter\n", both, QUESTION)).toBe("Before\n12.{A,C}\nAfter\n");
   });
 
+  test("rewrites a reference after a list item's marker where it stands, keeping the marker as it keeps an indent", () => {
+    expect(withEvent("- 12 skip\n", done12, TASK)).toBe("- 12 done\n");
+    expect(withEvent("Notes\n  1. 12.B\n", both, QUESTION)).toBe("Notes\n  1. 12.{A,C}\n");
+  });
+
   test("moves the item's earlier reference off a line it shares, to a line of its own, the rest of the line kept", () => {
     expect(withEvent("12 skip, 13 done\n", done12, TASK)).toBe("13 done\n12 done\n");
     expect(withEvent("13 done, 12 skip\n", done12, TASK)).toBe("13 done\n12 done\n");
@@ -281,11 +286,34 @@ describe("pressed", () => {
     expect(pressed("13: rotated it, 12.A, thanks\n", { ...answer, item: 15 }, head)).toEqual({ draft: "13: rotated it, 15.B, thanks\n" });
   });
 
-  test("refuses the user's note on a superseded question's head, as the fold takes the user's notes on tasks alone", () => {
+  test("writes the user's note on a superseded question's head before the answer the fold applies to the head, as a line that asks a question", () => {
     const why = { verb: "note", item: 15, by: "user", args: { words: "why?" } } as const;
 
-    expect(pressed("12.A\n", why, supersededBy("any"))).toEqual({ refused: "unaccepted" });
-    expect(pressed("15.A\n", why, supersededBy("any"))).toEqual({ refused: "unaccepted" });
+    expect(pressed("12.A\n", why, supersededBy("any"))).toEqual({ draft: "15: why?\n12.A\n" });
+    expect(pressed("15.A\n", why, supersededBy("any"))).toEqual({ draft: "15: why?\n15.A\n" });
+  });
+
+  test("writes the user's note on a superseded question, which the fold applies to its head, before the answer the fold applies to the head", () => {
+    expect(pressed("12.A\n", { verb: "note", item: 12, by: "user", args: { words: "why?" } }, supersededBy("any"))).toEqual({ draft: "12: why?\n12.A\n" });
+  });
+
+  test("writes the user's note on a superseded question that a reopen in the draft opens again before the question's own answer after the reopen, which the fold applies to the question", () => {
+    expect(pressed("12 reopen\n- ```\n  x\n12.A\n  \n", { verb: "note", item: 12, by: "user", args: { words: "why?" } }, supersededBy("any"))).toEqual({
+      draft: "12 reopen\n- ```\n  x\n12: why?\n12.A\n  \n",
+    });
+  });
+
+  test("writes the user's note on a superseded question before a line that reopens it, where the note lands on the head and no line of the head's takes it, nor the end", () => {
+    expect(pressed("12 reopen, 12.A\n", { verb: "note", item: 12, by: "user", args: { words: "why?" } }, supersededBy("any"))).toEqual({ draft: "12: why?\n12 reopen, 12.A\n" });
+  });
+
+  test("writes the user's note before a line where a later reference, not the first, is one the fold applies to the item the note lands on", () => {
+    expect(pressed("\n1: keep, 12.A\n", { verb: "note", item: 15, by: "user", args: { words: "why?" } }, supersededBy("any"))).toEqual({ draft: "\n15: why?\n1: keep, 12.A\n" });
+  });
+
+  test("refuses an answer its question can't take, a letter it doesn't offer or more than it picks, as unaccepted", () => {
+    expect(pressed("", { ...answer, args: { outcome: "answered", payload: { letters: ["D"] } } }, QUESTION)).toEqual({ refused: "unaccepted" });
+    expect(pressed("", { ...answer, item: 14, args: { outcome: "answered", payload: { letters: ["A", "C"] } } }, QUESTION)).toEqual({ refused: "unaccepted" });
   });
 
   test("leaves an answer to a superseded question the fold doesn't apply to the head, and writes the head's press after it", () => {
@@ -310,10 +338,10 @@ describe("an answer in words and a note on a task", () => {
     expect(withEvent("x\n", note, QUESTION)).toBe("x\n");
   });
 
-  test("an answer in words that are a pick the question doesn't take is written, as the fold reads it", () => {
+  test("an answer in words exactly a pick is written as nothing, as the fold reads them as letters, whether or not the question takes them", () => {
     const words = (said: string) => ({ verb: "resolve", item: 14, by: "user", args: { outcome: "answered", payload: { words: said } } }) as const;
 
-    expect(withEvent("", words("A, C"), QUESTION)).toBe("14: A, C\n");
+    expect(withEvent("", words("A, C"), QUESTION)).toBe("");
     expect(withEvent("", words("B"), QUESTION)).toBe("");
   });
 
@@ -371,8 +399,8 @@ describe("what withEvent keeps of the item's line", () => {
     expect(withoutEvent(withEvent("12.B\n", inWords, QUESTION), inWords, QUESTION)).toBe("");
   });
 
-  test("an answer in words the fold doesn't read as a pick, beside the new letters", () => {
-    expect(withEvent("14: A, C\n", { ...answer, item: 14 }, QUESTION)).toBe("14.B: A, C\n");
+  test("none of words the fold reads as letters the question can't take, which the new letters replace", () => {
+    expect(withEvent("14: A, C\n", { ...answer, item: 14 }, QUESTION)).toBe("14.B\n");
   });
 
   test("the words on a reference the press took off, where the new one states them", () => {
@@ -444,6 +472,25 @@ describe("withoutEvent", () => {
   test("takes a pick back from a line it shares, with its separator, the rest kept", () => {
     expect(withoutEvent("12.B, 13 done\n", answer, QUESTION)).toBe("13 done\n");
     expect(withoutEvent("13 done; 12.B; 14 skip\n", answer, QUESTION)).toBe("13 done; 14 skip\n");
+  });
+
+  test("keeps a list item's marker on a line a reference comes off, and takes out a line left holding its marker alone", () => {
+    expect(withoutEvent("- 12.B, 13 done\n", answer, QUESTION)).toBe("- 13 done\n");
+    expect(withoutEvent("- 13 done, 12.B\n", answer, QUESTION)).toBe("- 13 done\n");
+    expect(withoutEvent("Before\n- 12.B\n1. 13 done\n", answer, QUESTION)).toBe("Before\n1. 13 done\n");
+  });
+
+  test("keeps a list item's marker byte for byte, the white space after it as typed", () => {
+    expect(withoutEvent("-   12.B, 13 done\n", answer, QUESTION)).toBe("-   13 done\n");
+    expect(withoutEvent("  1)  12.B; 13 done\n", answer, QUESTION)).toBe("  1)  13 done\n");
+  });
+
+  test("keeps a marker the line didn't open on as typed, as the person's words", () => {
+    expect(withoutEvent("12.B, 1.\n", answer, QUESTION)).toBe("1.\n");
+  });
+
+  test("keeps a line left holding its marker where taking it out would change how another line reads, as where it ends a list item's block left open", () => {
+    expect(withoutEvent("- ```\n  x\n- 12.B\n\n  13 done\n", answer, QUESTION)).toBe("- ```\n  x\n-\n\n  13 done\n");
   });
 
   test("takes a queued control back and leaves the item's note", () => {
@@ -644,6 +691,11 @@ describe("withoutLetter", () => {
   test("reaches the answers the fold applies to a superseded question's head, from the head", () => {
     expect(withoutLetter("12.A\n", 15, "A", supersededBy("any"))).toEqual(clean(""));
     expect(withoutLetter("12.{A,C}\n15.A, 12.B\n", 15, "A", supersededBy("any"))).toEqual(clean("12.C\n12.B\n"));
+  });
+
+  test("reaches an answer to a superseded question the fold refuses on the head, as a letter the head doesn't offer, from the head", () => {
+    expect(withoutLetter("12.{A,D}\n", 15, "A", supersededBy("any"))).toEqual(clean("12.D\n"));
+    expect(withoutAnswerWords("12.D: fine\n", 15, supersededBy("any"))).toEqual(clean("12.D\n"));
   });
 
   test("names an answer as kept whose line, the answer off, would open a fence round the lines after it", () => {

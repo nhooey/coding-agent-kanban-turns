@@ -5,6 +5,7 @@ import {
   ANSWER_IN_WORDS,
   answerRuleOf,
   argOfType,
+  drawnOn,
   eventOfWords,
   guardRefusal,
   isResponse,
@@ -20,6 +21,18 @@ import type { ItemWords } from "../../../types/index.d.ts";
 import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
 
 const MODEL = SPEC.item;
+
+describe("drawnOn", () => {
+  test("draws a control on every kind, or on the kinds its `when` names alone", () => {
+    expect([
+      drawnOn(MODEL.controls.done, "question"),
+      drawnOn(MODEL.controls.note, "task"),
+      drawnOn(MODEL.controls.note, "question"),
+      drawnOn(RENAMED_ITEM.controls.remark, "alarm"),
+      drawnOn(RENAMED_ITEM.controls.remark, "query"),
+    ]).toEqual([true, true, false, true, false]);
+  });
+});
 
 describe("eventOfWords", () => {
   const WORDS: ItemWords = { item: 3, by: "user", in: "a0000001", words: "Keep it simple", evidence: "prompt-a0000001" };

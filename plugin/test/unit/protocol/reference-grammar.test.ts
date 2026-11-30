@@ -11,6 +11,7 @@ import {
   asksQuestion,
   endsReference,
   freeLines,
+  markerEnd,
   readLines,
   referenceText,
   referencesOfLine,
@@ -65,6 +66,46 @@ describe("each form", () => {
     expect(said("12 Done")).toEqual([{ ordinal: 12, word: "done" }]);
   });
 
+  test("a reference after a list item's marker at the line's start, past its indent, the marker skipped: a bullet, or digits and a dot or a bracket, white space after it", () => {
+    expect(said("- 12.B")).toEqual([{ ordinal: 12, letters: ["B"] }]);
+    expect(said("* 12 done")).toEqual([{ ordinal: 12, word: "done" }]);
+    expect(said("1. 12: words")).toEqual([{ ordinal: 12, words: "words" }]);
+    expect(said("+ 12 skip")).toEqual([{ ordinal: 12, word: "skip" }]);
+    expect(said("1) 12.{A,C}, 13 done")).toEqual([
+      { ordinal: 12, letters: ["A", "C"] },
+      { ordinal: 13, word: "done" },
+    ]);
+    expect(said("  - 12.B")).toEqual([{ ordinal: 12, letters: ["B"] }]);
+    expect(read("- 12.B")).toEqual([{ ordinal: 12, letters: ["B"], start: 2, end: 6 }]);
+  });
+
+  test("the marker's digits and a reference's ordinal apart: `1. 12.B` reads 12.B, `1.B` the letter B of item 1, and `1. B`, `12. done` and `3. 12 of the tests fail` are prose", () => {
+    expect(said("1. 12.B")).toEqual([{ ordinal: 12, letters: ["B"] }]);
+    expect(said("1.B")).toEqual([{ ordinal: 1, letters: ["B"] }]);
+    expect([said("1. B"), said("12. done"), said("3. 12 of the tests fail")]).toEqual([[], [], []]);
+  });
+
+  test("a marker with no reference after it, a second marker, a block quote's mark, and a marker with no white space after it, as prose", () => {
+    expect([said("- some words"), said("-"), said("- - 12.B"), said("> 12.B"), said("> - 12.B"), said("-12.B")]).toEqual([[], [], [], [], [], []]);
+  });
+
+  test("after a marker, prose that opens on a number, `- 12:30 works` and `1. 2 of 3 pass`, as prose, as without the marker", () => {
+    expect([said("- 12:30 works"), said("1. 2 of 3 pass")]).toEqual([[], []]);
+  });
+
+  test("a tab after a marker, which opens no fence's block either, as prose", () => {
+    expect([said("-\t12.B"), said("1.\t12 done")]).toEqual([[], []]);
+  });
+
+  test("a reference after a nested list item's marker, 4 or 8 spaces in, or after a tab-indented one, as one with no marker reads past the same white space", () => {
+    expect([said("    - 12.B"), said("        1. 12 done"), said("\t- 12.B"), said("    12.B")]).toEqual([
+      [{ ordinal: 12, letters: ["B"] }],
+      [{ ordinal: 12, word: "done" }],
+      [{ ordinal: 12, letters: ["B"] }],
+      [{ ordinal: 12, letters: ["B"] }],
+    ]);
+  });
+
   test("a control's word and the person's words after it", () => {
     expect(said("12 done: rotated it yesterday")).toEqual([{ ordinal: 12, word: "done", words: "rotated it yesterday" }]);
   });
@@ -83,6 +124,10 @@ describe("words that are exactly a pick", () => {
   test("words that only open on a capital stay words", () => {
     expect(said("12: I think so")).toEqual([{ ordinal: 12, words: "I think so" }]);
     expect(said("12: A, Carol said")).toEqual([{ ordinal: 12, words: "A, Carol said" }]);
+  });
+
+  test("a pick in lower case after the note mark is words, which the fold reads as letters on a question with options; after a dot it is prose", () => {
+    expect([said("12: b"), said("12.b"), said("12.{a,b}")]).toEqual([[{ ordinal: 12, words: "b" }], [], []]);
   });
 });
 
@@ -296,6 +341,19 @@ describe("readLines", () => {
     expect(ordinals(["~~~", "1 done", "~~~ more", "2 done", "~~~  ", "3 done"])).toEqual([[], [], [], [], [], [3]]);
   });
 
+  test("reads a list item's marker line inside a fenced code block as code, the reference after the marker among it", () => {
+    expect(ordinals(["```", "- 1.B", "1. 2 done", "```", "- 3.B"])).toEqual([[], [], [], [], [3]]);
+    expect(ordinals(["- ```", "  - 1.B", "  ```", "- 2 done"])).toEqual([[], [], [], [2]]);
+  });
+
+  test("opens no fence after a marker with a tab after it, as it reads no reference there", () => {
+    expect(ordinals(["-\t```", "1 done"])).toEqual([[], [1]]);
+  });
+
+  test("opens no fence after a marker 4 spaces in, though a nested list item's reference reads there", () => {
+    expect(ordinals(["    - ```", "1 done", "    - 2 done"])).toEqual([[], [1], [2]]);
+  });
+
   test("opens no fence on a line of inline code, whose backtick run's info string holds a backtick", () => {
     expect(ordinals(["```code``` more", "1 done"])).toEqual([[], [1]]);
     expect(ordinals(["~~~ a~b", "1 done", "~~~", "2 done"])).toEqual([[], [], [], [2]]);
@@ -319,7 +377,7 @@ describe("readLines", () => {
     expect(ordinals(["> ```", "> npm test", "", "12.B"])).toEqual([[], [], [], [12]]);
     expect(ordinals(["- ```", "  npm test", "", "12 done"])).toEqual([[], [], [], [12]]);
     expect(ordinals(["> ```", "> x", "13 done"])).toEqual([[], [], [13]]);
-    expect(ordinals(["> ```", "> x", "- 12 done", "13 done"])).toEqual([[], [], [], [13]]);
+    expect(ordinals(["> ```", "> x", "- 12 done", "13 done"])).toEqual([[], [], [12], [13]]);
   });
 
   test("closes no block in a list item on a fence in the next item, which opens one of its own", () => {
@@ -352,8 +410,8 @@ describe("readLines", () => {
     expect(ordinals(["\t```", "12 done"])).toEqual([[], [12]]);
   });
 
-  test("reads a list item's reference as no reference, and a list marker without a fence as opening none", () => {
-    expect(ordinals(["- 12 done", "13 done"])).toEqual([[], [13]]);
+  test("reads a list item's reference outside a block, and a list marker without a fence as opening none", () => {
+    expect(ordinals(["- 12 done", "13 done"])).toEqual([[12], [13]]);
     expect(ordinals(["- ```x```", "13 done"])).toEqual([[], [13]]);
   });
 });
@@ -428,5 +486,32 @@ describe("referenceText", () => {
     expect(said(referenceText(GRAMMAR, { ordinal: 3, letters: ["A"], context: "(a) b" }))).toEqual([
       { ordinal: 3, letters: ["A"], context: "a b" },
     ]);
+  });
+});
+
+describe("markerEnd", () => {
+  test("gives where a line's list item's marker and the white space after it end, past the indent; 0 where the line opens on none", () => {
+    expect([
+      markerEnd(GRAMMAR, "- 12.B"),
+      markerEnd(GRAMMAR, "  1. 12.B"),
+      markerEnd(GRAMMAR, "1)   x"),
+      markerEnd(GRAMMAR, "-"),
+      markerEnd(GRAMMAR, "12.B"),
+      markerEnd(GRAMMAR, "1.B"),
+      markerEnd(GRAMMAR, "> - 12.B"),
+    ]).toEqual([2, 5, 5, 1, 0, 0, 0]);
+  });
+
+  test("takes spaces alone after a marker, as a fence's container does, so a tab after it opens none", () => {
+    expect([markerEnd(GRAMMAR, "-\t12.B"), markerEnd(GRAMMAR, "1.\t12.B")]).toEqual([0, 0]);
+  });
+
+  test("takes a marker past whatever white space a reference with no marker opens past: a nested list item's, and a tab before it", () => {
+    expect([
+      markerEnd(GRAMMAR, "   - 12.B"),
+      markerEnd(GRAMMAR, "    - 12.B"),
+      markerEnd(GRAMMAR, "        1. 12.B"),
+      markerEnd(GRAMMAR, "\t- 12.B"),
+    ]).toEqual([5, 6, 11, 3]);
   });
 });

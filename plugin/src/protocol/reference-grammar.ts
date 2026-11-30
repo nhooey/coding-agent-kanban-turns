@@ -11,9 +11,10 @@
 //
 // A line is cut into segments at each separator that white space follows,
 // a context's parentheses passed over whole, and each segment is read on
-// its own, from its start: so a reference stands at the line's start or
-// after such a separator. A reference with no pick, no control and no
-// words is prose; one without words ends where its segment does, the
+// its own, from its start, the first past a list item's one marker that
+// opens the line: so a reference stands at the line's start, after such a
+// marker, or after such a separator. A reference with no pick, no control
+// and no words is prose; one without words ends where its segment does, the
 // white space and the punctuation a command may end on before it aside, or
 // it's prose too. Words run on past the segments that read as no
 // reference, to the separator before the next one that does, or to the
@@ -240,18 +241,33 @@ const segmentsOf = (grammar: Grammar, line: string): readonly Segment[] => {
   return [0, ...cuts.map((cut) => cut.index + cut[0].length)].map((start, k) => ({ start, end: ends[k] ?? line.length }));
 };
 
+/**
+ * Where a list item's one marker that opens a line ends, the spaces after
+ * it with it: a bullet, or digits and an ordered list's mark, as the
+ * fences' containers give them, past whatever white space a reference with
+ * no marker may open past, so a nested list item's, `    - 12.B`, and a
+ * tab-indented one's read; followed by spaces or the line's end, as a
+ * fence's container's marker is; 0 where the line opens on none, as on a
+ * block quote's mark, a marker with no space after it, `1.B`, or a tab
+ * after it, `-\t12.B`.
+ */
+export const markerEnd = (grammar: Grammar, line: string): number =>
+  new RegExp(`^\\s*(?:${listMarks(grammar)})(?: +|$)`, "u").exec(line)?.[0].length ?? 0;
+
 /** Whether a segment read ends its reference where its segment does, rather than running on in words. */
 const endsThere = (read: Read | undefined): boolean => read !== undefined && "end" in read;
 
 /**
  * Every reference a line holds, in order: each segment read on its own,
- * up to the first that reads as none where the one before it ended its
- * reference; words run to the separator before the next reference, or the
- * line's end, and are words whatever else they hold, a pick among it,
+ * the first past the list item's marker that opens the line, where one
+ * does, up to the first that reads as none where the one before it ended
+ * its reference; words run to the separator before the next reference, or
+ * the line's end, and are words whatever else they hold, a pick among it,
  * `12: A, C`, which the fold reads by the item's kind.
  */
 export const referencesOfLine = (grammar: Grammar, words: readonly string[], line: string): readonly Reference[] => {
-  const segments = segmentsOf(grammar, line);
+  const skip = markerEnd(grammar, line);
+  const segments = segmentsOf(grammar, line).map((segment, k) => (k === 0 ? { ...segment, start: Math.min(skip, segment.end) } : segment));
   const reads = segments.map((segment) => readSegment(grammar, words, line.slice(segment.start, segment.end)));
   const broken = reads.findIndex((read, k) => read === undefined && (k === 0 || endsThere(reads[k - 1])));
   const found = reads
@@ -294,14 +310,17 @@ const runOf = (char: string, text: string): number => new RegExp(`^(?:${escaped(
 const pastIndent = (grammar: Grammar, body: string): string | undefined =>
   runOf(" ", body) > grammar.fences.indent ? undefined : body.slice(runOf(" ", body));
 
-/** The pattern of one container's marks, the fences' indent in at most, as the fences' containers give them, the quote's mark its one group. */
-const containerPattern = (grammar: Grammar): string => {
-  const { indent, containers } = grammar.fences;
+/** The pattern of a list item's marker alone, as the fences' containers give them: a bullet, or digits then an ordered list's mark. */
+const listMarks = (grammar: Grammar): string => {
+  const { containers } = grammar.fences;
   const digits = [...containers.ordered.digits].map(escaped).join("|");
-  const listed = [...containers.bullets.map(escaped), `(?:${digits})+(?:${containers.ordered.after.map(escaped).join("|")})`].join("|");
 
-  return ` {0,${indent}}(?:(${escaped(containers.quote)}) ?|(?:${listed})(?: +|$))`;
+  return [...containers.bullets.map(escaped), `(?:${digits})+(?:${containers.ordered.after.map(escaped).join("|")})`].join("|");
 };
+
+/** The pattern of one container's marks, the fences' indent in at most, as the fences' containers give them, the quote's mark its one group. */
+const containerPattern = (grammar: Grammar): string =>
+  ` {0,${grammar.fences.indent}}(?:(${escaped(grammar.fences.containers.quote)}) ?|(?:${listMarks(grammar)})(?: +|$))`;
 
 /** The marks a line opens on of list items and block quotes; "" for none. */
 const containersOf = (grammar: Grammar, body: string): string =>

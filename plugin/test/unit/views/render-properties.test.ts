@@ -27,7 +27,7 @@ import {
 } from "../../../src/items/draft-references.ts";
 import type { TakenBack } from "../../../src/items/draft-references.ts";
 import { fold, step } from "../../../src/items/fold.ts";
-import { answerReadingOf } from "../../../src/items/shapes.ts";
+import { answerReadingOf, lettersOf } from "../../../src/items/shapes.ts";
 import { isObject } from "../../../src/json/fields.ts";
 import { ARG_TYPE, answerRuleOf, argOfType, eventOfWords } from "../../../src/protocol/item-model.ts";
 import { GRAMMAR } from "../../../src/protocol/reference-grammar.ts";
@@ -105,7 +105,9 @@ const firable = (model: ItemShape, board: Board<ItemShape>, item: Item): readonl
           ...item.response.options.map((option) => ({ part: `${OPTION}.${option.letter}`, entry: answer({ letters: [option.letter] }) })),
           { part: WORDS_ROW, entry: answer({ words: WORDS }) },
         ];
-  const controls = Object.entries(model.controls).map(([name, control]) => {
+  // A control whose `when` names kinds is drawn on an item of those alone.
+  const drawn = Object.entries(model.controls).filter(([, control]) => control.when?.kind === undefined || control.when.kind.includes(item.kind));
+  const controls = drawn.map(([name, control]) => {
     const event = model.events[control.event];
     const arg = control.form === undefined || event === undefined ? undefined : argOfType(event, ARG_TYPE.words);
 
@@ -558,7 +560,7 @@ describe("the renderer's invariants", () => {
         expect(views.some((view) => view.running !== undefined)).toBe(true);
       });
 
-      test("a card's controls are the transitions the person may fire on it, as the fold accepts them, one control each, whatever the draft queues", () => {
+      test("a card's controls are the transitions the person may fire on it, as the fold accepts them, one control each where its control is drawn on the item's kind, whatever the draft queues", () => {
         fc.assert(
           fc.property(viewArb(model, settings), (view) => {
             const scene = sceneOf(view);
@@ -665,6 +667,37 @@ describe("the renderer's invariants", () => {
         );
 
         expect({ excused, inPlace }).toEqual({ excused: true, inPlace: true });
+      });
+
+      test("an answer in words alone asked of a question with options, with nothing queued, and given as a pick it can't take, a letter it doesn't offer, in either case, or more than it picks, is refused as unstated, as the fold reads such words as letters it refuses", () => {
+        const { first, last } = SPEC.reference.letters;
+        const range = Array.from({ length: last.charCodeAt(0) - first.charCodeAt(0) + 1 }, (_, n) => String.fromCharCode(first.charCodeAt(0) + n));
+        // A letter of the range the item's response doesn't offer, as typed in either case, and, where it picks one, two it offers.
+        const unfit = (response: NonNullable<ItemOf<ItemShape>["response"]>): readonly Readonly<{ fault: string; words: string }>[] =>
+          ((unoffered) => [
+            ...(unoffered === undefined ? [] : [{ fault: "option", words: unoffered }, { fault: "option", words: unoffered.toLowerCase() }]),
+            ...(response.picks === "one" && response.options.length > 1 ? [{ fault: "picks", words: lettersOf(response).slice(0, 2).join(", ") }] : []),
+          ])(range.find((letter) => !lettersOf(response).includes(letter)));
+        const asked = fc.sample(viewArb(model, settings), { numRuns: 300, seed: 1 }).flatMap((drafted) =>
+          ((view) =>
+            view.board.items.flatMap((item) =>
+              item.response === undefined || item.response.options.length === 0
+                ? []
+                : ((response) =>
+                    targetsOf(render(item, "card", sceneOf(view))).flatMap(({ press }) =>
+                      "ask" in press && press.ask.takes === ARG_TYPE.payload
+                        ? unfit(response).map(({ fault, words }) => ({
+                            fault,
+                            words,
+                            result: pressedIn(model, GRAMMAR, view.draft, askedWith(press.ask, words), { board: view.board }),
+                          }))
+                        : [],
+                    ))(item.response),
+            ))({ ...drafted, draft: "" }),
+        );
+
+        expect(asked.some(({ fault }) => fault === "option") && asked.some(({ fault }) => fault === "picks")).toBe(true);
+        expect(asked.filter(({ result }) => !("refused" in result && result.refused === "unstated"))).toEqual([]);
       });
 
       test("with nothing queued, every press gives its transition's event, the words it takes asked for rather than given", () => {

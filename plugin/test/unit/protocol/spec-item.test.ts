@@ -460,10 +460,23 @@ describe("the build step's item section", () => {
     ).toContain(inSpec("the command reassess types more than one control: reassess and rethink"));
   });
 
-  test("refuses a control typed as words alone on an event the person may fire on a kind whose words answer it", () => {
+  test("refuses a control typed as words alone, drawn on a kind whose words answer it, where the person may fire its event there", () => {
     expect(
-      problemsWith({ ...item, events: { ...item.events, note: { ...item.events.note, by: ["any"] } } }),
+      problemsWith({ ...item, controls: { ...item.controls, note: { event: "note", form: "words" } } }),
     ).toEqual([inSpec("the control note is typed as words alone, which answer a question instead of firing note")]);
+  });
+
+  test("lets the person note a question, typed as a line that asks one, while the note's control is drawn on a task alone", () => {
+    expect([item.events.note.by, item.controls.note]).toEqual([
+      [{ role: "any", when: { actor: ["agent", "external"] } }, "user"],
+      { event: "note", form: "words", when: { kind: ["task"] } },
+    ]);
+  });
+
+  test("refuses a control drawn on a kind the section doesn't define", () => {
+    expect(
+      problemsWith({ ...item, controls: { ...item.controls, note: { ...item.controls.note, when: { kind: ["chore"] } } } }),
+    ).toEqual([inSpec("the control note is drawn on the kind chore, which the item section doesn't define")]);
   });
 
   test("refuses an event naming a state the section doesn't define", () => {

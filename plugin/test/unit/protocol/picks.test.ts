@@ -6,7 +6,17 @@ import { describe, test } from "node:test";
 import { expect } from "expect";
 import fc from "fast-check";
 
-import { PICK_PATTERN, PICK_TOKEN, answerOfWords, asPick, pickEnd, pickInWords, pickOf, pickText } from "../../../src/protocol/picks.ts";
+import {
+  PICK_PATTERN,
+  PICK_TOKEN,
+  answerOfWords,
+  asPick,
+  pickEnd,
+  pickInWords,
+  pickOf,
+  pickText,
+  upperLetters,
+} from "../../../src/protocol/picks.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 
 const LETTERS = SPEC.reference.letters;
@@ -139,6 +149,26 @@ describe("answerOfWords, the one place an answer in words becomes letters", () =
     expect(answerOfWords("{C, A}")).toEqual({ letters: ["A", "C"] });
     expect(answerOfWords("A, Carol")).toEqual({ words: "A, Carol" });
     expect(answerOfWords("I think so")).toEqual({ words: "I think so" });
+  });
+
+  test("reads a pick in either case as its letters upper-cased, and other words as typed", () => {
+    expect([answerOfWords("b"), answerOfWords("a, c"), answerOfWords("{c, A}"), answerOfWords("a, carol"), answerOfWords("i think so")]).toEqual([
+      { letters: ["B"] },
+      { letters: ["A", "C"] },
+      { letters: ["A", "C"] },
+      { words: "a, carol" },
+      { words: "i think so" },
+    ]);
+  });
+
+  test("leaves a pick after a dot and in a reply's reference upper case alone", () => {
+    expect([pickOf("b"), pickInWords("b"), pickEnd("b", 0)]).toEqual([undefined, undefined, undefined]);
+  });
+});
+
+describe("upperLetters", () => {
+  test("upper-cases the range's letters typed in lower case, and no other character", () => {
+    expect([upperLetters("a, b"), upperLetters("{a,C}"), upperLetters("ı ß é 1")]).toEqual(["A, B", "{A,C}", "ı ß é 1"]);
   });
 });
 

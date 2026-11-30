@@ -16,10 +16,12 @@ import type { EventOf, ItemOf, ItemShape, ItemWords } from "../../types/index.d.
  * item's id, such as another agent's supersede; `condition`, a
  * condition of the verb's, or of each role the actor holds, is unmet;
  * `outcome`, the item's kind has no such outcome; `payload`, an argument
- * or a field of the wrong shape, or one the verb doesn't take; `cycle`,
- * a link that would close a cycle of a relation that holds none; and
- * `superseded`, the person's event on a superseded question whose head's
- * options aren't letter for letter its own, with the head's id.
+ * or a field of the wrong shape, or one the verb doesn't take; `option`,
+ * an answer's letter its question offers no option for; `picks`, more of
+ * an answer's letters than its question picks; `cycle`, a link that would
+ * close a cycle of a relation that holds none; and `superseded`, the
+ * person's event on a superseded question whose head's options aren't
+ * letter for letter its own, with the head's id.
  */
 export type Reason =
   | "verb"
@@ -29,6 +31,8 @@ export type Reason =
   | "condition"
   | "outcome"
   | "payload"
+  | "option"
+  | "picks"
   | "cycle"
   | "superseded";
 
@@ -41,7 +45,8 @@ export type Accepted<M extends ItemShape = SpecItem> = Readonly<{
 
 /**
  * An event the fold refused, and why; `head` the superseded question's
- * head, where the event was refused for it; `target` the item a link may
+ * head, where the event was refused for it, or redirected to it and refused
+ * there, for any reason; `target` the item a link may
  * not be added to by the actor, for a link refused as `role`. The
  * person's words about an item are listed as the event they decide, and
  * as given where they decide none: from an actor who isn't the person,

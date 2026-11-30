@@ -28,7 +28,7 @@ touches: [plugin/src/views/, plugin/src/items/, plugin/src/protocol/, plugin/hoo
   The summary and the body as text, with their code spans; an actor as its class's label, `you`, `agent` or the external's name; a link as its status clause; a question's `response` as its options.
   The card draws the item's fields, in the item's order, and no field is copied into another shape first.
 - **The controls come from the transition table.**
-  A card draws one control for each of the spec's `controls` whose event the person may fire on the item, as [the fold](../open/item-event-reducer.md)'s guards say, in the spec's order.
+  A card draws one control for each of the spec's `controls` drawn on the item's kind, every kind or those its `when` names, whose event the person may fire on the item, as [the fold](../open/item-event-reducer.md)'s guards say, in the spec's order: the note's on a task alone, as the person may note any kind but a question's words answer it, its note being a line that asks a question, typed.
   The guards are asked of the item as the log has it, so a queued item, drawn in the state its pending event gives it, keeps the controls it had, and its pick is changed or taken back with one press.
   A press gives what its row stands for, and nothing else: the renderer writes no draft and sends nothing.
   `Press` is one of:
@@ -45,6 +45,7 @@ touches: [plugin/src/views/, plugin/src/items/, plugin/src/protocol/, plugin/hoo
   While a reference stays between words, a press that would replace it, one moving the item's state, is written where it stands, as the writer rewrites it, and a note is written on a line above: on `2: rotated it, 1 done, thanks`, Skip writes `2: rotated it, 1 skip, thanks`, Skip chosen and Done not, and Add a note writes `1: …` before the line.
   Every other reference the press replaces that comes off its line is taken off, before or after the one between words: on `1: rotated it, 2.A, thanks` then `2.B`, C writes `1: rotated it, 2.C, thanks`.
   Such a press is refused, `unaccepted`, where the reference left between words closes the item before it: where the press's words, or words typed on another reference it replaces, would run on into the words after it, as an answer in words would on `1: rotated it, 2.A, thanks`, or where more than one stays between words, as on `1: rotated it, 2.A, thanks` then `1: rotated it, 2.B, thanks` pressed C, the press taking one place only.
+  A card's option rows offer only the question's letters, as many as it picks, so the one answer its question can't take a card can give is Answer in words typed as a pick, `D` or `A, B` on a question of options A and B that picks one: the fold reads such words as letters and refuses them as `option` or `picks`, so no reference states the answer in words, and `pressed` refuses it as `unstated`.
   Nor is it written in a reference's place where the fold would then refuse an entry of the item's typed after it that the press at the draft's end leaves accepted, as a note on a task the press closes: on `2: rotated it, 1 start, thanks` then `1: half way`, Skip writes `1 skip` at the draft's end.
   The item a take-back names is the one the card draws, so for a question that superseded another, the answers the fold redirects to it are reached too.
   A press that moves the head's state replaces every reference the fold applies to the head, an answer under the superseded question's id among them, whether the fold accepted it or refused it for the head's state, and is written on the head's id: with 6 superseding 5 with the same options, on `5: B`, A, Withdraw and To agent on item 6's card write `6.A`, `6 withdraw` and `6 to agent`, and B takes the pick back; on `6.A\n5: B`, B, Withdraw and To agent write `6.B`, `6 withdraw` and `6 to agent`, `5: B` taken out with `6.A`, as it would answer item 6 after the press.
@@ -126,7 +127,7 @@ Checks:
 - a card's rows are keyed by their role, `control`, `option` or `words`, then their name, and every other element of a card by its role before the row's key, `row:`, `lead:`, `text-0:`, so no two share a key whatever the model names its controls;
 
 - unit tests in `plugin/test/unit/views/` for each density of a task and a question, open, active and closed, and as text;
-- a property test over random items that a card's controls are the transitions the person may fire on it, one control each, and that a closed item offers `reopen` alone;
+- a property test over random items that a card's controls are the transitions the person may fire on it, one control each where its control is drawn on the item's kind, and that a closed item offers `reopen` alone;
 - a property test over random items of every kind that each control of a card is one row, alone on its line, opening on its emoji, and that a task's rows and a question's come from the one layout function;
 - a test that the control's layout function takes a control and its mark, and no item, kind or preset;
 - a property test that a card's layout holds its line's, and a line's its chip's;

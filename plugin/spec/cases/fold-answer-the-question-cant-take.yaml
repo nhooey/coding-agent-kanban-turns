@@ -1,0 +1,128 @@
+title: >-
+  An answer its question can't take is refused, and the question stays
+  open: a letter it offers no option for as option, and more letters than a
+  question that picks one takes as picks, words that are exactly a pick
+  in either case read as those letters upper-cased, `1: d` as D; on a
+  question with no options, such words are an
+  answer in words, as it has no letters to miss; and an answer to a
+  superseded question that its head can't take is refused naming the head
+example: false
+turns:
+  - id: f6000001
+    prompt: Which loader, and which day?
+    events:
+      - verb: raise
+        by: agent:main
+        args:
+          preset: decision
+          summary: Which loader to keep
+          response:
+            picks: one
+            options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+        evidence: call-1
+      - verb: raise
+        by: agent:main
+        args: { kind: question, owner: user, summary: Which day to ship }
+        evidence: call-2
+      - verb: raise
+        by: agent:main
+        args:
+          preset: decision
+          summary: Which cache to keep
+          response:
+            picks: one
+            options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+        evidence: call-3
+      - verb: raise
+        by: agent:main
+        args:
+          preset: decision
+          summary: Which cache to keep, now both are built
+          response:
+            picks: one
+            options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+          supersedes: [3]
+        evidence: call-4
+    replies:
+      - text: "\
+          Two questions are yours.\n"
+        lint: []
+        turn-end-lints: false
+  - id: f6000002
+    prompt: |-
+      1.C
+      1: A, B
+      1: d
+      2: A
+      3.C
+    replies:
+      - text: "\
+          The loader and the cache have no option C, and the loader takes one letter; it ships on A.\n"
+        lint: []
+        turn-end-lints: false
+expect:
+  open: []
+  outstanding: []
+  counts: ""
+  items:
+    - id: 1
+      kind: question
+      preset: decision
+      summary: Which loader to keep
+      raised-by: agent:main
+      raised-in: f6000001
+      owner: user
+      state: open
+      response:
+        picks: one
+        options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+      links: []
+    - id: 2
+      kind: question
+      summary: Which day to ship
+      raised-by: agent:main
+      raised-in: f6000001
+      owner: user
+      state: closed
+      resolution:
+        outcome: answered
+        payload: { words: A }
+        by: user
+        in: f6000002
+        evidence: f6000002
+      links: []
+    - id: 3
+      kind: question
+      preset: decision
+      summary: Which cache to keep
+      raised-by: agent:main
+      raised-in: f6000001
+      owner: user
+      state: closed
+      response:
+        picks: one
+        options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+      resolution:
+        outcome: superseded
+        payload: 4
+        by: agent:main
+        in: f6000001
+        evidence: call-4
+      links: []
+    - id: 4
+      kind: question
+      preset: decision
+      summary: Which cache to keep, now both are built
+      raised-by: agent:main
+      raised-in: f6000001
+      owner: user
+      state: open
+      response:
+        picks: one
+        options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+      links: [{ rel: supersedes, to: "item:3" }]
+  refused:
+    - { in: f6000002, verb: resolve, item: 1, reason: option }
+    - { in: f6000002, verb: resolve, item: 1, reason: picks }
+    - { in: f6000002, verb: resolve, item: 1, reason: option }
+    - { in: f6000002, verb: resolve, item: 3, reason: option, head: 4 }

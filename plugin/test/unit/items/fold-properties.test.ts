@@ -11,11 +11,13 @@ import { fold, foldOnto, project, queued, step } from "../../../src/items/fold.t
 import { emptyBoard, isWords } from "../../../src/items/board.ts";
 import type { Board, Entry } from "../../../src/items/board.ts";
 import { rolesOf } from "../../../src/items/actors.ts";
-import { FIELD_TYPE, fieldOfType } from "../../../src/items/shapes.ts";
+import { FIELD_TYPE, answerFault, fieldOfType } from "../../../src/items/shapes.ts";
+import { headOf } from "../../../src/items/links.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import type { EventOf, ItemOf, ItemShape, ItemWords } from "../../../types/index.d.ts";
 import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
-import { AGENT, actorsOf, event, eventArb, logArb, pendingArb, task } from "../../fixtures/events.ts";
+import { ANSWER_WORDS, ARG_TYPE, WORDS_FORM, answerRuleOf, argOfType } from "../../../src/protocol/item-model.ts";
+import { AGENT, TURNS, actorsOf, event, eventArb, logArb, pendingArb, task } from "../../fixtures/events.ts";
 
 const MODELS: readonly Readonly<{ name: string; model: ItemShape }>[] = [
   { name: "the spec's", model: SPEC.item },
@@ -203,6 +205,67 @@ describe("the fold's invariants", () => {
               pending.every((_, n) => unnamedUnchanged(board, pending.toSpliced(n, 1)))
             );
           }),
+          RUNS,
+        );
+      });
+
+      test("10. a refusal names a head only for the person's event on an item it supersedes, the item's head as the board stood, and a refusal as option or picks is the fault answerFault finds in its answer on the item it was judged on", () => {
+        const rule = answerRuleOf(model);
+        const item = fc.integer({ min: 1, max: 4 });
+        // Answers the random questions, of options A and B, take or don't, as letters and as the person's words, in either case.
+        const answers = fc.array(
+          fc.oneof(
+            fc.tuple(item, fc.constantFrom(["B"], ["C"], ["A", "B"])).map(
+              ([id, letters]): Entry<ItemShape> => ({
+                verb: rule?.verb ?? "",
+                item: id,
+                by: model.person,
+                in: TURNS[1],
+                args: { [rule?.outcomeArg ?? ""]: rule?.outcome ?? "", [rule?.payloadArg ?? ""]: { letters } },
+              }),
+            ),
+            fc.tuple(item, fc.constantFrom("B", "b", "d", "a, b")).map(([id, words]): Entry<ItemShape> => ({ item: id, by: model.person, in: TURNS[1], words })),
+          ),
+          { maxLength: 4 },
+        );
+        const presetField = fieldOfType(model, FIELD_TYPE.preset) ?? FIELD_TYPE.preset;
+        const responseField = fieldOfType(model, FIELD_TYPE.response) ?? FIELD_TYPE.response;
+        /** The response of the item an event is judged on: a raise's own or its preset's default, else the item's, or its head's, on the board. */
+        const responseOf = (before: Board<ItemShape>, refusal: Board<ItemShape>["refused"][number]): unknown => {
+          const args = ("verb" in refusal.event ? refusal.event.args : undefined) ?? {};
+          const preset = args[presetField];
+          const creates = "verb" in refusal.event && (model.events[refusal.event.verb]?.effects ?? []).includes("create");
+
+          return creates
+            ? (args[responseField] ?? (typeof preset === "string" ? model.presets[preset]?.defaults?.[responseField] : undefined))
+            : before.items.find((each) => each.id === (refusal.head ?? refusal.event.item))?.response;
+        };
+        /** Whether a refusal given on `before` names a head and a fault as the property says. */
+        const holds = (before: Board<ItemShape>, refusal: Board<ItemShape>["refused"][number]): boolean => {
+          const response = responseOf(before, refusal) as Parameters<typeof answerFault>[1];
+          const payload = "verb" in refusal.event ? refusal.event.args?.[rule?.payloadArg ?? ""] : undefined;
+
+          return (
+            (refusal.head === undefined ||
+              (classOf(refusal.event.by) === model.person &&
+                refusal.event.item !== undefined &&
+                refusal.event.item !== refusal.head &&
+                refusal.head === headOf(model, before.items, refusal.event.item))) &&
+            ((refusal.reason !== "option" && refusal.reason !== "picks") || answerFault(payload, response) === refusal.reason)
+          );
+        };
+
+        fc.assert(
+          fc.property(logArb(model), answers, (log, after) =>
+            [...log, ...after].reduce<Readonly<{ board: Board<ItemShape>; holds: boolean }>>(
+              (sofar, entry) => {
+                const board = step(model, sofar.board, entry);
+
+                return { board, holds: sofar.holds && board.refused.slice(sofar.board.refused.length).every((refusal) => holds(sofar.board, refusal)) };
+              },
+              { board: emptyBoard<ItemShape>(), holds: true },
+            ).holds,
+          ),
           RUNS,
         );
       });
@@ -402,6 +465,53 @@ describe("the fold's invariants", () => {
           wordsVerdicts.some((verdict) => verdict.person && verdict.accepted),
           wordsVerdicts.some((verdict) => verdict.person && !verdict.accepted),
         ]).toEqual([true, true]);
+      });
+
+      test("some of the person's notes on a question are accepted, some on a superseded question go on to its head, and some answers are refused as option and some as picks", () => {
+        const rule = answerRuleOf(model);
+        const note = Object.values(model.controls).find((control) => control.form === WORDS_FORM);
+        const noteRule = note === undefined ? undefined : model.events[note.event];
+        const wordsArg = noteRule === undefined ? undefined : argOfType(noteRule, ARG_TYPE.words);
+        const item = fc.integer({ min: 1, max: 4 });
+        const noteOn = (id: number): EventOf<ItemShape> => ({ verb: note?.event ?? "", item: id, by: model.person, in: TURNS[1], args: { [wordsArg ?? ""]: "how would B work?" } });
+        // An answer of letters the random questions, of options A and B, don't offer or pick too many of, and a note that asks a question.
+        const more = fc.array(
+          fc.oneof(
+            fc.tuple(item, fc.constantFrom(["C"], ["A", "B"])).map(
+              ([id, letters]): EventOf<ItemShape> => ({
+                verb: rule?.verb ?? "",
+                item: id,
+                by: model.person,
+                in: TURNS[1],
+                args: { [rule?.outcomeArg ?? ""]: rule?.outcome ?? "", [rule?.payloadArg ?? ""]: { letters } },
+              }),
+            ),
+            item.map(noteOn),
+          ),
+          { minLength: 1, maxLength: 4 },
+        );
+        const extended = fc.sample(fc.tuple(logArb(model), more), { numRuns: 1500, seed: 3 }).map(([log, after]) => fold(model, [...log, ...after]));
+        // A note on a question each random log closed by a relation, such
+        // as a supersede, where it closed one: rarer than the other cases,
+        // as the head must pick as it does from the same options, so it
+        // takes a larger sample of its own.
+        const headed = fc.sample(fc.tuple(logArb(model), fc.nat()), { numRuns: 5000, seed: 3 }).flatMap(([log, n]) => {
+          const closed = fold(model, log).items.filter((each) => each.response !== undefined && closingOutcomes.includes(each.resolution?.outcome ?? ""));
+          const target = closed[n % Math.max(closed.length, 1)];
+
+          return target === undefined ? [] : [fold(model, [...log, noteOn(target.id)])];
+        });
+        const answersIn = (board: Board<ItemShape>, id: number | undefined): boolean =>
+          model.kinds[board.items.find((each) => each.id === id)?.kind ?? ""]?.words === ANSWER_WORDS;
+        const notes = (board: Board<ItemShape>) =>
+          board.accepted.filter((accepted) => accepted.event.verb === note?.event && classOf(accepted.event.by) === model.person && answersIn(board, accepted.event.item));
+
+        expect({
+          onQuestion: extended.some((board) => notes(board).some((accepted) => accepted.item === accepted.event.item)),
+          onHead: headed.some((board) => notes(board).some((accepted) => accepted.item !== accepted.event.item)),
+          option: extended.some((board) => board.refused.some((refusal) => refusal.reason === "option")),
+          picks: extended.some((board) => board.refused.some((refusal) => refusal.reason === "picks")),
+        }).toEqual({ onQuestion: true, onHead: true, option: true, picks: true });
       });
 
       test("words about an item from an actor who isn't the person are each refused as role, and some are drawn", () => {

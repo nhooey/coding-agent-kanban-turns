@@ -34,6 +34,7 @@ import {
   answerRuleOf,
   argOfType,
   closingArg,
+  drawnOn,
   effectValues,
   guardRefusal,
 } from "../protocol/item-model.ts";
@@ -432,14 +433,14 @@ const controlPress = (seen: Seen, form: string | undefined, event: PersonEvent, 
       : { ask: { event, arg, takes: ARG_TYPE.words } };
 };
 
-/** A row for each of the model's controls whose event the person may fire on the item, in the model's order. */
+/** A row for each of the model's controls drawn on the item's kind whose event the person may fire on the item, in the model's order. */
 const controlsOf = (seen: Seen): readonly Marked[] =>
   Object.entries(seen.model.controls).flatMap(([name, control]) => {
     const args = control.args ?? {};
     const label = labelOf(seen.view.settings, name);
     const queued = seen.pending.filter(({ event }) => gives(event, control.event, args));
 
-    return personMayFire(seen.model, seen.item, control.event, args)
+    return drawnOn(control, seen.item.kind) && personMayFire(seen.model, seen.item, control.event, args)
       ? [
           {
             control: {

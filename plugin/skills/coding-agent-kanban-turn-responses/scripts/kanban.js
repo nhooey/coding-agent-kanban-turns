@@ -7160,14 +7160,7 @@ var SPEC = {
               ]
             }
           },
-          {
-            "role": "user",
-            "when": {
-              "kind": [
-                "task"
-              ]
-            }
-          }
+          "user"
         ],
         "args": {
           "words": "words"
@@ -7659,7 +7652,12 @@ var SPEC = {
       },
       "note": {
         "event": "note",
-        "form": "words"
+        "form": "words",
+        "when": {
+          "kind": [
+            "task"
+          ]
+        }
       },
       "reassess": {
         "event": "reassess",
@@ -9003,9 +9001,11 @@ var segmentsOf = (grammar, line) => {
   const ends = [...cuts.map((cut) => cut.index), line.length];
   return [0, ...cuts.map((cut) => cut.index + cut[0].length)].map((start, k) => ({ start, end: ends[k] ?? line.length }));
 };
+var markerEnd = (grammar, line) => new RegExp(`^\\s*(?:${listMarks(grammar)})(?: +|$)`, "u").exec(line)?.[0].length ?? 0;
 var endsThere = (read) => read !== void 0 && "end" in read;
 var referencesOfLine = (grammar, words, line) => {
-  const segments = segmentsOf(grammar, line);
+  const skip = markerEnd(grammar, line);
+  const segments = segmentsOf(grammar, line).map((segment, k) => k === 0 ? { ...segment, start: Math.min(skip, segment.end) } : segment);
   const reads = segments.map((segment) => readSegment(grammar, words, line.slice(segment.start, segment.end)));
   const broken = reads.findIndex((read, k) => read === void 0 && (k === 0 || endsThere(reads[k - 1])));
   const found2 = reads.slice(0, broken < 0 ? reads.length : broken).flatMap((read, k) => read === void 0 ? [] : [{ read, segment: segments[k] ?? { start: 0, end: 0 }, k }]);
@@ -9019,12 +9019,12 @@ var referencesOfLine = (grammar, words, line) => {
 };
 var runOf = (char, text) => new RegExp(`^(?:${escaped(char)})*`, "u").exec(text)?.[0].length ?? 0;
 var pastIndent = (grammar, body) => runOf(" ", body) > grammar.fences.indent ? void 0 : body.slice(runOf(" ", body));
-var containerPattern = (grammar) => {
-  const { indent, containers } = grammar.fences;
+var listMarks = (grammar) => {
+  const { containers } = grammar.fences;
   const digits = [...containers.ordered.digits].map(escaped).join("|");
-  const listed = [...containers.bullets.map(escaped), `(?:${digits})+(?:${containers.ordered.after.map(escaped).join("|")})`].join("|");
-  return ` {0,${indent}}(?:(${escaped(containers.quote)}) ?|(?:${listed})(?: +|$))`;
+  return [...containers.bullets.map(escaped), `(?:${digits})+(?:${containers.ordered.after.map(escaped).join("|")})`].join("|");
 };
+var containerPattern = (grammar) => ` {0,${grammar.fences.indent}}(?:(${escaped(grammar.fences.containers.quote)}) ?|(?:${listMarks(grammar)})(?: +|$))`;
 var containersOf = (grammar, body) => new RegExp(`^(?:${containerPattern(grammar)})+`, "u").exec(body)?.[0] ?? "";
 var levelsOf = (grammar, marks) => [...marks.matchAll(new RegExp(containerPattern(grammar), "gu"))].map(
   (match) => match[1] === void 0 ? { quote: false, width: match[0].length } : { quote: true }

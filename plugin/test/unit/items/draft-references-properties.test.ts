@@ -20,10 +20,10 @@ import type { Board } from "../../../src/items/board.ts";
 import { pressed, withEvent, withoutAnswerWords, withoutEvent, withoutLetter, withoutWords } from "../../../src/items/draft-references.ts";
 import type { Kept, Pressed, TakenBack, Writing } from "../../../src/items/draft-references.ts";
 import { fold, project } from "../../../src/items/fold.ts";
-import { answerReadingOf, isAnswer } from "../../../src/items/shapes.ts";
+import { answerReadingOf } from "../../../src/items/shapes.ts";
 import { eventOfWords, movesState } from "../../../src/protocol/item-model.ts";
 import { answerOfWords } from "../../../src/protocol/picks.ts";
-import { GRAMMAR, endsReference, readLines, referenceText, referencesOfLine } from "../../../src/protocol/reference-grammar.ts";
+import { GRAMMAR, endsReference, markerEnd, readLines, referenceText, referencesOfLine } from "../../../src/protocol/reference-grammar.ts";
 import type { Line as GrammarLine, Reference } from "../../../src/protocol/reference-grammar.ts";
 import { entriesOfLine, eventsOf, wordsOf } from "../../../src/protocol/references.ts";
 import type { Candidate } from "../../../src/protocol/references.ts";
@@ -211,9 +211,10 @@ const wordsIn = (entry: Written): string | undefined =>
 /**
  * Whether no reference can state an entry on an item of its kind, judged
  * apart from the writer: its words ask a question, which makes the line a
- * note, and the entry is no note, nor the user's words on a task; or it's
- * an answer in words alone that are exactly a pick the question takes,
- * which the fold reads as the letters.
+ * note, and the entry is no note, nor the user's words on a task; it's a
+ * note on a question whose words ask none, which the question reads as an
+ * answer; or it's an answer in words alone that are exactly a pick, which
+ * the fold reads as the letters of a question with options.
  */
 const unstatable = (entry: Written): boolean => {
   const words = ((said) => (said === undefined ? undefined : flat(said)))(wordsIn(entry));
@@ -222,9 +223,9 @@ const unstatable = (entry: Written): boolean => {
   const inWords = payloadOf(entry) !== undefined && payloadOf(entry)?.letters === undefined;
   const asks = words !== undefined && words.includes(GRAMMAR.question);
   const pick = words === undefined ? { words: "" } : answerOfWords(words);
-  const picked = "letters" in pick && isAnswer(pick, responseOf(entry.item));
+  const picked = "letters" in pick && (responseOf(entry.item)?.options.length ?? 0) > 0;
 
-  return words !== undefined && ((asks && !noted) || (inWords && picked));
+  return words !== undefined && ((asks && !noted) || (note && kindOf(entry.item) === "question" && !asks) || (inWords && picked));
 };
 
 /** A payload as the writer writes it: its letters once each in order, its words flat. */
@@ -328,13 +329,15 @@ describe("the round trip", () => {
     );
   });
 
-  test("the user's words alone read back by the fold as the entry asked for, on each kind, pick-shaped words among them", () => {
+  test("the user's words alone read back by the fold as the entry asked for, on each kind, pick-shaped words among them, a pick the question can't take written as nothing", () => {
     fc.assert(
       fc.property(fc.record({ item: ITEMS, words: fc.oneof(PICKED, PLAIN) }), ({ item, words }) => {
         const entry: Written = { item, by: "user", words };
         const written = withEvent("", entry, writingOn(OPEN_BOARD));
 
-        expect(newly(OPEN_BOARD, projected(OPEN_BOARD, read(written))).map(decided)).toEqual([decided(tidy(entry))]);
+        expect(newly(OPEN_BOARD, projected(OPEN_BOARD, read(written))).map(decided)).toEqual(
+          acceptedAlone(OPEN_BOARD, entry) ? [decided(tidy(entry))] : [],
+        );
       }),
       { numRuns: 200 },
     );
@@ -533,8 +536,22 @@ const BLOCKED_DRAFT = fc.tuple(DRAFT, SHARED_ENTRY, SHARED_ENTRY).map(([draft, e
   [draft, "- ```\n  x\n", partOf(ending).text, "\n  ", partOf(indented).text, "\n"].join(""),
 );
 
-/** A fenced draft, plainly or with a line that can't be taken out after a list item's block. */
-const FENCED_DRAFT = fc.oneof({ weight: 3, arbitrary: PLAIN_FENCED }, BLOCKED_DRAFT);
+/** A list item's marker a person types before a line, a bullet or a number, indented or not. */
+const MARKER = fc.constantFrom("- ", "* ", "+ ", "1. ", "2) ", "  - ");
+
+/** A draft with list items' markers put before some of its lines, so a press meets references after them. */
+const MARKED_DRAFT = fc.tuple(DRAFT, fc.array(fc.tuple(fc.nat(), MARKER), { minLength: 1, maxLength: 3 })).map(([draft, marks]) =>
+  marks
+    .reduce(
+      (rows, [at, marker]) => (rows.length === 0 ? rows : rows.with(at % rows.length, `${marker}${rows[at % rows.length] ?? ""}`)),
+      draft === "" ? [] : draft.replace(/\n$/u, "").split("\n"),
+    )
+    .map((row) => `${row}\n`)
+    .join(""),
+);
+
+/** A fenced draft, plainly or with a line that can't be taken out after a list item's block, or a draft of lines behind list items' markers. */
+const FENCED_DRAFT = fc.oneof({ weight: 3, arbitrary: PLAIN_FENCED }, BLOCKED_DRAFT, MARKED_DRAFT);
 
 /** A draft of references alone, each on its line or sharing one, which any reference may be taken off. */
 const REFERENCE_DRAFT = fc
@@ -691,7 +708,7 @@ const typedIn = (draft: string): readonly Typed[] =>
     ),
   );
 
-/** Whether words on an item are exactly a pick its question takes, which the fold reads as letters. */
+/** Whether words on an item are exactly a pick on a question with options, which the fold reads as letters. */
 const isPickWords = (item: number | undefined, words: string): boolean =>
   kindOf(item) === "question" && "letters" in answerReadingOf(responseOf(item))(words);
 
@@ -712,9 +729,10 @@ const putAtReadEnd = (draft: string, text: string): string =>
   ((places) =>
     ((at) => putIn(draft, at ?? places.length - 1, text))(places.toReversed().find((at) => readsPut(draft, putIn(draft, at, text)))))(placesIn(draft));
 
-/** Whether a typed reference stands alone on its line: nothing before it, and nothing after it but white space and the punctuation a command may end on. */
+/** Whether a typed reference stands alone on its line: nothing before it but a list item's marker, and nothing after it but white space and the punctuation a command may end on. */
 const isAloneOn = (typed: Typed): boolean =>
-  typed.body.slice(0, typed.reference.start).trim() === "" && endsReference(GRAMMAR, typed.body, typed.reference.end, typed.body.length);
+  typed.body.slice(markerEnd(GRAMMAR, typed.body), typed.reference.start).trim() === "" &&
+  endsReference(GRAMMAR, typed.body, typed.reference.end, typed.body.length);
 
 /**
  * What the fold makes of an item, stepping a draft's entries onto the
@@ -840,6 +858,123 @@ const acceptsNoteIn = (board: Board, draft: string, put: string, note: Written):
   );
 };
 
+/**
+ * The rows of a draft's references the fold applies to an item, judged
+ * apart from the writer, stepping the draft's entries onto the board in
+ * turn: the item of the event it accepted, or the head it names where it
+ * refused one for any reason but `superseded`, else the item the reference
+ * names.
+ */
+const appliedRows = (board: Board, draft: string, item: number | undefined): readonly number[] =>
+  typedIn(draft).reduce<Readonly<{ board: Board; rows: readonly number[] }>>(
+    (sofar, each) =>
+      ((after) => ({ board: after, rows: appliedItem(sofar.board, after, each.entry) === item ? [...sofar.rows, each.row] : sofar.rows }))(
+        projected(sofar.board, [each.entry]),
+      ),
+    { board, rows: [] },
+  ).rows;
+
+/** The item the fold applied an entry to, from the board before it was stepped and after: the accepted event's item, or the head a refusal names but as `superseded`, else the entry's own. */
+const appliedItem = (before: Board, after: Board, entry: Written): number | undefined =>
+  ((refused) =>
+    after.accepted.length > before.accepted.length
+      ? after.accepted.at(-1)?.item
+      : refused?.head !== undefined && refused.reason !== "superseded"
+        ? refused.head
+        : entry.item)(after.refused.length > before.refused.length ? after.refused.at(-1) : undefined);
+
+/**
+ * The rows of a draft where a note put before the row lands on the item
+ * the fold applies one of the row's references to, judged apart from the
+ * writer, stepping the draft's entries onto the board in turn.
+ */
+const noteRows = (board: Board, draft: string, note: Written): readonly number[] =>
+  typedIn(draft).reduce<Readonly<{ board: Board; row: number; lands: number | undefined; rows: readonly number[] }>>(
+    (sofar, each) => {
+      const lands = each.row === sofar.row ? sofar.lands : appliedItem(sofar.board, projected(sofar.board, [note]), note);
+      const after = projected(sofar.board, [each.entry]);
+
+      return {
+        board: after,
+        row: each.row,
+        lands,
+        rows: appliedItem(sofar.board, after, each.entry) === lands && !sofar.rows.includes(each.row) ? [...sofar.rows, each.row] : sofar.rows,
+      };
+    },
+    { board, row: -1, lands: undefined, rows: [] },
+  ).rows;
+
+describe("the item the fold applies an entry to, stated by hand", () => {
+  // Item 5, of options A to C, superseded by 7 with the same options, or by 7 picking one of A and B, whose options differ.
+  const differing = fold(MODEL, [...boardEvents(Array.from({ length: ITEM_COUNT }, () => ({ state: "open", owner: "user" }))), decision({ response: PICK_ONE, supersedes: [5] })]);
+  const answer = (item: number, letters: readonly string[]): Written => event("resolve", "user", { item, args: { outcome: "answered", payload: { letters } } });
+  const appliedOn = (board: Board, entry: Written) => appliedItem(board, projected(board, [entry]), entry);
+
+  test("an answer on a superseded question goes to its head, accepted there or refused there as option", () => {
+    expect([appliedOn(OPEN_SUPERSEDED_BOARD, answer(5, ["B"])), appliedOn(OPEN_SUPERSEDED_BOARD, answer(5, ["D"]))]).toEqual([HEAD, HEAD]);
+  });
+
+  test("an answer refused as superseded, the head's options differing, stays on the question it names", () => {
+    expect([projected(differing, [answer(5, ["B"])]).refused.at(-1)?.reason, appliedOn(differing, answer(5, ["B"]))]).toEqual(["superseded", 5]);
+  });
+
+  test("an answer refused as option on a question no other supersedes stays on it", () => {
+    expect(appliedOn(OPEN_SUPERSEDED_BOARD, answer(1, ["C"]))).toBe(1);
+  });
+
+  test("a note on a superseded question lands on its head before a reopen of the question in the draft, and on the question after it", () => {
+    const note: Written = { verb: "note", item: 5, by: "user", args: { words: "why?" } };
+
+    // Before 7.A the note lands on 7, as 7.A does; before the reopen on 7, where the reopen lands on 5; after it on 5, as 5.A does.
+    expect([noteRows(OPEN_SUPERSEDED_BOARD, "7.A\n5 reopen\n5.A\n", note), noteRows(OPEN_SUPERSEDED_BOARD, "5.A\n", note)]).toEqual([[0, 2], [0]]);
+  });
+
+  test("a row counts where any of its references lands on the item the note, put before the row, lands on", () => {
+    const note: Written = { verb: "note", item: HEAD, by: "user", args: { words: "why?" } };
+
+    expect(noteRows(OPEN_SUPERSEDED_BOARD, "\n1: keep, 5.A\n", note)).toEqual([1]);
+  });
+
+  test("a draft's rows go to the item each reference is applied to", () => {
+    expect([appliedRows(OPEN_SUPERSEDED_BOARD, "5.D\n1.C\n", HEAD), appliedRows(OPEN_SUPERSEDED_BOARD, "5.D\n1.C\n", 5), appliedRows(OPEN_SUPERSEDED_BOARD, "5.D\n1.C\n", 1)]).toEqual([
+      [0],
+      [],
+      [1],
+    ]);
+  });
+});
+
+/** Words that ask a question, which make the line a note. */
+const ASKING = fc.constantFrom("why?", "how would B work?", "and C?");
+
+/** A note on a question, written as a line that asks one, on the boards' questions or the question superseding 5. */
+const ASKING_NOTE = fc
+  .record({ item: fc.constantFrom(1, 3, 5, HEAD), words: ASKING })
+  .map(({ item, words }): Written => ({ verb: "note", item, by: "user", args: { words } }));
+
+/** A note's press, the board it's made on and the draft. */
+type NoteCase = Readonly<{ board: Board; draft: string; entry: Written }>;
+
+/**
+ * A draft that ends in a reference to item 5 that moves its state, which
+ * the fold applies to 7, superseding 5 with the same options, then lines
+ * or none, and a note on 7 that asks a question: the note goes before 5's
+ * line, where 5's answer closes 7.
+ */
+const HEAD_NOTE: fc.Arbitrary<NoteCase> = fc
+  .tuple(SUPERSEDED_BOARD, fc.oneof(DRAFT, fc.constant("")), MOVING_QUESTION, fc.oneof(DRAFT, fc.constant("")), ASKING)
+  .map(([board, before, replaced, after, words]) => ({
+    board,
+    draft: [before, partOf({ ...replaced, item: 5 }).text, "\n", after].join(""),
+    entry: { verb: "note", item: HEAD, by: "user", args: { words } },
+  }));
+
+/** Every note's press the properties try: shared words or words that ask a question, on a board of each state or one with 7 superseding 5, and on 7 with an answer to 5 in the draft. */
+const NOTE_CASE: fc.Arbitrary<NoteCase> = fc.oneof(
+  { weight: 3, arbitrary: fc.tuple(fc.oneof(BOARD, SUPERSEDED_BOARD), aimed(FENCED_DRAFT, fc.oneof(NOTING, ASKING_NOTE))).map(([board, [draft, entry]]) => ({ board, draft, entry })) },
+  HEAD_NOTE,
+);
+
 /** What a reference is taken back by, as the fold decides it: what it does, an answer's letters, and the words of one with no letters and no control's word, a note or an answer in words. */
 const backKeyOf = (entry: Written): unknown => {
   const event = decided(tidy(entry));
@@ -956,8 +1091,8 @@ describe("a press, judged by the fold", () => {
     );
   });
 
-  test("of an entry that moves the item's state reaches each place and each refusal the in-place rule turns on", () => {
-    const cases = fc.sample(PRESS_CASE, SAMPLE).map((each) => ({
+  test("of an entry that moves the item's state reaches each place and each refusal the in-place rule turns on, a reference after a list item's marker among them", () => {
+    const cases = fc.sample(fc.oneof(PRESS_CASE, onBoard(aimed(MARKED_DRAFT, MOVING))), SAMPLE).map((each) => ({
       ...each,
       result: pressed(each.draft, each.entry, writingOn(each.board)),
       places: placesFor(each, partOf(each.entry).text),
@@ -988,6 +1123,14 @@ describe("a press, judged by the fold", () => {
           replacedIn(result.draft, entry, ordinals).every((each) => each.item === HEAD),
       ),
       supersededInPlace: cases.some(({ entry, result }) => entry.item === HEAD && sharedPress(result, entry)),
+      // The press written in place of a reference after a list item's marker, the marker kept.
+      markerKept: cases.some(
+        ({ entry, result }) =>
+          "draft" in result &&
+          ((last) => last !== undefined && markerEnd(GRAMMAR, last.body) > 0 && isAloneOn(last) && isDeepEqual(actionOf(last.entry), actionOf(tidy(entry))))(
+            lastOf(result.draft, entry.item),
+          ),
+      ),
     };
 
     expect(reached).toEqual({
@@ -998,17 +1141,18 @@ describe("a press, judged by the fold", () => {
       writtenAfter: true,
       superseding: true,
       supersededInPlace: true,
+      markerKept: true,
     });
   });
 
-  test("of a note is refused only where the fold accepts it at no place in the draft, and goes at the latest of the item's lines and the end it accepts it at", () => {
+  test("of a note is refused only where the fold accepts it at no place in the draft, and goes at the latest of the lines of the references the fold applies to the item and the end it accepts it at", () => {
     fc.assert(
-      fc.property(BOARD, aimed(FENCED_DRAFT, NOTING), (board, [draft, entry]) => {
+      fc.property(NOTE_CASE, ({ board, draft, entry }) => {
         const result = pressed(draft, entry, writingOn(board));
         const text = partOf(entry).text;
         const places = placesIn(draft);
         const accepting = places.filter((at) => text !== "" && acceptsNoteIn(board, draft, putIn(draft, at, text), entry));
-        const theirs = new Set([...typedIn(draft).filter((each) => each.entry.item === entry.item).map((each) => each.row), places.length - 1]);
+        const theirs = new Set([...noteRows(board, draft, entry), places.length - 1]);
         const at = "draft" in result ? places.findLast((each) => putIn(draft, each, text) === result.draft) : undefined;
 
         expect(
@@ -1048,6 +1192,39 @@ describe("a press, judged by the fold", () => {
       }),
       { numRuns: 600 },
     );
+  });
+
+  test("reaches a note on a question written as a line that asks one, one on a superseded question's head put before a line of the question's, and a press of an answer its open question can't take refused, the fold refusing it alone as option and as picks", () => {
+    const notes = fc.sample(NOTE_CASE, SAMPLE).map(({ board, draft, entry }) => ({ draft, entry, result: pressed(draft, entry, writingOn(board)) }));
+    const asks = (entry: Written): boolean => (wordsIn(entry) ?? "").includes(GRAMMAR.question);
+    // The note's line in the draft written, then a line of 5's references, which the fold applies to 7.
+    const headBefore = notes.some(
+      ({ draft, entry, result }) =>
+        "draft" in result &&
+        entry.item === HEAD &&
+        ((rows) => rows.some((row) => typedIn(result.draft).some((each) => each.row === row + 1 && each.entry.item === 5) && typedIn(result.draft).some((each) => each.row === row && each.entry.item === HEAD)))(
+          placesIn(result.draft),
+        ) &&
+        typedIn(draft).some((each) => each.entry.item === 5),
+    );
+    const answers = fc.sample(fc.tuple(FENCED_DRAFT, QUESTION_ITEMS, LETTERS), SAMPLE).map(([draft, item, letters]) => {
+      const entry: Written = { verb: "resolve", item, by: "user", args: { outcome: "answered", payload: { letters: [...new Set(letters)] } } };
+      const alone = projected(OPEN_BOARD, [entry]);
+
+      return {
+        reason: alone.refused.length > OPEN_BOARD.refused.length ? alone.refused.at(-1)?.reason : undefined,
+        result: pressed(draft, entry, writingOn(OPEN_BOARD)),
+      };
+    });
+    const refusedFor = (reason: string): boolean => answers.some((each) => each.reason === reason && "refused" in each.result);
+
+    expect({
+      onQuestion: notes.some(({ entry, result }) => "draft" in result && kindOf(entry.item) === "question" && entry.item !== HEAD && asks(entry)),
+      headBefore,
+      option: refusedFor("option"),
+      picks: refusedFor("picks"),
+      neverWritten: answers.filter((each) => each.reason !== undefined && "draft" in each.result),
+    }).toEqual({ onQuestion: true, headBefore: true, option: true, picks: true, neverWritten: [] });
   });
 
   test("reaches each of its refusals but unplaced, which no place it writes at reaches, and the cases the properties turn on", () => {

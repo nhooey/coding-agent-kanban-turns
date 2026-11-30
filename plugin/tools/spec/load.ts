@@ -34,6 +34,7 @@ import {
   closesItem,
   closingArg,
   creates,
+  drawnOn,
   effectObjects,
   effectValues,
   eventOfWords,
@@ -1240,7 +1241,8 @@ const controlArgProblems = (
 /**
  * What's wrong with each control: an event the section doesn't define, or
  * an argument its event doesn't take; a command the spec doesn't define;
- * and a word a command's name is, or another control's.
+ * a word a command's name is, or another control's; and a kind it's drawn
+ * on that the section doesn't define.
  */
 const controlProblems = (spec: SpecShape): readonly string[] => {
   const item = spec.item;
@@ -1268,6 +1270,9 @@ const controlProblems = (spec: SpecShape): readonly string[] => {
         ...(control.word !== undefined && commands.includes(control.word)
           ? [`the word ${JSON.stringify(control.word)} of the control ${name} is a command's name`]
           : []),
+        ...(control.when?.kind ?? [])
+          .filter((kind) => item.kinds[kind] === undefined)
+          .map((kind) => `the control ${name} is drawn on the kind ${kind}, ${UNDEFINED}`),
       ];
     }),
     ...repeated(typed.map(({ as }) => as)).map(
@@ -1281,9 +1286,9 @@ const controlProblems = (spec: SpecShape): readonly string[] => {
 };
 
 /**
- * Each control typed as words alone whose event the person may fire on a
- * kind whose words are an answer, where the same words answer the item
- * instead.
+ * Each control typed as words alone, drawn on a kind whose words are an
+ * answer, whose event the person may fire there, where the same words
+ * answer the item instead.
  */
 const wordsFormProblems = (item: ItemShape): readonly string[] =>
   Object.entries(item.controls).flatMap(([name, control]) => {
@@ -1292,7 +1297,7 @@ const wordsFormProblems = (item: ItemShape): readonly string[] =>
       control.form === undefined || event === undefined
         ? []
         : kindsOf(item, event)
-            .filter(([kind, shape]) => shape.words === ANSWER_WORDS && personMay(item, event, { kind }))
+            .filter(([kind, shape]) => shape.words === ANSWER_WORDS && drawnOn(control, kind) && personMay(item, event, { kind }))
             .map(([kind]) => kind);
 
     return answered.length === 0

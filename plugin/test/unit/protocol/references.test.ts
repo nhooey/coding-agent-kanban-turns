@@ -113,6 +113,14 @@ describe("eventsOf, a text", () => {
     ]);
   });
 
+  test("reads a reference after a list item's marker as the reference alone, a line that asks a question among them", () => {
+    expect([...entries("- 12.B"), ...entries("* 13 done"), ...entries("1. 14: how would B work?")]).toEqual([
+      { verb: "resolve", item: 12, by: "user", args: { outcome: "answered", payload: { letters: ["B"] } } },
+      { verb: "resolve", item: 13, by: "user", args: { outcome: "done" } },
+      { verb: "note", item: 14, by: "user", args: { words: "how would B work?" } },
+    ]);
+  });
+
   test("reads prose that opens on a number as no entry, unless a control's word follows the number", () => {
     expect(entries("12 of the tests fail")).toEqual([]);
     expect(entries("12 done")).not.toEqual([]);

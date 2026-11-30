@@ -60,7 +60,9 @@ import {
   ARG,
   FIELD_TYPE,
   FOLD_SET,
+  PAYLOAD,
   RAISED,
+  answerFault,
   answerReadingOf,
   fieldOfType,
   isArg,
@@ -232,7 +234,9 @@ const resolutionOf = (
  * outcome's payload; none, for an outcome whose payload is none; and, for
  * a rule that takes no payload argument, closing with a fixed outcome as
  * `assume` does, the response's default as its answer. Refused otherwise:
- * a rule that takes a payload and gives none takes no default.
+ * as `option` or `picks` where an answer gives letters the question can't
+ * take, and as `payload` for any other, a rule that takes a payload and
+ * gives none taking no default.
  */
 const payloadFor = (
   model: L,
@@ -249,7 +253,7 @@ const payloadFor = (
   return given !== undefined
     ? isPayload(type, given, draft.response, count)
       ? { payload: given as Payload }
-      : "payload"
+      : ((type === PAYLOAD.answer ? answerFault(given, draft.response) : undefined) ?? "payload")
     : isPayload(type, undefined, draft.response, count)
       ? {}
       : !takes(rule, ARG.payload) &&
@@ -342,12 +346,14 @@ const appliedClose = (
 ): Worked | Reason => {
   const payload = typeof outcome === "string" ? payloadFor(model, rule, event, outcome, worked.draft, count) : "payload";
 
-  return typeof payload === "string" || typeof outcome !== "string"
-    ? "payload"
-    : {
-        ...worked,
-        draft: { ...worked.draft, resolution: resolutionOf(outcome, payload.payload, event, citedBy(rule, event)) },
-      };
+  return typeof payload === "string"
+    ? payload
+    : typeof outcome !== "string"
+      ? "payload"
+      : {
+          ...worked,
+          draft: { ...worked.draft, resolution: resolutionOf(outcome, payload.payload, event, citedBy(rule, event)) },
+        };
 };
 
 /**
@@ -717,19 +723,20 @@ const itemRefusal = (
 
 /**
  * An event on an item's verdict: its item found and, for the person's on a
- * superseded question, its head; then why it's refused, or its effects.
- * `watched` is the link target a report is on, whose observer may fire it.
+ * superseded question, its head; then why it's refused, or its effects. A
+ * refusal of an event redirected to the head names the head, whatever its
+ * reason: the draft's writer reads it to take a reference back from the
+ * head it was applied to, and a view may read it. `watched` is the link
+ * target a report is on, whose observer may fire it.
  */
 const judgeItem = (model: L, board: LBoard, rule: EventRule, event: LEvent, watched?: string): Verdict => {
   const found = itemAt(board.items, event.item);
   const target = found === undefined ? refusal("item") : redirected(model, board, rule, event, found);
   const reason = "reason" in target ? undefined : itemRefusal(model, board, rule, event, target, watched);
+  const head = "reason" in target || target.id === event.item ? undefined : target.id;
+  const verdict = "reason" in target ? target : reason === undefined ? concluded(model, board, rule, event, target, false) : refusal(reason);
 
-  return "reason" in target
-    ? target
-    : reason === undefined
-      ? concluded(model, board, rule, event, target, false)
-      : refusal(reason);
+  return "reason" in verdict && head !== undefined && verdict.head === undefined ? { ...verdict, head } : verdict;
 };
 
 /** A session event's verdict: the person's, by its roles and condition, naming the items its `covers` holds of as it lands. */
@@ -839,7 +846,8 @@ const recorded = (board: LBoard, event: LEvent, verdict: Verdict): LBoard =>
  * The person's words about an item stepped onto the board: decided by the
  * item's kind into the event they are, an answer's words read by
  * `answerReadingOf` the item's response, as letters where they're exactly
- * a pick the item takes and else as words, then judged as any event is;
+ * a pick and the item has options, and else as words, then judged as any
+ * event is, a pick the item can't take refused as `option` or `picks`;
  * or refused as given, as `role` where their actor's class isn't the
  * person's, as `item` where the log hasn't raised the item, and as `verb`
  * where its kind's words decide no event.

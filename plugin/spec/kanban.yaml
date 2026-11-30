@@ -270,7 +270,11 @@ lists:
 #     `12: words`, and as a question on one whose words are an answer; or
 #     a `command`, by its names. A control on a question's answer gives
 #     the answer itself, fixed, as its payload or its words, beside the
-#     options. Each is drawn as one line that opens on its emoji.
+#     options. Each is drawn as one line that opens on its emoji, on every
+#     item its event's guards let the person fire it on, or, with `when`,
+#     on those of the kinds it names alone: the note's on a task, as a
+#     question's words answer it, and the person's note on a question is
+#     a line that asks one, `12: how would B work?`, typed, never drawn.
 #   special: what's drawn or ordered differently from the rest, by the
 #     name the renderer or the tree looks it up by, with its reason; each
 #     reads the derived field of its name, or the item `field` it names.
@@ -404,7 +408,7 @@ item:
       from: [open, active]
       by:
         - { role: any, when: { actor: [agent, external] } }
-        - { role: user, when: { kind: [task] } }
+        - user
       args: { words: words }
       effects: [note]
     keep:
@@ -575,7 +579,7 @@ item:
     withdraw: { event: withdraw, word: withdraw }
     hand-over: { event: assign, args: { owner: agent }, word: to agent }
     reopen: { event: reopen, word: reopen }
-    note: { event: note, form: words }
+    note: { event: note, form: words, when: { kind: [task] } }
     reassess: { event: reassess, command: reassess }
   special:
     options:
@@ -637,9 +641,10 @@ skill:
 
 # An item's reference in the person's own text: its ordinal, then what the
 # person does to it, `12.B`, `12.{A,C}`, `12.B: words`, `12: words`,
-# `12 done`, `12 to agent`. A reference stands at the start of a line, or
-# after a separator that follows a reference and is followed by white
-# space, `12.B, 13 done`; a separator in prose opens none. One without
+# `12 done`, `12 to agent`. A reference stands at the start of a line, a
+# list item's marker there skipped, `- 12.B`, or after a separator that
+# follows a reference and is followed by white space, `12.B, 13 done`; a
+# separator in prose opens none. One without
 # words ends at the line's end or such a separator, the white space and
 # the punctuation a command's word may end on,
 # `commands.trailing-punctuation`, before it aside, `12 done.`; anything
@@ -665,8 +670,11 @@ skill:
 #     `12.{C,A}`, read as the same pick. Words that are exactly a pick,
 #     `12: B`, `12: A, C`, spaces round the separator allowed, are words,
 #     which the fold reads by the item's kind: as the pick where its words
-#     are an answer, and as a note of them, a bare letter too, where they're
-#     a note;
+#     are an answer and it has options, in either case, `12: b` picking B,
+#     which refuses a letter it offers no option for and more than it
+#     picks, as letters typed so are refused, and as words where it has
+#     none; and as a note of them, a bare letter too, where they're a note.
+#     A pick after `after` is upper case alone, `12.b` being prose;
 #   word: what parts the ordinal from a control's word, `12 done`;
 #   note: what parts a reference from the person's words, `12: words`,
 #     `12.B: words`, `12 done: words`, followed by white space, so
@@ -680,8 +688,8 @@ skill:
 #     holds neither mark, so it closes at the first closing one; a
 #     separator between the two parts nothing;
 #   question: what a line that asks a question holds; such a line answers
-#     nothing, so each reference on it with words is a note of them, and
-#     one with none is no event;
+#     nothing, so each reference on it with words is a note of them, on a
+#     question as on a task, and one with none is no event;
 #   turn-after: the words that name an answer's turn after it, `Decide.2: B
 #     of 9efb08a1`;
 #   separators: what may part one reference from the next on a line, white
@@ -704,8 +712,16 @@ skill:
 #       block, `` ```x``` ``;
 #     containers: what may stand before a fence in a list item or a block
 #       quote, each `indent` spaces in at most: a `bullets` mark, or
-#       `ordered.digits` then an `ordered.after` mark, each with white
-#       space after it, and a `quote` mark. A fence after them opens a
+#       `ordered.digits` then an `ordered.after` mark, each with spaces
+#       after it, and a `quote` mark. A list item's one mark, a bullet or a
+#       number, at a line's start past whatever white space a reference with
+#       no mark may open past, a nested item's, `    - 12.B`, or a tab, with
+#       spaces after it, as a fence's container's mark has, also stands
+#       before a reference, which is read as though the mark weren't there,
+#       `- 12.B`, `1. 12 done`; a second mark, a `quote` mark, a mark with no
+#       space after it or a tab, `-\t12.B`, leaves the line prose, `1.B` being
+#       item 1's letter B, and a mark with no reference after it is prose,
+#       `3. 12 of the tests fail`. A fence after them opens a
 #       block too, which the next fence line of its character, as long or
 #       longer, closes where it stands past the marks of the containers
 #       the opening fence stood in, at a list item's content column and a

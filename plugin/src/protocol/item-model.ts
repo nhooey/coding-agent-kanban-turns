@@ -213,6 +213,10 @@ export const mayLink = (model: ItemShape, rel: string, roles: readonly string[])
   return by === undefined || by.some((role) => roles.includes(role));
 };
 
+/** Whether the card draws a control on an item of a kind: every kind, or those its `when` names. */
+export const drawnOn = (control: ItemShape["controls"][string], kind: string): boolean =>
+  control.when === undefined || control.when.kind.includes(kind);
+
 /** What a kind's `words` say the person's bare words about its item are: an answer to it, or a note on it. */
 const WORDS = { answer: "answer", note: "note" } as const;
 
@@ -291,13 +295,14 @@ const notesWith = (model: ItemShape, kind: string, shape: ItemKind, words: strin
  * kind's `words` say, each judged for the person, whatever the entry's
  * actor: where they're an answer, the one event and outcome that answer
  * the kind, its payload the words as `reading` reads them: the fold's
- * reads the letters of words that are exactly a pick the item takes, and
- * the build step's, ANSWER_IN_WORDS, leaves them words; where they're a
- * note, the one event a control of the form `words` fires on the kind,
- * the words in its argument of words as they are, a bare letter too.
- * Which event is decided by the model and the kind alone, whatever the
- * reading. Undefined for a kind the model doesn't hold, or one whose words
- * decide no one event, which the build step refuses.
+ * reads the letters of words that are exactly a pick, in either case, on
+ * an item with options, and the build step's, ANSWER_IN_WORDS, leaves
+ * them words; where they're a note, the one event a control of the form
+ * `words` fires on the kind, the words in its argument of words as they
+ * are, a bare letter too. Which event is decided by the model and the
+ * kind alone, whatever the reading. Undefined for a kind the model
+ * doesn't hold, or one whose words decide no one event, which the build
+ * step refuses.
  */
 export const eventOfWords = (model: ItemShape, kind: string, entry: ItemWords, reading: AnswerReading): EventOf | undefined => {
   const shape = model.kinds[kind];

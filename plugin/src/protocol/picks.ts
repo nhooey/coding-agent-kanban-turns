@@ -20,7 +20,8 @@
 //   braces allowed, `A, C`, `{A, C}`, are `pickInWords`'s: a reply's
 //   reference's letters after a colon or a space, and after a dot in the
 //   old readers, which PICK_TOKEN takes for it to judge; and the person's
-//   words, which `answerOfWords` reads as an answer's letters.
+//   words, which `answerOfWords` reads as an answer's letters, in either
+//   case, `a, c` picking A and C, as the only reading that takes lower case.
 
 import { SPEC } from "./spec.ts";
 import { escaped } from "../text/patterns.ts";
@@ -94,17 +95,26 @@ export const pickOf = (text: string, letters: LetterGrammar = LETTERS): readonly
 export const pickInWords = (words: string, letters: LetterGrammar = LETTERS): readonly string[] | undefined =>
   picked(words.trim(), loosePattern(letters), letters);
 
+/** Text with each letter of the range written in lower case, and no other character, written in upper case: `a, B` as `A, B`. */
+export const upperLetters = (text: string, letters: LetterGrammar = LETTERS): string =>
+  text.replace(new RegExp(`[${escaped(letters.first.toLowerCase())}-${escaped(letters.last.toLowerCase())}]`, "gu"), (letter) =>
+    letter.toUpperCase(),
+  );
+
 /**
  * The answer the person's words give: the letters of words that are
- * exactly a pick, as `pickInWords` reads them, `A, C`, `{A, C}`; else the
- * words. The one place an answer in words becomes letters: the reading
- * the fold passes `eventOfWords` for an item whose words are an answer.
+ * exactly a pick in either case, as `pickInWords` reads them once the
+ * range's letters are upper-cased, `A, C`, `a, c`, `{A, c}`; else the
+ * words as typed. The one place an answer in words becomes letters: the
+ * reading the fold passes `eventOfWords` for an item whose words are an
+ * answer. A pick after a dot, `12.b`, and a reply's reference's letters
+ * stay upper case alone, by `pickOf` and `pickInWords`.
  */
 export const answerOfWords = (
   words: string,
   letters: LetterGrammar = LETTERS,
 ): Readonly<{ letters: readonly string[] } | { words: string }> =>
-  ((picks) => (picks === undefined ? { words } : { letters: picks }))(pickInWords(words, letters));
+  ((picks) => (picks === undefined ? { words } : { letters: picks }))(pickInWords(upperLetters(words, letters), letters));
 
 /**
  * Where the pick after a dot that opens at `at` in `line` ends, as
