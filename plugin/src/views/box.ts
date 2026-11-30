@@ -2,10 +2,10 @@
 // worked out apart from drawing it: whether it's Done and what made it so,
 // the draft's note on it and the answers the draft and its settlement
 // give, how its notes are drawn, whether an option or an action is chosen
-// or sent, the pieces of an option's line and the lines under it, a
-// separator only where there's something to part, the lines a line or an
-// optional field is drawn on, the title label's style, and a pressable
-// row's name. Pure.
+// or sent, the pieces of an option's line, the lines under it and what
+// each opens on, a separator only where there's something to part, the
+// lines a line or an optional field is drawn on, the title label's style,
+// and a pressable row's name. Pure.
 
 import { lettersFor, noteFor, wordFor } from "../items/answers.ts";
 import { isSettled, settlementOf, supersedesOf } from "../items/raised.ts";
@@ -86,17 +86,18 @@ export const rowLabel = (lead: string, text: string): string => `${lead.trim()} 
 /** A piece of an option's line, and the style it adds: its name, bold, then, where it has one, the label separator and its consequence. */
 export type Piece = Readonly<{ text: string; style: Readonly<{ bold?: true }> }>;
 
-/** A line under an option that opens on a mark: its key among the option's lines, the spec's mark, and its text. */
+/** A line under an option: its key among the option's lines, the spec's mark it opens on, none for a note, and its text. */
 export type LedLine = Readonly<{ key: string; lead: string; text: string }>;
 
 /** The lines under an option: its pros, then its cons, each opening on the spec's mark; then its notes, which open on none. */
-export const optionUnder = (option: DecideOption): Readonly<{ led: readonly LedLine[]; notes: readonly string[] }> => ({
-  led: [
-    ...(option.pros ?? []).map((text, n) => ({ key: `pro-${n}`, lead: SPEC.options.pro, text })),
-    ...(option.cons ?? []).map((text, n) => ({ key: `con-${n}`, lead: SPEC.options.con, text })),
-  ],
-  notes: option.notes ?? [],
-});
+export const optionUnder = (option: DecideOption): readonly LedLine[] => [
+  ...(option.pros ?? []).map((text, n) => ({ key: `pro-${n}`, lead: SPEC.options.pro, text })),
+  ...(option.cons ?? []).map((text, n) => ({ key: `con-${n}`, lead: SPEC.options.con, text })),
+  ...(option.notes ?? []).map((text, n) => ({ key: `note-${n}`, lead: "", text })),
+];
+
+/** What a line under an option opens on inside the option's one Button: a new line, `cells` blank cells, then its mark and a space, or nothing for a note. */
+export const underOpening = (lead: string, cells: number): string => `\n${" ".repeat(cells)}${prefixed(lead)}`;
 
 /** A line as the lines it's drawn on: itself, or none where it's empty. */
 export const linesOf = (line: string): readonly string[] => (line === "" ? [] : [line]);

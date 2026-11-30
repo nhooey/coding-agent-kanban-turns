@@ -19,6 +19,7 @@ import {
   prefixed,
   rowLabel,
   titleLabelStyle,
+  underOpening,
 } from "../../../src/views/box.ts";
 import type { DecideItem, Raised, TodoItem } from "../../../types/index.d.ts";
 import { SETTINGS } from "../../fixtures/settings.ts";
@@ -133,15 +134,19 @@ describe("a separator", () => {
   test("gives an option's pros and cons each on the spec's mark, keyed by its place among its own, and its notes on none", () => {
     expect(
       optionUnder({ letter: "A", name: "Disk", pros: ["fast", "cheap"], cons: ["fills up"], notes: ["ask ops"] }),
-    ).toEqual({
-      led: [
-        { key: "pro-0", lead: "➕", text: "fast" },
-        { key: "pro-1", lead: "➕", text: "cheap" },
-        { key: "con-0", lead: "➖", text: "fills up" },
-      ],
-      notes: ["ask ops"],
-    });
-    expect(optionUnder({ letter: "A", name: "Disk" })).toEqual({ led: [], notes: [] });
+    ).toEqual([
+      { key: "pro-0", lead: "➕", text: "fast" },
+      { key: "pro-1", lead: "➕", text: "cheap" },
+      { key: "con-0", lead: "➖", text: "fills up" },
+      { key: "note-0", lead: "", text: "ask ops" },
+    ]);
+    expect(optionUnder({ letter: "A", name: "Disk" })).toEqual([]);
+  });
+
+  test("opens a line under an option on a line of its own, `cells` cells in, then its mark and a space, or nothing for a note", () => {
+    expect(underOpening("➕", 3)).toBe("\n   ➕ ");
+    expect(underOpening("", 3)).toBe("\n   ");
+    expect(underOpening("➖", 0)).toBe("\n➖ ");
   });
 
   test("draws a line on a line of its own, and none where it's empty; an optional field's lines, none where it has none", () => {

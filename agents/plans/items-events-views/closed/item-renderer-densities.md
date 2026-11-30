@@ -127,5 +127,5 @@ Checks:
 - a test that the renderer's special-case table has the spec's `special` names as its keys, and no other;
 - the fixture spec with other names, and a kind, a state and a control added, is drawn with no code changed;
 - engine tests in `plugin/test/engine/` that press a control and read its event, and press an option and read its mark;
-- engine tests that each row a press reaches is one pressable element, so one focus stop, holding its lead, its emoji or mark and its letter, then its text, with no pressable element of a lead's alone, and that a press on it gives the row's event, for a control, an option and each of its ➕ and ➖ lines, and a row that opens its item;
+- engine tests that each row a press reaches is one pressable element, so one focus stop, holding its lead, its emoji or mark and its letter, then its text, with no pressable element of a lead's alone, and that a press on it gives the row's event, for a control, an option with its ➕ and ➖ lines inside its one pressable element, and a row that opens its item;
 - a unit test that the layout of every row with a press holds its lead inside the row's target.

@@ -1,17 +1,17 @@
 // An item's answers, drawn in its box by its list's feedback through
-// `ANSWER_VIEWS`: its options, each a line that picks it with its ➕ and ➖
-// lines under it, or its list's actions, a row of settling words.
+// `ANSWER_VIEWS`: its options, each one button that picks it and holds its
+// ➕, ➖ and note lines, or its list's actions, a row of settling words.
 
 import type { RenderNode } from "claude-code";
 
 import { hasOptions } from "../src/items/items.ts";
 import type { Feedback } from "../src/protocol/rules.ts";
 import { refOf } from "../src/protocol/options-input.ts";
-import { actionIs, chosenStyle, optionIs, optionPieces, optionUnder, prefixed } from "../src/views/box.ts";
+import { actionIs, chosenStyle, optionIs, optionPieces, optionUnder, underOpening } from "../src/views/box.ts";
 import { LAYOUT } from "../src/views/layout.ts";
 import { actionLead, actionsOf, gutterStyle, optionLead } from "../src/views/view.ts";
 import type { DecideItem, ListedItem, Settings } from "../types/index.d.ts";
-import { inlineOf, ledRow, rowPress } from "./elements.tsx";
+import { inlineOf, ledRow } from "./elements.tsx";
 import type { BoxView, Elements } from "./elements.tsx";
 
 /** How an item's answers are drawn in its box, by its list's feedback. */
@@ -86,7 +86,7 @@ const optionRows = (
   item: DecideItem,
   view: BoxView,
 ) => {
-  const { Box, Button, Text } = elements;
+  const { Box, Text } = elements;
   const { colors } = s;
   const dim = view.isSettled;
   const inline = inlineOf(elements, s);
@@ -102,37 +102,29 @@ const optionRows = (
         // highlighted.
         const pick = chosenStyle(is);
         const key = view.keyOf(option.letter);
-        // A Button holds only text, so each of the option's lines is a button
-        // of its own that picks it. They share a hover group, so the pointer
-        // on any of them lights the gutter beside every one: a bar the
-        // option's height. A Done item's gutter stays lit in the settled
-        // colour instead beside an option its answer picked, is unlit
-        // beside the others, and never hovers.
+        // An option is one button: its lead, a glyph and a letter, its text,
+        // then each ➕, ➖ and note line under it on a line of its own, an
+        // indent in from the glyph, since a Button holds only strings and
+        // Text. So a press anywhere on it picks the option, the pointer
+        // anywhere on it lights its gutter, a bar the button's height, and it
+        // is one stop of the focus ring; a wrapped row starts under the
+        // lead's first cell, and it is named by its lead and its line. A Done
+        // item's gutter stays lit in the settled colour instead beside an
+        // option its answer picked, is unlit beside the others, and never
+        // hovers.
         const gutter = gutterStyle(
           { isSettled: dim, answered: view.sent.letters, letter: option.letter, scope: key },
           colors,
         );
-        // Every option picks, a Done item's too, so none is dim.
-        const press = { scope: key, onPress: () => view.onPick(option.letter) };
-        // A line with a lead, a glyph and a letter or a ➕ or ➖, is one
-        // button, the lead then the text, so a press anywhere on it picks
-        // the option and it is one stop of the focus ring; its wrapped rows
-        // start under the lead's first cell, and it is named by its lead and
-        // its text, `said`. A note has no lead.
-        const led = (at: string, lead: string, said: string, text: readonly RenderNode[]) =>
-          ledRow(
-            elements,
-            at,
-            { name: { lead, text: said }, lead: <Text key={`${at}-lead`}>{lead}</Text>, gap: 0, text },
-            press,
-          );
-        // One line of the option: the gutter cell, a blank gap, then the
-        // line, which wraps beside them; the gutter's Box stretches to the
-        // line's rows.
-        const row = (rowKey: string, content: RenderNode) => (
-          <Box key={`${rowKey}-row`}>
+        const lead = optionLead(item, option.letter, is, s.marks);
+        const pieces = optionPieces(option, s.labels.separators.label);
+
+        // The gutter cell, a blank gap, then the button, which wraps beside
+        // them; the gutter's Box stretches to the button's rows.
+        return (
+          <Box key={`${key}-box`} marginLeft={LAYOUT.indent - LAYOUT.gutter - LAYOUT.gutterGap}>
             <Box
-              key={`${rowKey}-gutter`}
+              key={`${key}-gutter`}
               width={LAYOUT.gutter}
               marginRight={LAYOUT.gutterGap}
               flexShrink={0}
@@ -140,53 +132,28 @@ const optionRows = (
             >
               <Text {...gutter}> </Text>
             </Box>
-            {content}
-          </Box>
-        );
-        // A line under the option, indented under its text: its button.
-        const underRow = (at: string, button: RenderNode) =>
-          row(
-            at,
-            <Box key={`${at}-box`} marginLeft={LAYOUT.indent} flexGrow={1} flexShrink={1}>
-              {button}
-            </Box>,
-          );
-        const under = optionUnder(option);
-        const pieces = optionPieces(option, s.labels.separators.label);
-
-        return (
-          <Box
-            key={`${key}-box`}
-            flexDirection="column"
-            marginLeft={LAYOUT.indent - LAYOUT.gutter - LAYOUT.gutterGap}
-          >
-            {row(
-              key,
-              <Box key={`${key}-led`} flexGrow={1} flexShrink={1}>
-                {led(
-                  key,
-                  optionLead(item, option.letter, is, s.marks),
-                  pieces.map((piece) => piece.text).join(""),
-                  pieces.flatMap((piece, n) =>
-                    inline(piece.text, `${option.letter}-${n}`, { ...pick, ...piece.style }),
-                  ),
-                )}
-              </Box>,
-            )}
-            {under.led.map((line) =>
-              underRow(
-                `${key}-${line.key}`,
-                led(`${key}-${line.key}`, prefixed(line.lead), line.text, inline(line.text, `${key}-${line.key}`)),
-              ),
-            )}
-            {under.notes.map((line, n) =>
-              underRow(
-                `${key}-note-${n}`,
-                <Button key={`${key}-note-${n}`} label={line} {...rowPress(press)}>
-                  {inline(line, `${key}-note-${n}`)}
-                </Button>,
-              ),
-            )}
+            <Box key={`${key}-led`} flexGrow={1} flexShrink={1}>
+              {ledRow(
+                elements,
+                key,
+                {
+                  name: { lead, text: pieces.map((piece) => piece.text).join("") },
+                  lead: <Text key={`${key}-lead`}>{lead}</Text>,
+                  gap: 0,
+                  text: [
+                    ...pieces.flatMap((piece, n) =>
+                      inline(piece.text, `${option.letter}-${n}`, { ...pick, ...piece.style }),
+                    ),
+                    ...optionUnder(option).flatMap((line) => [
+                      <Text key={`${key}-${line.key}-lead`}>{underOpening(line.lead, LAYOUT.indent)}</Text>,
+                      ...inline(line.text, `${key}-${line.key}`),
+                    ]),
+                  ],
+                },
+                // Every option picks, a Done item's too, so none is dim.
+                { scope: key, onPress: () => view.onPick(option.letter) },
+              )}
+            </Box>
           </Box>
         );
       })}

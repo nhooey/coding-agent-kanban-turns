@@ -74,13 +74,13 @@ export const hanging = (
 
 /**
  * What a press on a row's one Button runs, the hover group it is in, and
- * whether it is drawn dim. An option's lines, its own, its ➕ and ➖ and its
- * notes, each one Button, share one press and one hover group.
+ * whether it is drawn dim. An option's one Button holds its ➕, ➖ and note
+ * lines too, and its hover group lights the gutter beside it.
  */
 export type RowPress = Readonly<{ scope: string; dimColor?: boolean; onPress: () => unknown }>;
 
 /** The props a pressable row's one Button takes: plain, in the press's hover group, running it. */
-export const rowPress = (press: RowPress) =>
+const rowPress = (press: RowPress) =>
   ({
     plain: true,
     ...(press.dimColor === undefined ? {} : { dimColor: press.dimColor }),
@@ -89,8 +89,8 @@ export const rowPress = (press: RowPress) =>
   }) as const;
 
 /**
- * A pressable row as one Button keyed `key`: its lead, `🔘 A. `, `➕ ` or
- * an item's label, a Text; `gap` blank cells; then its text, so the row is
+ * A pressable row as one Button keyed `key`: its lead, `🔘 A. ` or an
+ * item's label, a Text; `gap` blank cells; then its text, so the row is
  * one press, one hover and one stop of the focus ring. A Button holds only
  * strings and Text, so the row's wrapped lines start under the lead's
  * first cell, not under the text. The Button is named by its lead and its

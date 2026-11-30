@@ -19,7 +19,7 @@
  * writes, such as the count line's, is the spec's.
  */
 export const LAYOUT = {
-  /** Columns an option sits in from its item's summary, and its ➕ and ➖ lines from the option. */
+  /** Columns an option sits in from its item's summary, and its ➕, ➖ and note lines from the option's glyph. */
   indent: 3,
   /** Columns a card's lines and its controls sit in from its head, as the renderer draws an item. */
   cardIndent: 4,

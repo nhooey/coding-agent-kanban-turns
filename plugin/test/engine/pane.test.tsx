@@ -526,8 +526,8 @@ const doneLines = async (ui: Drawing) =>
     .map((found) => found.text);
 
 /**
- * What a line's lead says, `🔘 A. ` or `➕ `, by the line's key: the lead is
- * the first child of the line's Button, a Text, whose description carries
+ * What a row's lead says, `✅ B. ` or `🔘 A. `, by the row's key: the lead is
+ * the first child of the row's Button, a Text, whose description carries
  * its children but no `text` of its own, so its string children are joined.
  */
 const leadOf = async (
@@ -1783,7 +1783,7 @@ test("another drawing above the prompt still shows, after the count line", async
   await line.unmount();
 });
 
-test("a long option, its ➕ line and a Done line are each one Button, lead and text, wrapping under the lead; a title with no press wraps under its summary", async ($, on) => {
+test("a long option with its ➕ line, and a Done line, are each one Button, lead and text, wrapping under the lead; a title with no press wraps under its summary", async ($, on) => {
   const long = {
     ...ITEMS[0],
     summary: "Where the protocol's data lives, and what reads it when the plugin builds",
@@ -1808,23 +1808,21 @@ test("a long option, its ➕ line and a Done line are each one Button, lead and 
     props: { ...REPLY.props, text: `Some work.\n\n🧠 **Decide:**  \n1. **${long.summary}**  ` },
   });
 
-  // An option's line and its ➕ line are each one Button holding the lead,
-  // then the text, in a Box that takes the rest of the row and shrinks, so
-  // the engine wraps the Button there and a wrapped row starts under the
-  // lead's first cell: no Box of the lead's own holds its rows apart.
+  // An option is one Button holding its lead, its text, then its ➕ line
+  // on a line of its own, in a Box that takes the rest of the row and
+  // shrinks, so the engine wraps the Button there and a wrapped row
+  // starts under the lead's first cell: no Box of the lead's own holds its
+  // rows apart.
   const box = async (drawing: Pick<typeof ui | typeof reply, "find">, key: string) =>
     (await drawing.find({ type: "Box", key }))?.props;
   const button = async (drawing: Pick<typeof ui | typeof reply, "find">, key: string) =>
     (await drawing.find({ type: "Button", key }))?.text;
   for (const drawing of [ui, reply]) {
     expect(await box(drawing, "9efb08a1.Decide.1.A-led")).toMatchObject({ flexGrow: 1, flexShrink: 1 });
-    expect(await box(drawing, "9efb08a1.Decide.1.A-pro-0-box")).toMatchObject({ flexGrow: 1, flexShrink: 1 });
     expect(await box(drawing, "9efb08a1.Decide.1.A-hang-lead")).toBeUndefined();
-    expect(await box(drawing, "9efb08a1.Decide.1.A-pro-0-hang-lead")).toBeUndefined();
     expect(await button(drawing, "9efb08a1.Decide.1.A")).toMatch(/^🔘 A\. YAML compiled at build time/);
-    expect(await button(drawing, "9efb08a1.Decide.1.A-pro-0")).toBe(`➕ ${long.options[0]?.pros?.[0]}`);
+    expect((await button(drawing, "9efb08a1.Decide.1.A"))?.endsWith(`\n   ➕ ${long.options[0]?.pros?.[0]}`)).toBe(true);
     expect(await leadOf(drawing, "9efb08a1.Decide.1.A")).toBe("🔘 A. ");
-    expect(await leadOf(drawing, "9efb08a1.Decide.1.A-pro-0")).toBe("➕ ");
     // An open item's title takes no press, so its label sits in a Box as
     // wide as its cells, an emoji counting 2, and the summary wraps under
     // its own start.
@@ -1872,22 +1870,28 @@ test("an option's pros and cons pick it too", async ($, on) => {
   await $.command.run(ANSWERS);
   const ui = await $.ui.mount({ ...PANE, surface: "terminal" });
 
-  await ui.press({ key: "9efb08a1.Decide.1.B-con-0" });
+  // The option's one Button holds its ➕ and ➖ lines, each on a line of its
+  // own, so a press on any of them is a press on it.
+  expect((await ui.find({ type: "Button", key: "9efb08a1.Decide.1.B" }))?.text).toBe(
+    "🔘 B. Memory\n   ➕ Less code.\n   ➖ Slow cold starts.",
+  );
+  await ui.press({ key: "9efb08a1.Decide.1.B" });
   expect(state.box).toBe(`${HEADER}9efb08a1.Decide.1.B\n`);
-  await ui.press({ key: "9efb08a1.Decide.1.A-pro-0" });
+  await ui.press({ key: "9efb08a1.Decide.1.A" });
   expect(state.box).toBe(`${HEADER}9efb08a1.Decide.1.A\n`);
 
-  // Under the pointer an option lights the gutter left of each of its
-  // lines, its name, ➕ and ➖ lines alike, in the hover colour, and no
-  // longer inverts its text.
-  // The hover style rides on the gutter's cell, which the engine reports
-  // beside its props.
+  // Under the pointer an option lights the one gutter left of its whole
+  // block, its name, ➕ and ➖ lines alike, in the hover colour, and its
+  // text is not inverted. The hover style rides on the gutter's cell,
+  // which the engine reports beside its props; the gutter's Box stretches
+  // to the Button's rows, and no line has a gutter of its own.
   const gutter = async (key: string) =>
     JSON.stringify(await ui.find({ type: "Box", key: `${key}-gutter` }));
-  for (const key of ["9efb08a1.Decide.1.A", "9efb08a1.Decide.1.A-pro-0", "9efb08a1.Decide.1.A-con-0"]) {
-    expect(await gutter(key)).toContain(
-      '"hover":{"scope":"9efb08a1.Decide.1.A","backgroundColor":"suggestion"}',
-    );
+  expect(await gutter("9efb08a1.Decide.1.A")).toContain(
+    '"hover":{"scope":"9efb08a1.Decide.1.A","backgroundColor":"suggestion"}',
+  );
+  for (const key of ["9efb08a1.Decide.1.A-pro-0", "9efb08a1.Decide.1.A-con-0"]) {
+    expect(await ui.find({ type: "Box", key: `${key}-gutter` })).toBeUndefined();
   }
   expect(JSON.stringify(await ui.drawn())).not.toContain('"inverse":true');
   await ui.unmount();
@@ -1911,11 +1915,11 @@ const buttonsUnder = async (ui: { drawn: () => Promise<unknown> }, prefix: strin
     .map((button) => button.key)
     .filter((key) => key.startsWith(prefix));
 
-test("an option's line and each of its ➕ and ➖ lines are one Button each, so one focus stop, holding the lead and the text, and none is a lead's alone", async ($, on) => {
+test("an option with ➕, ➖ and note lines is one Button, so one focus stop, its lead and text then each line under it on a line of its own", async ($, on) => {
   const item = {
     ...ITEMS[0],
     options: [
-      { letter: "A", name: "Disk", pros: ["Survives restarts."], cons: ["Disk use."] },
+      { letter: "A", name: "Disk", pros: ["Survives restarts."], cons: ["Disk use."], notes: ["Ask ops first."] },
       { letter: "B", name: "Memory" },
     ],
   };
@@ -1929,28 +1933,25 @@ test("an option's line and each of its ➕ and ➖ lines are one Button each, so
   });
 
   for (const drawing of [ui, reply]) {
-    expect(await buttonsUnder(drawing, "9efb08a1.Decide.1.A")).toEqual([
-      "9efb08a1.Decide.1.A",
-      "9efb08a1.Decide.1.A-pro-0",
-      "9efb08a1.Decide.1.A-con-0",
-    ]);
+    expect(await buttonsUnder(drawing, "9efb08a1.Decide.1.A")).toEqual(["9efb08a1.Decide.1.A"]);
     expect(await buttonsUnder(drawing, "9efb08a1.Decide.1.B")).toEqual(["9efb08a1.Decide.1.B"]);
-    expect(drawnButtons(await drawing.drawn()).filter((button) => button.key.endsWith("-lead"))).toEqual([]);
-    expect((await drawing.find({ type: "Button", key: "9efb08a1.Decide.1.A" }))?.text).toBe("🔘 A. Disk");
-    expect((await drawing.find({ type: "Button", key: "9efb08a1.Decide.1.A-pro-0" }))?.text).toBe("➕ Survives restarts.");
-    expect((await drawing.find({ type: "Button", key: "9efb08a1.Decide.1.A-con-0" }))?.text).toBe("➖ Disk use.");
-    // Each Button is named by its lead and its text, the option's letter
+    expect(
+      drawnButtons(await drawing.drawn()).filter((button) => /-(?:lead|pro-\d+|con-\d+|note-\d+)$/.test(button.key)),
+    ).toEqual([]);
+    // The lines under the option stand 3 cells in from its glyph, each on
+    // a line of its own: a ➕ or ➖ line on its mark, a note on none.
+    expect((await drawing.find({ type: "Button", key: "9efb08a1.Decide.1.A" }))?.text).toBe(
+      "🔘 A. Disk\n   ➕ Survives restarts.\n   ➖ Disk use.\n   Ask ops first.",
+    );
+    // The Button is named by the option's lead and its text, its letter
     // among them.
     expect((await drawing.find({ type: "Button", key: "9efb08a1.Decide.1.A" }))?.props["label"]).toBe("🔘 A. Disk");
-    expect((await drawing.find({ type: "Button", key: "9efb08a1.Decide.1.A-pro-0" }))?.props["label"]).toBe(
-      "➕ Survives restarts.",
-    );
   }
   await reply.unmount();
   await ui.unmount();
 });
 
-test("a press on an option's ➕ or ➖ line under a reply picks it, as in the pane", async ($, on) => {
+test("a press on an option's one Button under a reply, its ➕ and ➖ lines among it, picks it, as in the pane", async ($, on) => {
   const item = {
     ...ITEMS[0],
     options: [
@@ -1966,14 +1967,15 @@ test("a press on an option's ➕ or ➖ line under a reply picks it, as in the p
     props: { ...REPLY.props, text: `Some work.\n\n🧠 **Decide:**  \n1. **${item.summary}**  ` },
   });
 
-  await reply.press({ key: "9efb08a1.Decide.1.B-con-0" });
+  expect(await buttonsUnder(reply, "9efb08a1.Decide.1.B")).toEqual(["9efb08a1.Decide.1.B"]);
+  await reply.press({ key: "9efb08a1.Decide.1.B" });
   expect(state.box).toBe(`${HEADER}9efb08a1.Decide.1.B\n`);
-  await reply.press({ key: "9efb08a1.Decide.1.A-pro-0" });
+  await reply.press({ key: "9efb08a1.Decide.1.A" });
   expect(state.box).toBe(`${HEADER}9efb08a1.Decide.1.A\n`);
   await reply.unmount();
 });
 
-test("a press on an option's one Button, or on its ➕ or ➖ line's, picks it, for a radio and a checkbox option", async ($, on) => {
+test("a press on an option's one Button, its ➕ and ➖ lines among it, picks it, for a radio and a checkbox option", async ($, on) => {
   const state = engine(on, () => [
     {
       ...ITEMS[0],
@@ -1990,13 +1992,21 @@ test("a press on an option's one Button, or on its ➕ or ➖ line's, picks it, 
   await ui.press({ key: "9efb08a1.Decide.1.B" });
   expect(state.box).toBe(`${HEADER}9efb08a1.Decide.1.B\n`);
   expect(await leadOf(ui, "9efb08a1.Decide.1.B")).toBe("✅ B. ");
-  await ui.press({ key: "9efb08a1.Decide.1.A-pro-0" });
+  // The chosen option's line is underlined and its ➕ and ➖ lines are not,
+  // inside the one Button.
+  const underlined = ((await ui.find({ type: "Button", key: "9efb08a1.Decide.1.B" }))?.children ?? []).flatMap((child) =>
+    typeof child === "object" && child !== null && "props" in child && "children" in child
+      ? JSON.stringify(child.props).includes('"underline":true')
+        ? [[child.children].flat().join("")]
+        : []
+      : [],
+  );
+  expect(underlined).toEqual(["Memory"]);
+  await ui.press({ key: "9efb08a1.Decide.1.A" });
   expect(state.box).toBe(`${HEADER}9efb08a1.Decide.1.A\n`);
-  await ui.press({ key: "9efb08a1.Decide.1.B-con-0" });
-  expect(state.box).toBe(`${HEADER}9efb08a1.Decide.1.B\n`);
 
   // A checkbox option: a press picks it and a second one unpicks it.
-  await ui.press({ key: "9efb08a1.Decide.1.B" });
+  await ui.press({ key: "9efb08a1.Decide.1.A" });
   await ui.press({ key: "9efb08a1.Decide.2.C" });
   expect(state.box).toBe(`${HEADER}9efb08a1.Decide.2.C\n`);
   await ui.press({ key: "9efb08a1.Decide.2.C" });
@@ -2004,7 +2014,7 @@ test("a press on an option's one Button, or on its ➕ or ➖ line's, picks it, 
   await ui.unmount();
 });
 
-test("an option's lines are Buttons in the option's one hover group", async ($, on) => {
+test("an option's one Button, its ➕ line among it, is in the option's hover group", async ($, on) => {
   engine(on, () => [
     { ...ITEMS[0], options: [{ letter: "A", name: "Disk", pros: ["Survives restarts."] }, { letter: "B", name: "Memory" }] },
   ]);
@@ -2012,9 +2022,8 @@ test("an option's lines are Buttons in the option's one hover group", async ($, 
   const ui = await $.ui.mount({ ...PANE, surface: "terminal" });
   const hovers = Object.fromEntries(drawnButtons(await ui.drawn()).map((button) => [button.key, button.hover]));
 
-  for (const key of ["9efb08a1.Decide.1.A", "9efb08a1.Decide.1.A-pro-0"]) {
-    expect(hovers[key]).toEqual({ scope: "9efb08a1.Decide.1.A" });
-  }
+  expect(hovers["9efb08a1.Decide.1.A"]).toEqual({ scope: "9efb08a1.Decide.1.A" });
+  expect(hovers).not.toHaveProperty(["9efb08a1.Decide.1.A-pro-0"]);
   await ui.unmount();
 });
 
@@ -3806,12 +3815,15 @@ const WITH_LINES = {
   ],
 } as const;
 
-const OPTION_LINES = {
-  A: ["9efb08a1.Decide.1.A", "9efb08a1.Decide.1.A-pro-0", "9efb08a1.Decide.1.A-con-0"],
-  B: ["9efb08a1.Decide.1.B", "9efb08a1.Decide.1.B-pro-0", "9efb08a1.Decide.1.B-con-0"],
+// Each option's key, which its one gutter is keyed by, beside its one
+// Button holding its ➕ and ➖ lines: the gutter's Box stretches to the
+// Button's every row.
+const OPTION_KEYS = {
+  A: "9efb08a1.Decide.1.A",
+  B: "9efb08a1.Decide.1.B",
 } as const;
 
-test("a Done item answered with A has the settled bar beside A's lines alone, a cell clear of their marks, in the pane and under the reply", async ($, on) => {
+test("a Done item answered with A has the settled bar beside A's one Button alone, its ➕ and ➖ lines among it, a cell clear of its mark, in the pane and under the reply", async ($, on) => {
   const later: TranscriptRecord[] = [];
   engine(on, () => [WITH_LINES, ITEMS[2]], listsText, () => later);
   await $.turn.complete(replyDone("t1"));
@@ -3824,21 +3836,19 @@ test("a Done item answered with A has the settled bar beside A's lines alone, a 
   for (const ui of [pane, await $.ui.mount(REPLY)]) {
     const gutter = async (key: string) =>
       (await ui.find({ type: "Box", key: `${key}-gutter` }))?.props;
-    // A's every line, its name, ➕ and ➖, lit in the settled colour, and
-    // none hovering.
-    for (const key of OPTION_LINES.A) {
-      expect(await gutter(key)).toMatchObject({ backgroundColor: "ide" });
-      expect(await gutter(key)).not.toHaveProperty("hover");
-    }
-    // B, which the answer didn't pick, unlit, and hovering neither.
-    for (const key of OPTION_LINES.B) {
-      expect(await gutter(key)).toBeDefined();
-      expect(await gutter(key)).not.toHaveProperty("backgroundColor");
-      expect(await gutter(key)).not.toHaveProperty("hover");
-    }
-    // The bar sits a column left of where it did, one blank cell between it
-    // and the mark, and the option's text where it was: 1 + 1 + 1 cells of
-    // the 3-cell indent.
+    // A's one gutter, beside its name, ➕ and ➖ lines, lit in the settled
+    // colour, and not hovering.
+    expect(await gutter(OPTION_KEYS.A)).toMatchObject({ backgroundColor: "ide" });
+    expect(await gutter(OPTION_KEYS.A)).not.toHaveProperty("hover");
+    // B's, which the answer didn't pick, unlit, and hovering neither.
+    expect(await gutter(OPTION_KEYS.B)).toBeDefined();
+    expect(await gutter(OPTION_KEYS.B)).not.toHaveProperty("backgroundColor");
+    expect(await gutter(OPTION_KEYS.B)).not.toHaveProperty("hover");
+    // No ➕ or ➖ line has a gutter of its own.
+    expect(await gutter("9efb08a1.Decide.1.A-pro-0")).toBeUndefined();
+    expect(await gutter("9efb08a1.Decide.1.A-con-0")).toBeUndefined();
+    // The bar sits one blank cell left of the mark, and the option's text 3
+    // cells in from the summary: 1 + 1 + 1 cells of the 3-cell indent.
     expect((await ui.find({ type: "Box", key: "9efb08a1.Decide.1.A-box" }))?.props).toMatchObject({
       marginLeft: 1,
     });
@@ -3859,8 +3869,9 @@ test("a Done item settled with no letters has no bar beside any option, and no h
 
   const gutter = async (key: string) =>
     (await ui.find({ type: "Box", key: `${key}-gutter` }))?.props;
-  // Every line of the settled item's options: each option, ➕ and ➖ line.
-  for (const key of [...OPTION_LINES.A, ...OPTION_LINES.B]) {
+  // Each option of the settled item, its one gutter beside its name, ➕ and
+  // ➖ lines.
+  for (const key of [OPTION_KEYS.A, OPTION_KEYS.B]) {
     expect(await gutter(key)).toBeDefined();
     expect(await gutter(key)).not.toHaveProperty("backgroundColor");
     expect(await gutter(key)).not.toHaveProperty("hover");
