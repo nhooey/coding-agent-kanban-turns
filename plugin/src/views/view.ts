@@ -41,7 +41,7 @@ import { ENGINE_KEYS } from "./engine-keys.ts";
 import { LAYOUT } from "./layout.ts";
 import { doneLine } from "./sections.ts";
 
-/** The pane's name, as its title, the word in 🖥️ Kanban, /answers and the buttons that open it name it: it holds every list's items, so it's named for none. */
+/** The pane's name, as its title, the word in 💻 Kanban, /answers and the buttons that open it name it: it holds every list's items, so it's named for none. */
 export const PANE_NAME = "Kanban";
 
 /** What the pane and /answers say when there are no open items, of any list, with why when it's known. */
@@ -203,10 +203,10 @@ export const isSubmitInert = (draft: string, isBusy: boolean): boolean =>
 /** The key of an item's notes field in the pane. */
 export const notesKey = (item: ListedItem): string => `${refOf(item)}.notes`;
 
-/** How an item's notes are drawn: none once settled, a button under a reply, else the field, which takes the focus when `✏️ Add a note` asked for it. */
+/** How an item's notes are drawn: none once settled, a button under a reply, else the field, which takes the focus when `📝 Add a note` asked for it. */
 export type NotesMode = "none" | "button" | "field" | "focused";
 
-/** How an item's notes are drawn, by whether it's settled, whether the pane draws it, and whether its `✏️ Add a note` opened the pane. */
+/** How an item's notes are drawn, by whether it's settled, whether the pane draws it, and whether its `📝 Add a note` opened the pane. */
 export const notesMode = (
   at: Readonly<{ isSettled: boolean; isPane: boolean; isNoting: boolean }>,
 ): NotesMode =>
@@ -529,11 +529,11 @@ export const draftSummary = (draft: string): string => {
 export const answeredText = (answered: number, open: number): string =>
   `${answered} of ${open} answered`;
 
-/** What the line above the prompt adds while the draft answers open items: `✏️ 2 picked`, opened by `noteMark`, the `marks.note` setting; empty while it answers none. */
+/** What the line above the prompt adds while the draft answers open items: `📝 2 picked`, opened by `noteMark`, the `marks.note` setting; empty while it answers none. */
 export const pickedText = (picked: number, noteMark: string): string =>
   picked > 0 ? `${noteMark} ${picked} picked` : "";
 
-/** One piece of the line above the prompt after `🖥️ Kanban`: its key, and its text. */
+/** One piece of the line above the prompt after `💻 Kanban`: its key, and its text. */
 export type LinePiece = Readonly<{ key: string; text: string }>;
 
 /** The pieces the line above the prompt draws, in order: each that says something, an empty one left out with its divider. */

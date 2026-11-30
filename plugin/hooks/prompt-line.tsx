@@ -1,6 +1,6 @@
-// The line above the prompt: 🖥️ Kanban, then a faint ` · ` and the skill's
-// count line, then, while the draft answers open items, ` · ✏️ 2 picked`,
-// each opening the pane with the keyboard; 🖥️ Kanban alone when nothing is
+// The line above the prompt: 💻 Kanban, then a faint ` · ` and the skill's
+// count line, then, while the draft answers open items, ` · 📝 2 picked`,
+// each opening the pane with the keyboard; 💻 Kanban alone when nothing is
 // open. Atop the pane the same line is drawn unpressable.
 
 import type { MatchedHook, RenderNode } from "claude-code";
@@ -16,7 +16,7 @@ import { openPane } from "./effects.ts";
 import { readDraft, readPane, settingsNow } from "./state.ts";
 
 /**
- * `🖥️ Kanban`, the word in its colour, then each of `pieces` that isn't
+ * `💻 Kanban`, the word in its colour, then each of `pieces` that isn't
  * empty after a faint ` · `: above the prompt each a button that runs
  * `onOpen`; atop the pane, which is already open, the same text unpressable.
  * The line carries on the count line, so its pieces part by the count

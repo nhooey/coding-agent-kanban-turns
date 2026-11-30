@@ -78,7 +78,7 @@ describe("the fixture model with other names", () => {
         "○ 🤔 №3 Which cache · me",
         "    🔘 A Disk",
         "    🔘 B Memory",
-        "    📝 Reply in words",
+        "    💭 Reply in words",
         "    ↩️ Retract",
         "    🤖 To bot",
       ].join("\n"),

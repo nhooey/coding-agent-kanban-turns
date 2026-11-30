@@ -21,15 +21,15 @@ import { itemDrawing } from "../../hooks/item-card.tsx";
 
 const SETTINGS: RenderSettings = {
   controls: {
-    note: { emoji: "✏️", label: "Add a note" },
+    note: { emoji: "📝", label: "Add a note" },
     done: { emoji: "✅", label: "Done" },
     skip: { emoji: "🚫", label: "Skip" },
-    start: { emoji: "▶️", label: "Start" },
-    withdraw: { emoji: "🗑️", label: "Withdraw" },
-    "hand-over": { emoji: "↪️", label: "To agent" },
+    start: { emoji: "🚀", label: "Start" },
+    withdraw: { emoji: "🧹", label: "Withdraw" },
+    "hand-over": { emoji: "🔀", label: "To agent" },
     reopen: { emoji: "🔁", label: "Reopen" },
   },
-  answer: { emoji: "✏️", label: "Answer in words" },
+  answer: { emoji: "📝", label: "Answer in words" },
   marks: { chosen: "👉", warns: "❗" },
   labels: {
     actors: { user: "you", agent: "agent" },
@@ -490,7 +490,7 @@ test("on a draft that picks an option with words, a press on the answer in words
   expect(held.draft.trim()).toBe("2.B");
   await ui.redraw();
   expect((await ui.find({ type: "Button", key: keyOf("item-2.option.B") }))?.text).toMatch(/^👉 B Keep the small loader/);
-  expect((await ui.find({ type: "Button", key: keyOf("item-2.words") }))?.text).toMatch(/^✏️ Answer in words/);
+  expect((await ui.find({ type: "Button", key: keyOf("item-2.words") }))?.text).toMatch(/^📝 Answer in words/);
   await ui.unmount();
 });
 

@@ -348,7 +348,7 @@ async function runEffect(
 /**
  * Opens the pane: with the keyboard in it when the person asked for it, else
  * beside the prompt, which keeps the keys. `notes` names the item whose notes
- * field takes the focus, when its ✏️ Add a note opened the pane.
+ * field takes the focus, when its 📝 Add a note opened the pane.
  */
 export async function openPane($: EngineInterface, isAsked: boolean, notes = "") {
   await updateNoting($, () => notes);

@@ -52,7 +52,7 @@ export function itemLink(
  * beside what the draft chooses afresh: the pane's drawing and a reply's
  * alike, but for the notes, which a Done item has none of. In the pane an
  * open item has its notes field, `noting`'s taking the focus; under a
- * reply, which can't take the keyboard, a ✏️ Add a note button opens the
+ * reply, which can't take the keyboard, a 📝 Add a note button opens the
  * pane at that field. With `onTitle`, a Done item's title, its label and
  * its summary, is one button that runs it.
  */

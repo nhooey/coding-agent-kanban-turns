@@ -22,7 +22,7 @@ export const RENAMED_SETTINGS: RenderSettings = {
     revive: { emoji: "♻️", label: "Revive" },
     remark: { emoji: "💬", label: "Remark" },
   },
-  answer: { emoji: "📝", label: "Reply in words" },
+  answer: { emoji: "💭", label: "Reply in words" },
   marks: { chosen: "👉", warns: "🚨" },
   labels: {
     actors: { human: "me", bot: "bot" },

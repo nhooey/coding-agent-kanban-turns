@@ -537,7 +537,7 @@ describe("how much of what's open the draft answers", () => {
   });
 
   test("above the prompt: how many it picks, none while it picks nothing", () => {
-    expect(pickedText(2, SETTINGS.marks.note)).toBe("✏️ 2 picked");
+    expect(pickedText(2, SETTINGS.marks.note)).toBe("📝 2 picked");
     expect(pickedText(0, SETTINGS.marks.note)).toBe("");
   });
 
@@ -550,11 +550,11 @@ describe("how much of what's open the draft answers", () => {
     expect(
       drawnPieces([
         { key: "counts", text: "" },
-        { key: "picked", text: "✏️ 2 picked" },
+        { key: "picked", text: "📝 2 picked" },
         { key: "other", text: "3 open" },
       ]),
     ).toEqual([
-      { key: "picked", text: "✏️ 2 picked" },
+      { key: "picked", text: "📝 2 picked" },
       { key: "other", text: "3 open" },
     ]);
     expect(drawnPieces([{ key: "counts", text: "" }])).toEqual([]);

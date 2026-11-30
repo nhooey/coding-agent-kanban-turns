@@ -22,7 +22,7 @@ const SETTINGS: RenderSettings = {
     done: { emoji: "✅", label: "Done" },
     skip: { emoji: "🚫", label: "Skip" },
   },
-  answer: { emoji: "✏️", label: "Answer in words" },
+  answer: { emoji: "📝", label: "Answer in words" },
   marks: { chosen: "✅", warns: WARNS },
   labels: {
     actors: { user: "you", agent: "agent" },

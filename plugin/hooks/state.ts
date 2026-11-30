@@ -55,7 +55,7 @@ const draft = atom(
   { plugin: "coding-agent-kanban-turns", key: "draft" } as const,
   "",
 );
-// The item whose ✏️ Add a note under a reply opened the pane: its notes
+// The item whose 📝 Add a note under a reply opened the pane: its notes
 // field takes the focus as the pane opens. Empty for any other opening,
 // and again once the field has the focus or the pane closes.
 const noting = atom(

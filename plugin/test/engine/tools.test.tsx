@@ -89,18 +89,18 @@ const DEFAULTS = JSON.stringify({
   pane: { "close-when-all-submitted": true },
   notes: { rows: 3 },
   actions: {
-    note: { emoji: "✏️", label: "Add a note" },
+    note: { emoji: "📝", label: "Add a note" },
     todo: {
       done: { label: "Done", settled: "done" },
       skip: { label: "Skip", settled: "skipped" },
     },
     done: { emoji: "✅", label: "Done" },
     skip: { emoji: "🚫", label: "Skip" },
-    start: { emoji: "▶️", label: "Start" },
-    withdraw: { emoji: "🗑️", label: "Withdraw" },
-    "hand-over": { emoji: "↪️", label: "To agent" },
+    start: { emoji: "🚀", label: "Start" },
+    withdraw: { emoji: "🧹", label: "Withdraw" },
+    "hand-over": { emoji: "🔀", label: "To agent" },
     reopen: { emoji: "🔁", label: "Reopen" },
-    answer: { emoji: "✏️", label: "Answer in words" },
+    answer: { emoji: "📝", label: "Answer in words" },
   },
   labels: {
     actors: { user: "you", agent: "agent" },
@@ -112,7 +112,7 @@ const DEFAULTS = JSON.stringify({
   marks: {
     sent: "✅",
     chosen: "✅",
-    note: "✏️",
+    note: "📝",
     "settled-bar": "▌",
     collapsed: "▸",
     expanded: "▾",
@@ -124,7 +124,7 @@ const DEFAULTS = JSON.stringify({
       submit: "📤",
       reassess: "🔄",
       help: "?",
-      kanban: "🖥️",
+      kanban: "💻",
     },
   },
   colors: {

@@ -127,9 +127,9 @@ describe("a task", () => {
         `    ${BODY}`,
         "    ✅ Done",
         "    🚫 Skip",
-        "    ▶️ Start",
-        "    ↪️ To agent",
-        "    ✏️ Add a note",
+        "    🚀 Start",
+        "    🔀 To agent",
+        "    📝 Add a note",
       ].join("\n"),
     );
   });
@@ -143,8 +143,8 @@ describe("a task", () => {
         `    ${BODY}`,
         "    ✅ Done",
         "    🚫 Skip",
-        "    ↪️ To agent",
-        "    ✏️ Add a note",
+        "    🔀 To agent",
+        "    📝 Add a note",
       ].join("\n"),
     );
   });
@@ -161,7 +161,7 @@ describe("a task", () => {
 
   test("of the agent's, offers the person no start, which only its owner fires", () => {
     expect(textOf([task()], 1, "card")).toBe(
-      ["○ ☐ #1 Run the migration · agent", "    ✅ Done", "    🚫 Skip", "    ↪️ To agent", "    ✏️ Add a note"].join("\n"),
+      ["○ ☐ #1 Run the migration · agent", "    ✅ Done", "    🚫 Skip", "    🔀 To agent", "    📝 Add a note"].join("\n"),
     );
   });
 
@@ -188,9 +188,9 @@ describe("a question", () => {
         "         ➕ faster cold starts",
         "         ➖ disk use",
         "    🔘 B Keep the small loader",
-        "    ✏️ Answer in words",
-        "    🗑️ Withdraw",
-        "    ↪️ To agent",
+        "    📝 Answer in words",
+        "    🧹 Withdraw",
+        "    🔀 To agent",
       ].join("\n"),
     );
   });
@@ -230,7 +230,7 @@ describe("a pending event", () => {
     const card = textOf([yours], 1, "card", { draft: "1 done", settings });
 
     expect(card.split("\n")[0]).toBe("● ☐ #1 Run the migration · you · queued: done");
-    expect(card).toContain("    👉 Done\n    🚫 Skip\n    ▶️ Start");
+    expect(card).toContain("    👉 Done\n    🚫 Skip\n    🚀 Start");
     expect(layoutOf([yours], 1, "line", { draft: "1 done", settings }).dim).toBe(true);
   });
 
@@ -245,9 +245,9 @@ describe("a pending event", () => {
         "         ➕ faster cold starts",
         "         ➖ disk use",
         "    👉 B Keep the small loader",
-        "    ✏️ Answer in words",
-        "    🗑️ Withdraw",
-        "    ↪️ To agent",
+        "    📝 Answer in words",
+        "    🧹 Withdraw",
+        "    🔀 To agent",
       ].join("\n"),
     );
   });

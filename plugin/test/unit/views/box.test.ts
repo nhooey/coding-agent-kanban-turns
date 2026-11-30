@@ -83,7 +83,7 @@ describe("an item's box", () => {
     expect(boxOf(done, todo, SETTINGS, PANE)).toMatchObject({ settled: "Done: skipped", sent: { letters: [], word: "skip" } });
   });
 
-  test("takes the focus in its notes field only where ✏️ Add a note opened the pane at that item, and is a button under a reply", () => {
+  test("takes the focus in its notes field only where 📝 Add a note opened the pane at that item, and is a button under a reply", () => {
     expect(boxOf(open, radio, SETTINGS, { ...PANE, noting: radio.ref }).notes).toBe("focused");
     expect(boxOf(open, todo, SETTINGS, { ...PANE, noting: radio.ref }).notes).toBe("field");
     expect(boxOf(open, radio, SETTINGS, { ...PANE, isPane: false, noting: radio.ref }).notes).toBe("button");

@@ -126,18 +126,18 @@ const DEFAULTS = JSON.stringify({
   pane: { "close-when-all-submitted": true },
   notes: { rows: 3 },
   actions: {
-    note: { emoji: "✏️", label: "Add a note" },
+    note: { emoji: "📝", label: "Add a note" },
     todo: {
       done: { label: "Done", settled: "done" },
       skip: { label: "Skip", settled: "skipped" },
     },
     done: { emoji: "✅", label: "Done" },
     skip: { emoji: "🚫", label: "Skip" },
-    start: { emoji: "▶️", label: "Start" },
-    withdraw: { emoji: "🗑️", label: "Withdraw" },
-    "hand-over": { emoji: "↪️", label: "To agent" },
+    start: { emoji: "🚀", label: "Start" },
+    withdraw: { emoji: "🧹", label: "Withdraw" },
+    "hand-over": { emoji: "🔀", label: "To agent" },
     reopen: { emoji: "🔁", label: "Reopen" },
-    answer: { emoji: "✏️", label: "Answer in words" },
+    answer: { emoji: "📝", label: "Answer in words" },
   },
   labels: {
     actors: { user: "you", agent: "agent" },
@@ -149,7 +149,7 @@ const DEFAULTS = JSON.stringify({
   marks: {
     sent: "✅",
     chosen: "✅",
-    note: "✏️",
+    note: "📝",
     "settled-bar": "▌",
     collapsed: "▸",
     expanded: "▾",
@@ -161,7 +161,7 @@ const DEFAULTS = JSON.stringify({
       submit: "📤",
       reassess: "🔄",
       help: "?",
-      kanban: "🖥️",
+      kanban: "💻",
     },
   },
   colors: {
@@ -1386,7 +1386,7 @@ test("the session's start opens the pane without the keyboard when items are ope
   expect(state.opens).toEqual([false]);
 });
 
-test("above the prompt: 🖥️ Kanban, a faint divider and the count line, each opening the pane with the keyboard", async ($, on) => {
+test("above the prompt: 💻 Kanban, a faint divider and the count line, each opening the pane with the keyboard", async ($, on) => {
   const state = engine(on, () => ITEMS);
   await $.turn.complete(replyDone("t1"));
   state.isPaneOpen = false;
@@ -1394,7 +1394,7 @@ test("above the prompt: 🖥️ Kanban, a faint divider and the count line, each
 
   // The button, the divider and the count line, in that order.
   expect((await line.find({ type: "Button", key: "kanban" }))?.text).toBe(
-    "🖥️ Kanban",
+    "💻 Kanban",
   );
   expect((await line.find({ type: "Text", text: /^Kanban$/ }))?.props).toMatchObject({
     color: "claude",
@@ -1734,7 +1734,7 @@ for (const [why, gh, said] of [
   });
 }
 
-test("without a count line 🖥️ Kanban is drawn above the prompt alone, and still opens the pane", async ($, on) => {
+test("without a count line 💻 Kanban is drawn above the prompt alone, and still opens the pane", async ($, on) => {
   const state = engine(on, () => ITEMS, () => "");
   await $.turn.complete(replyDone("t1"));
   const line = await $.ui.mount({ ...ABOVE_PROMPT, surface: "terminal" });
@@ -1742,7 +1742,7 @@ test("without a count line 🖥️ Kanban is drawn above the prompt alone, and s
   expect(await line.find({ type: "Button", key: "counts" })).toBeUndefined();
   expect(await line.find({ type: "Text", text: /^ · $/ })).toBeUndefined();
   expect((await line.find({ type: "Button", key: "kanban" }))?.text).toBe(
-    "🖥️ Kanban",
+    "💻 Kanban",
   );
   state.isPaneOpen = false;
   await line.press({ key: "kanban" });
@@ -2273,7 +2273,7 @@ test("a pick in a reply's box shows in the pane's, and one in the pane's in the 
   await ui.unmount();
 });
 
-test("above the prompt, ✏️ n picked follows the count line while the draft answers open items", async ($, on) => {
+test("above the prompt, 📝 n picked follows the count line while the draft answers open items", async ($, on) => {
   engine(on, () => ITEMS);
   await $.command.run(ANSWERS);
   const ui = await $.ui.mount({ ...PANE, surface: "terminal" });
@@ -2283,10 +2283,10 @@ test("above the prompt, ✏️ n picked follows the count line while the draft a
   await ui.press({ key: "9efb08a1.Decide.1.B" });
   await ui.press({ key: "9efb08a1.Decide.3.Y" });
   const picked = await line.find({ type: "Button", key: "picked" });
-  expect(picked?.text).toBe("✏️ 2 picked");
+  expect(picked?.text).toBe("📝 2 picked");
   expect(picked?.props["dimColor"]).not.toBe(true);
   const drawn = JSON.stringify(await line.drawn());
-  expect(drawn.indexOf(COUNTS)).toBeLessThan(drawn.indexOf("✏️ 2 picked"));
+  expect(drawn.indexOf(COUNTS)).toBeLessThan(drawn.indexOf("📝 2 picked"));
   await line.unmount();
   await ui.unmount();
 });
@@ -3201,7 +3201,7 @@ test("a fenced command in a Todo item's body stays in its box, each line drawn a
 /** A reply block drawing `text`, as the engine raises it. */
 const replyOf = (text: string) => ({ ...REPLY, props: { ...REPLY.props, text } });
 
-test("a reply's Todo list found intact is cut out, its items' boxes drawn in its place, with Done, Skip and ✏️ Add a note", async ($, on) => {
+test("a reply's Todo list found intact is cut out, its items' boxes drawn in its place, with Done, Skip and 📝 Add a note", async ($, on) => {
   const state = engine(on, () => [], withTodoList);
   await $.turn.complete(replyDone("t1"));
   const reply = await $.ui.mount(replyOf(withTodoList([])));
@@ -3220,7 +3220,7 @@ test("a reply's Todo list found intact is cut out, its items' boxes drawn in its
   expect(await reply.find({ type: "Text", text: /^It expires on Friday\.$/ })).toBeDefined();
   expect((await reply.find({ type: "Button", key: "9efb08a1.Todo.1.done" }))?.text.trim()).toBe("Done");
   expect((await reply.find({ type: "Button", key: "9efb08a1.Todo.1.skip" }))?.text.trim()).toBe("Skip");
-  expect((await reply.find({ type: "Button", key: "9efb08a1.Todo.1.add-note" }))?.text).toBe("✏️ Add a note");
+  expect((await reply.find({ type: "Button", key: "9efb08a1.Todo.1.add-note" }))?.text).toBe("📝 Add a note");
   expect(await reply.find({ type: "Input", key: "9efb08a1.Todo.1.notes" })).toBeUndefined();
 
   // Done writes the line the pane's Done writes, and a second press takes it out.
@@ -3337,7 +3337,7 @@ test("a reply's Todo list with an item whose summary runs on into its sentence i
   await reply.unmount();
 });
 
-test("✏️ Add a note under a reply's Todo item opens the pane with the keyboard at that item's notes field", async ($, on) => {
+test("📝 Add a note under a reply's Todo item opens the pane with the keyboard at that item's notes field", async ($, on) => {
   const state = engine(on, () => [], withTodoList);
   await $.turn.complete(replyDone("t1"));
   state.isPaneOpen = false;
@@ -3363,7 +3363,7 @@ test("the note button under a reply says what the actions.note setting says", as
   await $.turn.complete(replyDone("t1"));
   const reply = await $.ui.mount(replyOf(withTodoList([])));
 
-  expect((await reply.find({ type: "Button", key: "9efb08a1.Todo.1.add-note" }))?.text).toBe("✏️ Comment");
+  expect((await reply.find({ type: "Button", key: "9efb08a1.Todo.1.add-note" }))?.text).toBe("📝 Comment");
   await reply.unmount();
 });
 
@@ -3660,7 +3660,7 @@ test("a user's marks draw every surface in their own glyphs, an option's lead pa
   await line.unmount();
   await ui.unmount();
 
-  // Under a reply, the note opens ✏️ Add a note's place.
+  // Under a reply, the note opens 📝 Add a note's place.
   const reply = await $.ui.mount(REPLY);
   expect(await button(reply, "9efb08a1.Decide.3.add-note")).toBe("N Add a note");
   await reply.unmount();
@@ -3886,7 +3886,7 @@ test("the pane's notes field is several rows tall, from the setting", async ($, 
   await ui.unmount();
 });
 
-test("under a reply, ✏️ Add a note opens the pane with the keyboard at the item's notes field", { plugins: [CLOSER] }, async ($, on) => {
+test("under a reply, 📝 Add a note opens the pane with the keyboard at the item's notes field", { plugins: [CLOSER] }, async ($, on) => {
   const state = engine(on, () => ITEMS);
   await $.tool.call({ tool: TOOL, items: ITEMS } as never);
   await $.turn.complete(replyDone("t0"));
@@ -3896,7 +3896,7 @@ test("under a reply, ✏️ Add a note opens the pane with the keyboard at the i
   // A reply can't take the keyboard: a button in place of the field.
   expect(await reply.find({ type: "Input", key: "9efb08a1.Decide.3.notes" })).toBeUndefined();
   expect((await reply.find({ type: "Button", key: "9efb08a1.Decide.3.add-note" }))?.text).toBe(
-    "✏️ Add a note",
+    "📝 Add a note",
   );
   await reply.press({ key: "9efb08a1.Decide.3.add-note" });
   expect(state.isPaneOpen).toBe(true);
@@ -3922,7 +3922,7 @@ test("under a reply, ✏️ Add a note opens the pane with the keyboard at the i
   await reply.unmount();
 });
 
-test("✏️ Add a note under a reply opens every level its item is under: its turn under Open, folded by a click", async ($, on) => {
+test("📝 Add a note under a reply opens every level its item is under: its turn under Open, folded by a click", async ($, on) => {
   const open: unknown[] = [...ITEMS];
   engine(on, () => open);
   await $.tool.call({ tool: TOOL, items: ITEMS } as never);
@@ -3937,7 +3937,7 @@ test("✏️ Add a note under a reply opens every level its item is under: its t
   await ui.press({ key: "done" });
   await ui.press({ key: "done.9efb08a1" });
   expect(await ui.find({ type: "Input", key: "9efb08a1.Decide.3.notes" })).toBeUndefined();
-  // A Done item has no notes, so no ✏️ Add a note under the reply.
+  // A Done item has no notes, so no 📝 Add a note under the reply.
   expect(await reply.find({ type: "Button", key: "9efb08a1.Decide.1.add-note" })).toBeUndefined();
 
   await reply.press({ key: "9efb08a1.Decide.3.add-note" });
@@ -3951,7 +3951,7 @@ test("✏️ Add a note under a reply opens every level its item is under: its t
   await ui.unmount();
 });
 
-test("✏️ Add a note in a pane already open asks for the ring on the field, which waits for it until it lands", async ($, on) => {
+test("📝 Add a note in a pane already open asks for the ring on the field, which waits for it until it lands", async ($, on) => {
   engine(on, () => ITEMS);
   await $.tool.call({ tool: TOOL, items: ITEMS } as never);
   await $.turn.complete(replyDone("t0"));

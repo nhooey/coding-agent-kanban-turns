@@ -1,6 +1,6 @@
-// The pane's marks, settings in defaults/config.yaml's `marks`: the shipped
-// ones are the glyphs the pane drew before they were settings, a user's
-// file changes any of them alone, and a mark that isn't a string, is empty
+// The marks, settings in defaults/config.yaml's `marks`: the shipped ones
+// are the pane's marks, the transcript's tool-row mark and a card's
+// warning mark, a user's file changes any of them alone, and a mark that isn't a string, is empty
 // or would break its line refuses the file as any wrong type does.
 
 import { readFileSync } from "node:fs";
@@ -8,6 +8,7 @@ import { describe, test } from "node:test";
 import { expect } from "expect";
 
 import { DEFAULTS_FILE, loaded, parseYaml } from "../../../src/config/config.ts";
+import { field, isObject } from "../../../src/json/fields.ts";
 import { cellWidth } from "../../../src/text/cells.ts";
 
 const defaults = {
@@ -17,12 +18,12 @@ const defaults = {
 const U = "~/.config/x/config.yaml";
 const user = (text: string) => ({ path: U, text });
 
-// The marks the pane drew before they were settings, but `sent`, which
-// ☑️ was until common terminals were found drawing it grey.
+// The pane's marks: an option's sent and chosen marks, the notes mark, a
+// Done item's bar, the toggles' marks and the buttons' glyphs.
 const PANE_MARKS = {
   sent: "✅",
   chosen: "✅",
-  note: "✏️",
+  note: "📝",
   "settled-bar": "▌",
   collapsed: "▸",
   expanded: "▾",
@@ -32,7 +33,7 @@ const PANE_MARKS = {
     submit: "📤",
     reassess: "🔄",
     help: "?",
-    kanban: "🖥️",
+    kanban: "💻",
   },
 };
 
@@ -48,7 +49,7 @@ const CARD_MARKS = { warns: "\u{2757}" };
 const TODAY = { ...PANE_MARKS, ...TRANSCRIPT_MARKS, ...CARD_MARKS };
 
 describe("the shipped marks", () => {
-  test("are the glyphs the pane drew before they were settings, the transcript's tool-row mark and a card's warning mark", () => {
+  test("are the pane's marks, the transcript's tool-row mark and a card's warning mark", () => {
     const got = loaded(defaults, undefined);
     expect(got.problems).toEqual([]);
     expect(got.settings?.marks).toEqual(TODAY);
@@ -64,6 +65,27 @@ describe("the shipped marks", () => {
 
     expect(cellWidth(warns)).toBe(2);
     expect([...warns]).not.toContain("\u{FE0F}");
+  });
+
+  test("and every control's emoji take a width no selector decides: none holds one, and each emoji is two cells wide", () => {
+    const shipped = field(parseYaml(defaults.text), "value");
+    const strings = (value: unknown, path: string): readonly (readonly [string, string])[] =>
+      typeof value === "string"
+        ? [[path, value]]
+        : isObject(value)
+          ? Object.entries(value).flatMap(([key, child]) => strings(child, `${path}.${key}`))
+          : [];
+    const marks = [
+      ...strings(field(shipped, "marks"), "marks"),
+      ...strings(field(shipped, "actions"), "actions").filter(([path]) => path.endsWith(".emoji")),
+    ];
+    const unselected = (mark: string) => mark.replace(/[\u{FE0E}\u{FE0F}]/gu, "");
+    const isEmoji = (mark: string) => new RegExp("^\\p{RGI_Emoji}$", "v").test(mark);
+
+    expect(marks.map(([path]) => path)).toEqual(expect.arrayContaining(["marks.buttons.kanban", "actions.note.emoji"]));
+    expect(marks.filter(([, mark]) => mark !== unselected(mark))).toEqual([]);
+    expect(marks.filter(([, mark]) => cellWidth(mark) !== cellWidth(unselected(mark)))).toEqual([]);
+    expect(marks.filter(([, mark]) => isEmoji(mark) && cellWidth(mark) !== 2)).toEqual([]);
   });
 
   test("give the sent mark back to a user who sets it", () => {

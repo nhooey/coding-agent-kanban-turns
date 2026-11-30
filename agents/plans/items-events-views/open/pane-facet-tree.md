@@ -18,13 +18,13 @@ touches: [plugin/src/pane/, plugin/hooks/, plugin/defaults/config.yaml, plugin/s
 │             ➕ faster cold starts                                   │
 │             ➖ disk use                                             │
 │       🔘 B  Keep the small loader: simpler                          │
-│       ✏️ Answer in words                                            │
+│       📝 Answer in words                                            │
 │   ○ ☐ #13 Review PR #49 "Read the protocol's rules…"       0f311c94 │
 │       PR open, checks passing; closes when it merges                │
 │       ✅ Done                                                       │
 │       🚫 Skip                                                       │
-│       ↪️ To agent                                                   │
-│       ✏️ Add a note                                                 │
+│       🔀 To agent                                                   │
+│       📝 Add a note                                                 │
 │ ▸ Agent's (2)    ◐ #11 Rebase the stack · ○ #14 blocked by #12      │
 │ ▸ External (1)   ○ #15 CI on PR #49 · running 4m                    │
 │ ▸ Closed (14)                                                       │

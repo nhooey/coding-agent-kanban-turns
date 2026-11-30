@@ -51,7 +51,7 @@ touches: [plugin/src/views/, plugin/src/items/, plugin/src/protocol/, plugin/hoo
   A take-back reaches answers the fold didn't read, so what shows picked after one can be a pick the fold read nowhere before: after `1.A` then `1.{A,C}`, a press on A leaves `1.C`, and C shows picked though the fold read only A before.
   A press on an option the draft picks takes the answer's words back with it, `2: fine`, then B, then B again leaving the draft empty; while a closed item's reopen is queued, its card offers Reopen alone, the one control a closed item has; and once a note is queued, the note's row is its take-back.
   A row the draft picks says so, `chosen`, and the renderer decides what its press is.
-  A person's control the spec's guards let them fire is offered even where it changes nothing, `↪️ To agent` on a task the agent already owns among them: the guard on `assign` is [the fold](../open/item-event-reducer.md)'s to tighten, and the card follows it with no change of its own.
+  A person's control the spec's guards let them fire is offered even where it changes nothing, `🔀 To agent` on a task the agent already owns among them: the guard on `assign` is [the fold](../open/item-event-reducer.md)'s to tighten, and the card follows it with no change of its own.
 - **One shape for every control.**
   Each control is a line of its own that opens on its emoji, then its label, and a card's controls are a column of such lines, whatever the item's kind:
 
@@ -60,8 +60,8 @@ touches: [plugin/src/views/, plugin/src/items/, plugin/src/protocol/, plugin/hoo
       The old one expires on Friday.
       ✅ Done
       🚫 Skip
-      ↪️ To agent
-      ✏️ Add a note
+      🔀 To agent
+      📝 Add a note
 
   ○ ? #12 Which loader to keep · you · frees #14
       Both are built; this only picks the default.
@@ -71,7 +71,7 @@ touches: [plugin/src/views/, plugin/src/items/, plugin/src/protocol/, plugin/hoo
       🔘 B  Keep the small loader: simpler
             ➕ less code
             ➖ slow cold starts
-      ✏️ Answer in words
+      📝 Answer in words
   ```
 
   A task's Done, Skip and note and a question's options are the same thing drawn the same way: a row per transition the person may fire, laid out by one function that takes a control and never a kind.

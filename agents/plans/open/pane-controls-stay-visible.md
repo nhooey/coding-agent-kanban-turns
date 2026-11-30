@@ -9,7 +9,7 @@ touches: [plugin/hooks/, plugin/test/engine/, README.md]
 
 With the coding-agent-kanban-turns plugin loaded:
 
-- **The header row stays.** The pane's header row, `🖥️ Kanban · 📌 <count line>`, `n of m answered`, `↑ Previous`, `↓ Next` and `? Keys`, with whatever later joins it, stays at the pane's top while the person scrolls its items.
+- **The header row stays.** The pane's header row, `💻 Kanban · 📌 <count line>`, `n of m answered`, `↑ Previous`, `↓ Next` and `? Keys`, with whatever later joins it, stays at the pane's top while the person scrolls its items.
 - **The footer stays.** The footer, the draft's summary, `🔄 Reassess` and `📤 Submit`, stays at the pane's bottom.
 - **Only the items scroll.** The turn headers, items and Done sections between them are the pane's scrolled body, and scrolling moves nothing else.
 
@@ -25,7 +25,7 @@ The engine scrolls the pane's whole tree, so the global buttons move away as the
 
 **Considered and rejected,** because the layout as designed, controls in the pane's own header and footer, is preferred over a workaround:
 
-- **(a) Move the global buttons to an always-visible site,** such as the line above the prompt, which already shows `🖥️ Kanban · 📌 …`. It keeps them in sight, but splits the pane's controls from the pane.
+- **(a) Move the global buttons to an always-visible site,** such as the line above the prompt, which already shows `💻 Kanban · 📌 …`. It keeps them in sight, but splits the pane's controls from the pane.
 - **(b) Draw the header and footer at the window's edges from `offset` and `bodyRows`.** Unreliable: the hook isn't asked again on every scroll, so the rows would lag or vanish between redraws.
 
 ## Related
