@@ -5,13 +5,12 @@
 // or sent, the pieces of an option's line and the lines under it, a
 // separator only where there's something to part, the lines a line or an
 // optional field is drawn on, the title label's style, and a pressable
-// row's lead, which takes the row's press. Pure.
+// row's name. Pure.
 
 import { lettersFor, noteFor, wordFor } from "../items/answers.ts";
 import { isSettled, settlementOf, supersedesOf } from "../items/raised.ts";
 import { refOf } from "../protocol/options-input.ts";
 import { SPEC } from "../protocol/spec.ts";
-import { cellWidth } from "../text/cells.ts";
 import type { DecideOption, ListedItem, Raised, Settings } from "../../types/index.d.ts";
 import { boxLines, itemTitle, notesMode, sentLetters, sentWord, wordSaidBy } from "./view.ts";
 import type { ItemLink, NotesMode } from "./view.ts";
@@ -81,20 +80,8 @@ export const chosenStyle = (is: Pick<Is, "chosen">): Readonly<{ underline?: true
 /** A line's lead from its prefix: the prefix and a space, or nothing for none. */
 export const prefixed = (prefix: string): string => (prefix === "" ? "" : `${prefix} `);
 
-/**
- * A pressable row's lead: its text; the cells it stands in, its text's and
- * the gap after it; and, where its text holds anything to press, the
- * Button it is, keyed by its row with `-lead` and labelled by its text
- * trimmed, which takes the row's press.
- */
-export type Lead = Readonly<{ text: string; width: number; button?: Readonly<{ key: string; label: string }> }>;
-
-/** The lead of the row keyed `key`, `🔘 A. ` or an item's label, with `gap` cells after it. */
-export const leadOf = (key: string, text: string, gap = 0): Lead => ({
-  text,
-  width: cellWidth(text) + gap,
-  ...(text.trim() === "" ? {} : { button: { key: `${key}-lead`, label: text.trim() } }),
-});
+/** A pressable row's name, the label of its one Button: its lead, `🔘 A.` or an item's label, without the blanks around it, a space, then its text. */
+export const rowLabel = (lead: string, text: string): string => `${lead.trim()} ${text}`;
 
 /** A piece of an option's line, and the style it adds: its name, bold, then, where it has one, the label separator and its consequence. */
 export type Piece = Readonly<{ text: string; style: Readonly<{ bold?: true }> }>;

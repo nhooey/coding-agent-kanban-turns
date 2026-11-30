@@ -542,7 +542,6 @@ const ALLOWED: Readonly<Record<(typeof BOX_MODULES)[number], readonly (readonly 
     ["at.onTitle ?", "an optional callback passed on only where it's given, as exactOptionalPropertyTypes asks"],
     ["hasOptions(item) ?", "an item's shape narrowed to one with options, the only kind a pick answers"],
     ["onTitle === undefined ?", "an optional callback narrowed: the title takes a press only where it's given one"],
-    ["press === undefined ?", "the same press narrowed: a button round the summary only where there's a press"],
     ['view.notes === "none" ?', "the notes mode boxOf chose narrowed to the element it's drawn as"],
     ['view.notes === "button" ?', "the notes mode boxOf chose narrowed to the element it's drawn as"],
     ['view.notes === "focused" ?', "the notes mode boxOf chose narrowed to the prop it's drawn with"],
@@ -554,10 +553,6 @@ const ALLOWED: Readonly<Record<(typeof BOX_MODULES)[number], readonly (readonly 
   "answers.tsx": [["hasOptions(item) ?", "an item's shape narrowed to one with options, which its rows read"]],
   "elements.tsx": [
     ["press.dimColor === undefined ?", "an optional prop passed on only where it's given, as exactOptionalPropertyTypes asks"],
-    [
-      "press === undefined || button === undefined ?",
-      "two optionals narrowed: a lead is a button only where leadOf gave it one and the row takes a press",
-    ],
     ["props = {}", "an optional style, none where a caller gives none"],
   ],
   "item-card.tsx": [],

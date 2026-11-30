@@ -80,7 +80,7 @@ touches: [plugin/src/views/, plugin/src/items/, plugin/src/protocol/, plugin/hoo
   The whole line presses and lights as one: its emoji or mark and its letter, with the text beside them, under one hover and at one focus stop.
   That holds for every row a press reaches: a control, an option with its ➕ and ➖ lines, and a chip or a line that opens its item.
   The layout names a row's target once, lead and text together, and the hooks draw it.
-  Where the engine's pressable element holds text alone, the lead is drawn as a press of its own that gives the same event, in the row's hover group and at the row's focus stop, never as plain text beside the target.
+  The engine's pressable element holds text alone, so a row is one pressable element holding its lead and its text, both as text, never a lead pressed apart from its text or left as plain text beside the target, and its wrapped lines start under the lead's first cell, its emoji or mark, with no hanging indent.
 - **What's special, by the spec's `special` entries.**
   - **A question's options.**
     Its `resolve` gives one control per option in place of one for the transition, each in the shape above, with the option's ➕ and ➖ lines under its row as part of the same target.
@@ -126,5 +126,5 @@ Checks:
 - a test that the renderer's special-case table has the spec's `special` names as its keys, and no other;
 - the fixture spec with other names, and a kind, a state and a control added, is drawn with no code changed;
 - engine tests in `plugin/test/engine/` that press a control and read its event, and press an option and read its mark;
-- engine tests that a press on a row's lead, its emoji or mark and its letter, gives the event a press on its text gives, and that the lead and the text share one hover group and one focus stop, for a control, an option and a row that opens its item;
+- engine tests that each row a press reaches is one pressable element, so one focus stop, holding its lead, its emoji or mark and its letter, then its text, with no pressable element of a lead's alone, and that a press on it gives the row's event, for a control, an option and each of its ➕ and ➖ lines, and a row that opens its item;
 - a unit test that the layout of every row with a press holds its lead inside the row's target.

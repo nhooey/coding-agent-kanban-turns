@@ -7,7 +7,6 @@ import type { EngineInterface, RenderNode } from "claude-code";
 
 import { settlementOf } from "../src/items/raised.ts";
 import { refOf } from "../src/protocol/options-input.ts";
-import { leadOf } from "../src/views/box.ts";
 import { LAYOUT } from "../src/views/layout.ts";
 import {
   BRANCH_NAMES,
@@ -26,16 +25,16 @@ import type { Branch, TurnGroup } from "../src/views/sections.ts";
 import { doneRowOf, wordSaidBy } from "../src/views/view.ts";
 import type { DoneRow } from "../src/views/view.ts";
 import type { Folds, ListedItem, Raised, Settings } from "../types/index.d.ts";
-import { ledRow, rowPress } from "./elements.tsx";
+import { ledRow } from "./elements.tsx";
 import type { Elements } from "./elements.tsx";
 import { itemBoxes, itemLink } from "./item-box.tsx";
 import { fold } from "./presses.ts";
 
 /**
  * A Done item's one dim line in its open group, `▌🧠 Decide.1  <summary> ·
- * <what made it Done>`, the summary wrapping under its own start; a click on
- * it, its label's button or its summary's, opens the item's full box.
- * Where what made it Done is a link, the link follows the summary.
+ * <what made it Done>`, the label and the summary one button, which wraps
+ * under the label; a click on it opens the item's full box. Where what
+ * made it Done is a link, the link follows the button.
  */
 function doneRow(
   $: EngineInterface,
@@ -44,13 +43,20 @@ function doneRow(
   item: ListedItem,
   { line, link }: DoneRow,
 ) {
-  const { Box, Button, Text } = elements;
+  const { Box, Text } = elements;
   const key = lineKey(item);
-  const press = { scope: key, dimColor: true, onPress: () => fold($, boxToggle(item)) };
-  const summary = (
-    <Button key={key} label={item.summary} {...rowPress(press)}>
-      {line.text}
-    </Button>
+  // The button's own dim governs the whole row, its label with its text,
+  // and lifts under the pointer or the focus.
+  const summary = ledRow(
+    elements,
+    key,
+    {
+      name: { lead: line.label, text: line.text },
+      lead: <Text key={`${key}-lead`}>{line.label}</Text>,
+      gap: LAYOUT.labelGap,
+      text: line.text,
+    },
+    { scope: key, dimColor: true, onPress: () => fold($, boxToggle(item)) },
   );
 
   return (
@@ -61,21 +67,16 @@ function doneRow(
       <Text key={`${refOf(item)}.bar`} color={s.colors.settled}>
         {s.marks["settled-bar"]}
       </Text>
-      {ledRow(
-        elements,
-        key,
-        leadOf(key, line.label, LAYOUT.labelGap),
-        <Text dimColor>{line.label}</Text>,
-        link === undefined ? (
+      <Box key={`${key}-led`} flexGrow={1} flexShrink={1}>
+        {link === undefined ? (
           summary
         ) : (
           <Box key={`${key}-linked`} flexWrap="wrap">
             {summary}
             {itemLink($, elements, `${refOf(item)}.superseded-by`, link)}
           </Box>
-        ),
-        press,
-      )}
+        )}
+      </Box>
     </Box>
   );
 }

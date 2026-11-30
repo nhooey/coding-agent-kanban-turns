@@ -13,14 +13,15 @@ import type { EngineInterface } from "claude-code";
 import { freesLineOf } from "../src/items/frees.ts";
 import { feedbackOfItem, hasOptions } from "../src/items/items.ts";
 import { refOf } from "../src/protocol/options-input.ts";
-import { boxOf, fieldLines, leadOf, linesOf, titleLabelStyle } from "../src/views/box.ts";
+import { cellWidth } from "../src/text/cells.ts";
+import { boxOf, fieldLines, linesOf, titleLabelStyle } from "../src/views/box.ts";
 import { LAYOUT } from "../src/views/layout.ts";
 import { actionKey, lineKey } from "../src/views/sections.ts";
 import { actionsOf, noteRows, notePlaceholder, notesKey } from "../src/views/view.ts";
 import type { ItemLink } from "../src/views/view.ts";
 import type { ListedItem, Raised, Settings } from "../types/index.d.ts";
 import { ANSWER_VIEWS } from "./answers.tsx";
-import { inlineOf, ledRow, rowPress } from "./elements.tsx";
+import { hanging, inlineOf, ledRow } from "./elements.tsx";
 import type { BoxView, Elements } from "./elements.tsx";
 import { answer, note, openNotes, pressWord, showRef } from "./presses.ts";
 
@@ -52,8 +53,8 @@ export function itemLink(
  * alike, but for the notes, which a Done item has none of. In the pane an
  * open item has its notes field, `noting`'s taking the focus; under a
  * reply, which can't take the keyboard, a ✏️ Add a note button opens the
- * pane at that field. With `onTitle`, a Done item's summary is a button
- * that runs it.
+ * pane at that field. With `onTitle`, a Done item's title, its label and
+ * its summary, is one button that runs it.
  */
 export function itemBoxes(
   $: EngineInterface,
@@ -107,7 +108,8 @@ export function itemBoxes(
  * An item's title line, the label bold on its background, the summary
  * plain after it on the same line, wrapping under its own start; a Done
  * item's label is dimmed with the rest, with no background. With
- * `onTitle` the label and the summary are buttons that run it.
+ * `onTitle` the label and the summary are one button that runs it, whose
+ * wrapped rows start under the label.
  */
 const titleRow = (
   elements: Elements,
@@ -115,37 +117,47 @@ const titleRow = (
   item: ListedItem,
   view: BoxView,
 ) => {
-  const { Button, Text } = elements;
+  const { Box, Text } = elements;
   const { colors } = s;
   const inline = inlineOf(elements, s);
   const dim = view.isSettled;
   const ref = refOf(item);
-  const label = (
-    <Text key={`${ref}.title-label`} dimColor={dim} {...titleLabelStyle(dim, colors)}>
+  // The label and the summary, each dim as `textDim` says: as the item is
+  // on a plain line, and never inside the title's button, whose own dim
+  // governs the whole row and lifts under the pointer or the focus.
+  const label = (textDim: boolean) => (
+    <Text key={`${ref}.title-label`} dimColor={textDim} {...titleLabelStyle(dim, colors)}>
       {view.title.label}
     </Text>
   );
-  const summary = (
-    <Text key={`${ref}.title-summary`} dimColor={dim} wrap="wrap">
+  const summary = (textDim: boolean) => (
+    <Text key={`${ref}.title-summary`} dimColor={textDim} wrap="wrap">
       {inline(view.title.summary, "title")}
     </Text>
   );
   const onTitle = view.onTitle;
-  const press = onTitle === undefined ? undefined : { scope: lineKey(item), dimColor: dim, onPress: () => onTitle() };
 
-  return ledRow(
-    elements,
-    `${ref}.title`,
-    leadOf(`${ref}.title`, view.title.label, LAYOUT.titleGap),
-    label,
-    press === undefined ? (
-      summary
-    ) : (
-      <Button key={lineKey(item)} label={item.summary} {...rowPress(press)}>
-        {summary}
-      </Button>
-    ),
-    press,
+  return onTitle === undefined ? (
+    hanging(
+      elements,
+      `${ref}.title`,
+      { width: cellWidth(view.title.label) + LAYOUT.titleGap, node: label(dim) },
+      summary(dim),
+    )
+  ) : (
+    <Box key={`${ref}.title-led`} flexGrow={1} flexShrink={1}>
+      {ledRow(
+        elements,
+        lineKey(item),
+        {
+          name: { lead: view.title.label, text: view.title.summary },
+          lead: label(false),
+          gap: LAYOUT.titleGap,
+          text: summary(false),
+        },
+        { scope: lineKey(item), dimColor: dim, onPress: () => onTitle() },
+      )}
+    </Box>
   );
 };
 

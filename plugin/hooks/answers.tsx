@@ -7,7 +7,7 @@ import type { RenderNode } from "claude-code";
 import { hasOptions } from "../src/items/items.ts";
 import type { Feedback } from "../src/protocol/rules.ts";
 import { refOf } from "../src/protocol/options-input.ts";
-import { actionIs, chosenStyle, leadOf, optionIs, optionPieces, optionUnder, prefixed } from "../src/views/box.ts";
+import { actionIs, chosenStyle, optionIs, optionPieces, optionUnder, prefixed } from "../src/views/box.ts";
 import { LAYOUT } from "../src/views/layout.ts";
 import { actionLead, actionsOf, gutterStyle, optionLead } from "../src/views/view.ts";
 import type { DecideItem, ListedItem, Settings } from "../types/index.d.ts";
@@ -114,12 +114,18 @@ const optionRows = (
         );
         // Every option picks, a Done item's too, so none is dim.
         const press = { scope: key, onPress: () => view.onPick(option.letter) };
-        // A line's lead, a glyph and a letter or a ➕ or ➖, is a button of
-        // its own in a Box as wide as its cells; the line's text, a button
-        // too, wraps beside it, so its rows start under the text. A press on
-        // either picks the option. A note has no lead, and no Box for one.
-        const led = (at: string, lead: string, body: RenderNode) =>
-          ledRow(elements, at, leadOf(at, lead), <Text>{lead}</Text>, body, press);
+        // A line with a lead, a glyph and a letter or a ➕ or ➖, is one
+        // button, the lead then the text, so a press anywhere on it picks
+        // the option and it is one stop of the focus ring; its wrapped rows
+        // start under the lead's first cell, and it is named by its lead and
+        // its text, `said`. A note has no lead.
+        const led = (at: string, lead: string, said: string, text: readonly RenderNode[]) =>
+          ledRow(
+            elements,
+            at,
+            { name: { lead, text: said }, lead: <Text key={`${at}-lead`}>{lead}</Text>, gap: 0, text },
+            press,
+          );
         // One line of the option: the gutter cell, a blank gap, then the
         // line, which wraps beside them; the gutter's Box stretches to the
         // line's rows.
@@ -137,20 +143,16 @@ const optionRows = (
             {content}
           </Box>
         );
-        // A line under the option, indented under its text: its button, the
-        // lead `led` gives it beside it where it has one.
-        const underRow = (at: string, line: string, drawn: (button: RenderNode) => RenderNode) =>
+        // A line under the option, indented under its text: its button.
+        const underRow = (at: string, button: RenderNode) =>
           row(
             at,
             <Box key={`${at}-box`} marginLeft={LAYOUT.indent} flexGrow={1} flexShrink={1}>
-              {drawn(
-                <Button key={at} label={line} {...rowPress(press)}>
-                  {inline(line, at)}
-                </Button>,
-              )}
+              {button}
             </Box>,
           );
         const under = optionUnder(option);
+        const pieces = optionPieces(option, s.labels.separators.label);
 
         return (
           <Box
@@ -160,20 +162,31 @@ const optionRows = (
           >
             {row(
               key,
-              led(
-                key,
-                optionLead(item, option.letter, is, s.marks),
-                <Button key={key} label={option.name} {...rowPress(press)}>
-                  {optionPieces(option, s.labels.separators.label).flatMap((piece, n) =>
+              <Box key={`${key}-led`} flexGrow={1} flexShrink={1}>
+                {led(
+                  key,
+                  optionLead(item, option.letter, is, s.marks),
+                  pieces.map((piece) => piece.text).join(""),
+                  pieces.flatMap((piece, n) =>
                     inline(piece.text, `${option.letter}-${n}`, { ...pick, ...piece.style }),
-                  )}
+                  ),
+                )}
+              </Box>,
+            )}
+            {under.led.map((line) =>
+              underRow(
+                `${key}-${line.key}`,
+                led(`${key}-${line.key}`, prefixed(line.lead), line.text, inline(line.text, `${key}-${line.key}`)),
+              ),
+            )}
+            {under.notes.map((line, n) =>
+              underRow(
+                `${key}-note-${n}`,
+                <Button key={`${key}-note-${n}`} label={line} {...rowPress(press)}>
+                  {inline(line, `${key}-note-${n}`)}
                 </Button>,
               ),
             )}
-            {under.led.map((line) =>
-              underRow(`${key}-${line.key}`, line.text, (button) => led(`${key}-${line.key}`, prefixed(line.lead), button)),
-            )}
-            {under.notes.map((line, n) => underRow(`${key}-note-${n}`, line, (button) => button))}
           </Box>
         );
       })}

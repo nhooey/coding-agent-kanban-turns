@@ -1,11 +1,12 @@
 // What every drawing shares: the elements an item is drawn with, what an
 // item's box draws from, a line whose wrapped rows hang under its text, a
-// pressable row whose lead takes its press, and a text's code spans in the
-// code colour.
+// pressable row as one Button, its lead and its text, and a text's code
+// spans in the code colour.
 
 import type { EngineInterface, RenderNode } from "claude-code";
 
-import type { Given, Lead } from "../src/views/box.ts";
+import { rowLabel } from "../src/views/box.ts";
+import type { Given } from "../src/views/box.ts";
 import { codeSpans, spanStyle } from "../src/views/layout.ts";
 import type { ItemLink, NotesMode } from "../src/views/view.ts";
 import type { Settings } from "../types/index.d.ts";
@@ -45,8 +46,8 @@ export type BoxView = {
 };
 
 /**
- * A line with a lead, `🔘 A. `, `➕ ` or an item's label, whose wrapped rows
- * start under the text after the lead rather than at the lead's edge: the
+ * A line no press reaches, with a lead, an item's label or a key, whose
+ * wrapped rows start under the text after the lead, not at its edge: the
  * lead in a Box as wide as its cells, which never shrinks, the text in one
  * that takes the rest of the row and wraps there. The engine lays it out;
  * only the lead's width is counted here.
@@ -71,10 +72,14 @@ export const hanging = (
   );
 };
 
-/** What a press on a row runs, the hover group every button of the row is in, and whether its buttons are drawn dim. */
+/**
+ * What a press on a row's one Button runs, the hover group it is in, and
+ * whether it is drawn dim. An option's lines, its own, its ➕ and ➖ and its
+ * notes, each one Button, share one press and one hover group.
+ */
 export type RowPress = Readonly<{ scope: string; dimColor?: boolean; onPress: () => unknown }>;
 
-/** The props every button of a pressable row takes: plain, in the row's hover group, running its press. */
+/** The props a pressable row's one Button takes: plain, in the press's hover group, running it. */
 export const rowPress = (press: RowPress) =>
   ({
     plain: true,
@@ -84,37 +89,32 @@ export const rowPress = (press: RowPress) =>
   }) as const;
 
 /**
- * A pressable row with a lead, as `hanging` lays it out: the lead, `node`,
- * a Text, in a button of its own where `leadOf` makes it one and the row
- * takes a press, so a press on the lead is one on the row's text; the
- * text, `body`, the row's own buttons, beside it.
+ * A pressable row as one Button keyed `key`: its lead, `🔘 A. `, `➕ ` or
+ * an item's label, a Text; `gap` blank cells; then its text, so the row is
+ * one press, one hover and one stop of the focus ring. A Button holds only
+ * strings and Text, so the row's wrapped lines start under the lead's
+ * first cell, not under the text. The Button is named by its lead and its
+ * text, `name`, as `rowLabel` joins them.
  */
 export const ledRow = (
-  elements: Pick<Elements, "Box" | "Button">,
+  elements: Pick<Elements, "Button">,
   key: string,
-  lead: Lead,
-  node: RenderNode,
-  body: RenderNode,
-  press?: RowPress,
+  row: Readonly<{
+    name: Readonly<{ lead: string; text: string }>;
+    lead: RenderNode;
+    gap: number;
+    text: RenderNode | readonly RenderNode[];
+  }>,
+  press: RowPress,
 ) => {
   const { Button } = elements;
-  const button = lead.button;
 
-  return hanging(
-    elements,
-    key,
-    {
-      width: lead.width,
-      node:
-        press === undefined || button === undefined ? (
-          node
-        ) : (
-          <Button key={button.key} label={button.label} {...rowPress(press)}>
-            {node}
-          </Button>
-        ),
-    },
-    body,
+  return (
+    <Button key={key} label={rowLabel(row.name.lead, row.name.text)} {...rowPress(press)}>
+      {row.lead}
+      {" ".repeat(row.gap)}
+      {row.text}
+    </Button>
   );
 };
 

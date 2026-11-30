@@ -12,12 +12,12 @@ import {
   boxOf,
   chosenStyle,
   fieldLines,
-  leadOf,
   linesOf,
   optionIs,
   optionPieces,
   optionUnder,
   prefixed,
+  rowLabel,
   titleLabelStyle,
 } from "../../../src/views/box.ts";
 import type { DecideItem, Raised, TodoItem } from "../../../types/index.d.ts";
@@ -159,22 +159,10 @@ describe("a separator", () => {
   });
 });
 
-describe("a pressable row's lead", () => {
-  test("is a button of its own, keyed by its row, labelled by its text, as wide as its cells and the gap after it", () => {
-    expect(leadOf("9efb08a1.Decide.1.A", "🔘 A. ")).toEqual({
-      text: "🔘 A. ",
-      width: 6,
-      button: { key: "9efb08a1.Decide.1.A-lead", label: "🔘 A." },
-    });
-    expect(leadOf("9efb08a1.Decide.1.line", "🧠 Decide.1", 2)).toEqual({
-      text: "🧠 Decide.1",
-      width: 13,
-      button: { key: "9efb08a1.Decide.1.line-lead", label: "🧠 Decide.1" },
-    });
-  });
-
-  test("is no button where it holds nothing to press, as a note's line has none", () => {
-    expect(leadOf("9efb08a1.Decide.1.A-note-0", "")).toEqual({ text: "", width: 0 });
-    expect(leadOf("9efb08a1.Decide.1.A-note-0", " ")).toEqual({ text: " ", width: 1 });
+describe("a pressable row's name", () => {
+  test("is its lead without the blanks around it, a space, then its text", () => {
+    expect(rowLabel("🔘 A. ", "Disk")).toBe("🔘 A. Disk");
+    expect(rowLabel("➕ ", "Survives restarts.")).toBe("➕ Survives restarts.");
+    expect(rowLabel(" 🧠 Decide.1 ", "Which cache to keep")).toBe("🧠 Decide.1 Which cache to keep");
   });
 });
