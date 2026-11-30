@@ -23,6 +23,7 @@ import {
 } from "../../../tools/spec/load.ts";
 import type { SpecShape } from "../../../tools/spec/load.ts";
 import type { DecideKind } from "../../../types/index.d.ts";
+import { COMMAND_MARKERS, unselected } from "../../fixtures/command-markers.ts";
 import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
 
 const read = (path: string): string =>
@@ -91,6 +92,23 @@ describe("the spec", () => {
 
   test("names the kinds an item's type allows", () => {
     expect(kindsMatch).toBe(true);
+  });
+
+  test("holds the markers a reply puts before a command for the user to run, by where it runs", () => {
+    expect(SPEC["command-markers"]).toEqual({
+      glyphs: { terminal: "💻", agent: "✴️" },
+      prompt: "❯",
+    });
+  });
+
+  test("is where the fragments take the command markers from, by placeholder, writing none of them, with or without a selector", () => {
+    expect(
+      Object.entries(fragments).flatMap(([name, text]) =>
+        COMMAND_MARKERS.filter((marker) => unselected(text).includes(unselected(marker))).map(
+          (marker) => `${name}: ${marker}`,
+        ),
+      ),
+    ).toEqual([]);
   });
 });
 

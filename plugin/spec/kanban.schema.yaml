@@ -18,6 +18,7 @@ required:
     roll-up,
     tag,
     characters,
+    command-markers,
   ]
 definitions:
   # One character or emoji, never blank.
@@ -738,3 +739,17 @@ properties:
       roll-up-underline: { type: string, minLength: 1, maxLength: 1 }
       topic-underline: { type: string, minLength: 1, maxLength: 1 }
       separator: { type: string, minLength: 1, maxLength: 1 }
+  command-markers:
+    type: object
+    additionalProperties: false
+    required: [glyphs, prompt]
+    properties:
+      glyphs:
+        type: object
+        additionalProperties: false
+        required: [terminal, agent]
+        properties:
+          terminal: { $ref: "#/definitions/glyph" }
+          agent: { $ref: "#/definitions/glyph" }
+      # One character, as each rule character is, and no white space.
+      prompt: { type: string, minLength: 1, maxLength: 1, pattern: ^\S$ }

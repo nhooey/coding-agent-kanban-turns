@@ -852,3 +852,15 @@ characters:
   roll-up-underline: ━
   topic-underline: ═
   separator: "⠀"
+
+# What a response writes before a command for the user to run: a glyph, a
+# space and the prompt sign, `💻 ❯`.
+#   glyphs: what a marker opens with, by where its command runs:
+#     terminal: the user's own terminal;
+#     agent: a coding agent's prompt;
+#   prompt: the prompt sign every marker ends on, after its glyph.
+command-markers:
+  glyphs:
+    terminal: 💻
+    agent: ✴️
+  prompt: ❯

@@ -1175,6 +1175,13 @@ export const SPEC = {
     "roll-up-underline": "━",
     "topic-underline": "═",
     "separator": "⠀"
+  },
+  "command-markers": {
+    "glyphs": {
+      "terminal": "💻",
+      "agent": "✴️"
+    },
+    "prompt": "❯"
   }
 } as const;
 
