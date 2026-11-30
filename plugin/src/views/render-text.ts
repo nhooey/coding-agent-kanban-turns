@@ -19,12 +19,52 @@ const CODE = "`";
 /** A lead's parts, the mark, the glyph and the id, or the emoji and the letter, parted by a space. */
 export const leadText = (lead: readonly string[]): string => lead.join(" ");
 
+/** A row's whole lead: its mark, where it has one, then its tail. */
+export const leadOf = (target: Pick<Target, "mark" | "tail">): readonly string[] => [...target.mark, ...target.tail];
+
+/**
+ * A piece of what a row draws before its text: its role, which names its
+ * Text whatever other pieces the row draws; its words; and whether it's
+ * underlined, a mark of a row the draft picks.
+ */
+export type LeadPiece = Readonly<{ role: "mark" | "blank" | "tail" | "gap"; text: string; chosen: boolean }>;
+
+/**
+ * What a row draws before its text, in pieces, none empty: its mark; the
+ * blank after its mark's column, its `pad` and, where its tail follows
+ * something, the space before that; its tail, the letter, or the glyph
+ * and the id; and the gap before its text, where the row draws anything
+ * before it. The blank stands where the mark's column ends, mark or no
+ * mark, so a row with none keeps its tail and its text where a sibling's
+ * are. The mark and the tail are chosen where the row is, and no blank
+ * ever is. A row with no lead and no pad draws nothing before its text.
+ */
+export const leadPieces = (target: Pick<Target, "mark" | "tail" | "pad" | "chosen">): readonly LeadPiece[] => {
+  const before = target.mark.length > 0 || target.pad > 0;
+
+  return [
+    { role: "mark" as const, text: leadText(target.mark), chosen: target.chosen },
+    { role: "blank" as const, text: `${" ".repeat(target.pad)}${before && target.tail.length > 0 ? " " : ""}`, chosen: false },
+    { role: "tail" as const, text: leadText(target.tail), chosen: target.chosen },
+    { role: "gap" as const, text: before || target.tail.length > 0 ? " " : "", chosen: false },
+  ].filter((piece) => piece.text !== "");
+};
+
+/** What a row draws before its text, as text: its lead padded to its card's other leads, and the gap after it, or nothing for a row with neither. */
+export const rowLeadText = (target: Pick<Target, "mark" | "tail" | "pad">): string =>
+  leadPieces({ ...target, chosen: false })
+    .map((piece) => piece.text)
+    .join("");
+
 /** Spans as text, a code span between backticks. */
 export const spansText = (spans: readonly Span[]): string =>
   spans.map((span) => (span.isCode ? `${CODE}${span.text}${CODE}` : span.text)).join("");
 
-/** The cells the lines under a row stand in from the row's start: past its lead and the space after it, so they start under its text. */
-export const underCells = (target: Pick<Target, "lead">): number => cellWidth(leadText(target.lead)) + 1;
+/** A row's name, the label of its one Button: its lead's parts and its text, parted by a space, without the blanks that line it up. */
+export const rowName = (target: Pick<Target, "mark" | "tail" | "text">): string => leadText([...leadOf(target), spansText(target.text)]);
+
+/** The cells the lines under a row stand in from the row's start: past what it draws before its text, so they start under its text. */
+export const underCells = (target: Pick<Target, "mark" | "tail" | "pad">): number => cellWidth(rowLeadText(target));
 
 /** A text that starts `cells` cells in, each line after its first standing in as far, under its start. */
 const hung = (text: string, cells: number): string => text.split("\n").join(`\n${" ".repeat(cells)}`);
@@ -34,7 +74,7 @@ const rowLines = (target: Target, indent: number): readonly string[] => {
   const under = indent + underCells(target);
 
   return [
-    `${" ".repeat(indent)}${leadText(target.lead)} ${hung(spansText(target.text), under)}`,
+    `${" ".repeat(indent)}${rowLeadText(target)}${hung(spansText(target.text), under)}`,
     ...target.under.map(
       (line) => `${" ".repeat(under)}${line.lead} ${hung(spansText(line.text), under + cellWidth(line.lead) + 1)}`,
     ),

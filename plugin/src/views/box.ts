@@ -73,10 +73,6 @@ export const actionIs = (box: Pick<Box, "chosen" | "sent">, word: string): Is =>
   sent: box.sent.word === word,
 });
 
-/** The style a chosen option's or action's text takes: underlined while chosen, else none. */
-export const chosenStyle = (is: Pick<Is, "chosen">): Readonly<{ underline?: true }> =>
-  is.chosen ? { underline: true } : {};
-
 /** A line's lead from its prefix: the prefix and a space, or nothing for none. */
 export const prefixed = (prefix: string): string => (prefix === "" ? "" : `${prefix} `);
 

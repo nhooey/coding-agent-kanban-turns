@@ -8,11 +8,12 @@
 // summary. A card's controls come from the transition table: one row for
 // each of the model's controls whose event the person may fire on the item,
 // as the fold's guards say of the item as the log has it, each laid out by
-// the one function, `controlRow`, that takes a control and its mark and
-// nothing of the item. What's special is looked up by the model's
-// `special` names in `SPECIAL`, and nothing else branches on what an item
-// is. What the draft queues comes from the parse of its text alone, read
-// once for every item a site draws, with the board, into a scene. Pure.
+// the one function, `controlRow`, that takes a control, its mark and the
+// blank after it, and nothing of the item. What's special is looked up by
+// the model's `special` names in `SPECIAL`, and nothing else branches on
+// what an item is. What the draft queues comes from the parse of its text
+// alone, read once for every item a site draws, with the board, into a
+// scene. Pure.
 
 import type { Board } from "../items/board.ts";
 import { classOf, rolesOf } from "../items/actors.ts";
@@ -44,7 +45,7 @@ import type { PersonEntry } from "../protocol/references.ts";
 import { SPEC } from "../protocol/spec.ts";
 import type { Spec } from "../protocol/spec.ts";
 import { statusRule, unblockedThrough } from "../protocol/targets.ts";
-import { cellWidth, padToCells } from "../text/cells.ts";
+import { cellWidth, widestCells } from "../text/cells.ts";
 import type {
   Answer,
   ControlLabel,
@@ -108,14 +109,19 @@ export type Under = Readonly<{ lead: string; text: readonly Span[] }>;
 
 /**
  * A row a press reaches, named once as one target: its key; what a press on
- * any part of it gives; its lead, the emoji or mark and the letter, or the
- * item's mark, glyph and id; its text; the lines under it; and whether the
- * draft picks it.
+ * any part of it gives; its lead in two, its mark, the emoji, the option's
+ * glyph or the chosen mark, or the item's state mark, one part or none,
+ * and its tail, the letter, or the item's glyph and id, no part of either
+ * empty; the blank cells after its mark's column, `pad`, that line its
+ * tail and its text up with the other rows of its card, mark or no mark;
+ * its text; the lines under it; and whether the draft picks it.
  */
 export type Target = Readonly<{
   key: string;
   press: Press;
-  lead: readonly string[];
+  mark: readonly string[];
+  tail: readonly string[];
+  pad: number;
   text: readonly Span[];
   under: readonly Under[];
   chosen: boolean;
@@ -149,10 +155,21 @@ export type Control = Readonly<{
   chosen: boolean;
 }>;
 
-/** A control's row: its lead, the mark it opens on, then its letter, beside its label, the lines under it and its press, one target. */
-export const controlRow = (control: Control, mark: string): Target => ({
+/** A mark as a card draws it: none for one that is empty or only white space, which would draw a blank. */
+export const shownMark = (mark: string): string => (mark.trim() === "" ? "" : mark);
+
+/**
+ * A control's row: the mark it opens on, none where `shownMark` draws
+ * none; its letter, its tail; the `pad` blank cells after its mark's
+ * column, so its letter and its label stand where a sibling's do whether
+ * or not it has a mark; beside its label, the lines under it and its
+ * press, one target.
+ */
+export const controlRow = (control: Control, mark: string, pad: number): Target => ({
   key: control.key,
-  lead: [mark, ...(control.letter === undefined ? [] : [control.letter])],
+  mark: [shownMark(mark)].filter((part) => part !== ""),
+  tail: control.letter === undefined ? [] : [control.letter],
+  pad,
   text: control.label,
   under: control.under,
   press: control.press,
@@ -375,8 +392,12 @@ export const askedWith = (ask: Ask, words: string): PersonEvent => {
 const gives = (event: LEvent, verb: string, args: Readonly<Record<string, Json>>): boolean =>
   event.verb === verb && Object.entries(args).every(([name, value]) => event.args?.[name] === value);
 
-/** A control and the emoji its row opens on while the draft doesn't pick it. */
-type Marked = Readonly<{ control: Control; emoji: string }>;
+/**
+ * A control and the emoji its row opens on, which may be empty; for a row
+ * whose glyph turns while the draft picks it, an option's, the mark it
+ * turns to, `chosenMark`. A row with none keeps its emoji, picked or not.
+ */
+type Marked = Readonly<{ control: Control; emoji: string; chosenMark?: string }>;
 
 /**
  * What a card's rows are, each opening its rows' part of a key: a
@@ -522,7 +543,11 @@ const optionPress = (seen: Seen, rule: AnswerRule, queued: QueuedAnswer | undefi
     : lettersAnswer(seen, rule, queued, isMany ? [...picked, letter] : [letter]);
 };
 
-/** A row for each of a question's options, in place of one for its answer, then the row for an answer in words. */
+/**
+ * A row for each of a question's options, in place of one for its answer,
+ * each opening on its option kind's glyph, turned to the chosen mark while
+ * the draft picks it; then the row for an answer in words.
+ */
 const optionRows = (seen: Seen): readonly Marked[] => {
   const rule = answerFor(seen);
   const response = seen.item.response;
@@ -541,6 +566,7 @@ const optionRows = (seen: Seen): readonly Marked[] => {
             chosen: (queued?.answer.letters ?? []).includes(option.letter),
           },
           emoji: optionGlyph(response.picks),
+          chosenMark: seen.view.settings.marks.chosen,
         })),
         wordsRow(seen, rule, queued),
       ];
@@ -842,11 +868,9 @@ const headOf = (seen: Seen, density: Density): Target => {
   return {
     key: keyOf(seen),
     press: { open: seen.item.id },
-    lead: [
-      seen.model.states[seen.drawn.state]?.mark ?? seen.drawn.state,
-      glyphOf(seen.model, seen.item),
-      idText(seen, seen.item.id),
-    ].filter((part) => part !== ""),
+    mark: [seen.model.states[seen.drawn.state]?.mark ?? seen.drawn.state].filter((part) => part !== ""),
+    tail: [glyphOf(seen.model, seen.item), idText(seen, seen.item.id)].filter((part) => part !== ""),
+    pad: 0,
     text: [...spansOf(summary), ...fields.map((text) => ({ text: `${LAYOUT.divider}${text}`, isCode: false }))],
     under: [],
     chosen: false,
@@ -859,23 +883,28 @@ const markedOf = (seen: Seen): readonly Marked[] =>
 
 /**
  * The controls a card draws, each with the mark its row opens on: the
- * chosen mark while the draft picks it, else its emoji, each padded to the
- * widest of the card's emojis and the chosen mark, so a pick moves no
- * text, and a control with no emoji's label lines up with the others'.
+ * mark it turns to while the draft picks it, where it has one, an
+ * option's chosen mark, else its own emoji, picked or not, which may be
+ * empty; and the blank cells after it, `pad`, that bring it to the widest
+ * of the card's emojis and the marks its rows turn to, so a pick moves no
+ * text, and a control with no emoji's label lines up with the others'. A
+ * mark that is only white space counts as none, as `shownMark` draws it. A
+ * card none of whose rows has an emoji has a width of none, and no pad.
  */
 export const cardControls = <M extends ItemShape = SpecItem>(
   item: ItemOf<M>,
   scene: Scene<M>,
-): readonly Readonly<{ control: Control; mark: string }>[] => {
+): readonly Readonly<{ control: Control; mark: string; pad: number }>[] => {
   const seen = seenOf(item as unknown as LItem, scene as unknown as Scene<L>);
   const marked = markedOf(seen);
-  const { chosen } = seen.view.settings.marks;
-  const width = Math.max(cellWidth(chosen), ...marked.map((each) => cellWidth(each.emoji)));
+  const width = widestCells(marked.flatMap((each) => [each.emoji, each.chosenMark ?? ""]).map(shownMark));
 
-  return marked.map((each) => ({
-    control: each.control,
-    mark: padToCells(each.control.chosen ? chosen : each.emoji, width),
-  }));
+  return marked
+    .map((each) => ({
+      control: each.control,
+      mark: shownMark(each.control.chosen && each.chosenMark !== undefined ? each.chosenMark : each.emoji),
+    }))
+    .map((each) => ({ ...each, pad: width - cellWidth(each.mark) }));
 };
 
 /**
@@ -898,6 +927,6 @@ export const render = <M extends ItemShape = SpecItem>(item: ItemOf<M>, density:
     dim: categoryOf(seen.model, seen.drawn.state) === CLOSED || held,
     head: headOf(seen, drawnAt),
     lines: isCard ? textFields(seen.model, seen.item).slice(1).map(spansOf) : [],
-    controls: isCard ? cardControls(item, scene).map(({ control, mark }) => controlRow(control, mark)) : [],
+    controls: isCard ? cardControls(item, scene).map(({ control, mark, pad }) => controlRow(control, mark, pad)) : [],
   };
 };

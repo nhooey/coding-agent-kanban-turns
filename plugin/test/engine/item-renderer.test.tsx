@@ -8,6 +8,7 @@ import type { Kept, TakenBack } from "../../src/items/draft-references.ts";
 import type { PersonEntry } from "../../src/protocol/references.ts";
 import type { ItemShape } from "../../types/index.d.ts";
 import { SPEC } from "../../src/protocol/spec.ts";
+import { escaped } from "../../src/text/patterns.ts";
 import { askedWith, render, sceneOf } from "../../src/views/render.ts";
 import type { Press, RenderSettings, Target } from "../../src/views/render.ts";
 import { itemDrawing } from "../../hooks/item-card.tsx";
@@ -203,11 +204,11 @@ const PANE = {
  * loaded from its source alone, so the drawing is the test's, which can
  * import.
  */
-const drawsItems = (on: On, model: ItemShape = SPEC.item) =>
+const drawsItems = (on: On, model: ItemShape = SPEC.item, settings: RenderSettings = SETTINGS) =>
   on("ui.render", { component: "Pane", requestId: REQUEST }, ($, e) => {
     const elements = $.ui.resolve(e);
     const { Box } = elements;
-    const scene = sceneOf<ItemShape>({ site: SITE, model, board: BOARD, draft: held.draft, settings: SETTINGS });
+    const scene = sceneOf<ItemShape>({ site: SITE, model, board: BOARD, draft: held.draft, settings });
     const onPress = (press: Press, key: string) => {
       const result = written(model, held.draft, press, key);
 
@@ -235,6 +236,60 @@ const within = (found: Found): readonly Found[] =>
 /** A row's key, in the test's site: an item's head, `item-1`, or a row of its card, by its role and its name, `item-2.option.B`. */
 const keyOf = (part: string): string => `${SITE}.${part}`;
 
+/** A Text a row's Button holds: its words, and whether it's underlined. */
+type Part = Readonly<{ text: string; underline: boolean }>;
+
+/** A row as drawn: its text, its Texts' underlines, what they cover, and which of its parts they fall on. */
+type Drawn = Readonly<{ text: string; parts: readonly Part[]; underlined: string; anyUnderlined: boolean; blankUnderlined: boolean }>;
+
+/**
+ * A row's Button as drawn: its text; each Text it holds, in order, with
+ * its underline, `parts`; what the underline covers, `underlined`: its
+ * first line with every part not underlined blanked, its trailing blanks
+ * dropped, so a row underlined wherever it holds a mark or a word reads
+ * as its first line; and whether any part, or any blank part, is
+ * underlined.
+ */
+const drawnRow = (found: Found | undefined): Drawn => {
+  const parts = (found?.children ?? [])
+    .filter((child): child is Found => typeof child === "object" && child !== null && "type" in child)
+    .map((child) => ({ text: child.children.map(String).join(""), underline: (child.props ?? {})["underline"] === true }));
+  const covered = parts.map((part) => (part.underline ? part.text : part.text.replace(/\S/gu, " "))).join("");
+
+  return {
+    text: found?.text ?? "",
+    parts,
+    underlined: (covered.split("\n")[0] ?? "").trimEnd(),
+    anyUnderlined: parts.some((part) => part.underline),
+    blankUnderlined: parts.some((part) => part.underline && /^\s+$/u.test(part.text)),
+  };
+};
+
+/** A row's text opening on `lead`, its words whole. */
+const opensOn = (lead: string) => expect.stringMatching(new RegExp(`^${escaped(lead)}( |$)`, "u"));
+
+/**
+ * A row drawn chosen, opening on `lead`: its text starting with it, its
+ * underline covering its marks and words from the start, and no blank of
+ * it underlined.
+ */
+const chosenOn = (lead: string) => ({
+  text: opensOn(lead),
+  parts: expect.anything(),
+  underlined: opensOn(lead),
+  anyUnderlined: true,
+  blankUnderlined: false,
+});
+
+/** A row drawn unchosen, opening on `lead`: its text starting with it, and no part of it underlined. */
+const unchosenOn = (lead: string) => ({
+  text: opensOn(lead),
+  parts: expect.anything(),
+  underlined: "",
+  anyUnderlined: false,
+  blankUnderlined: false,
+});
+
 test("a press on a card's control gives the control's event, and nothing else", async ($, on) => {
   drawsItems(on);
   begin("");
@@ -242,6 +297,121 @@ test("a press on a card's control gives the control's event, and nothing else", 
 
   await ui.press({ key: keyOf("item-1.control.done"), plugin: DRAWER });
   expect(held.presses).toEqual([{ event: { verb: "resolve", item: 1, by: "user", args: { outcome: "done" } } }]);
+  await ui.unmount();
+});
+
+test("a pressed control keeps its own emoji, underlined: a pressed Done reads ✅ Done and a pressed Skip 🚫 Skip; a pressed option opens on the chosen mark with its letter, underlined", async ($, on) => {
+  drawsItems(on);
+  begin("");
+  const ui = await $.ui.mount(PANE);
+  const row = async (part: string) => drawnRow(await ui.find({ type: "Button", key: keyOf(part) }));
+
+  expect(await row("item-1.control.done")).toEqual(unchosenOn("✅ Done"));
+  await ui.press({ key: keyOf("item-1.control.done"), plugin: DRAWER });
+  await ui.redraw();
+  expect([await row("item-1.control.done"), await row("item-1.control.skip")]).toEqual([chosenOn("✅ Done"), unchosenOn("🚫 Skip")]);
+  begin("");
+  await ui.redraw();
+  await ui.press({ key: keyOf("item-1.control.skip"), plugin: DRAWER });
+  await ui.redraw();
+  expect([await row("item-1.control.done"), await row("item-1.control.skip")]).toEqual([unchosenOn("✅ Done"), chosenOn("🚫 Skip")]);
+  await ui.press({ key: keyOf("item-2.option.B"), plugin: DRAWER });
+  await ui.redraw();
+  expect([await row("item-2.option.B"), await row("item-2.option.A")]).toEqual([
+    chosenOn(`${SETTINGS.marks.chosen} B`),
+    unchosenOn("🔘 A"),
+  ]);
+  await ui.unmount();
+});
+
+test("a pressed option's marks and words are underlined, and neither the blanks in its row nor its ➕ and ➖ lines are", async ($, on) => {
+  drawsItems(on);
+  begin("");
+  const ui = await $.ui.mount(PANE);
+
+  await ui.press({ key: keyOf("item-2.option.A"), plugin: DRAWER });
+  await ui.redraw();
+  const drawn = drawnRow(await ui.find({ type: "Button", key: keyOf("item-2.option.A") }));
+  const under = drawn.parts.findIndex((part) => part.text.startsWith("\n"));
+
+  expect(drawn).toEqual(chosenOn(`${SETTINGS.marks.chosen} A`));
+  // Every mark and word of its first line is underlined.
+  expect(drawn.underlined).toBe(drawn.text.split("\n")[0]);
+  // The blank after its mark and the gap after its letter, and every part
+  // from its first line under it on, the ➕ and ➖ lines, are not.
+  expect(drawn.parts.filter((part) => /^\s+$/u.test(part.text)).map((part) => part.underline)).toEqual([false, false]);
+  expect(under).toBeGreaterThan(0);
+  expect(drawn.parts.slice(under).map((part) => part.underline)).toEqual(drawn.parts.slice(under).map(() => false));
+  expect(drawn.text).toContain("➕ faster cold starts");
+  expect(drawn.text).toContain("➖ disk use");
+  await ui.unmount();
+});
+
+test("a chosen row whose emoji is narrower than its card's widest underlines its emoji and its words, and not the padding after the emoji", async ($, on) => {
+  drawsItems(on, SPEC.item, { ...SETTINGS, controls: { ...SETTINGS.controls, done: { emoji: "*", label: "Done" } } });
+  begin("");
+  const ui = await $.ui.mount(PANE);
+
+  await ui.press({ key: keyOf("item-1.control.done"), plugin: DRAWER });
+  await ui.redraw();
+  expect(drawnRow(await ui.find({ type: "Button", key: keyOf("item-1.control.done") })).parts).toEqual([
+    { text: "*", underline: true },
+    { text: " ", underline: false },
+    { text: " ", underline: false },
+    { text: "Done", underline: true },
+  ]);
+  expect((await ui.find({ type: "Button", key: keyOf("item-1.control.skip") }))?.text).toMatch(/^🚫 Skip/u);
+  await ui.unmount();
+});
+
+test("a row whose emoji is empty draws no lead Text, only its pad and the gap, blank and never underlined, its label lined up with the others'", async ($, on) => {
+  drawsItems(on, SPEC.item, { ...SETTINGS, controls: { ...SETTINGS.controls, done: { emoji: "", label: "Done" } } });
+  begin("");
+  const ui = await $.ui.mount(PANE);
+  const done = async () => drawnRow(await ui.find({ type: "Button", key: keyOf("item-1.control.done") }));
+
+  expect((await done()).parts).toEqual([
+    { text: "  ", underline: false },
+    { text: " ", underline: false },
+    { text: "Done", underline: false },
+  ]);
+  await ui.press({ key: keyOf("item-1.control.done"), plugin: DRAWER });
+  await ui.redraw();
+  expect((await done()).parts).toEqual([
+    { text: "  ", underline: false },
+    { text: " ", underline: false },
+    { text: "Done", underline: true },
+  ]);
+  expect((await done()).blankUnderlined).toBe(false);
+  expect((await ui.find({ type: "Button", key: keyOf("item-1.control.skip") }))?.text).toMatch(/^🚫 Skip/u);
+  await ui.unmount();
+});
+
+test("an option whose chosen mark is empty draws its pad where the mark's column ends, its letter underlined where a sibling's letter stands, and no blank underlined", async ($, on) => {
+  drawsItems(on, SPEC.item, { ...SETTINGS, marks: { ...SETTINGS.marks, chosen: "" } });
+  begin("");
+  const ui = await $.ui.mount(PANE);
+  const row = async (part: string) => drawnRow(await ui.find({ type: "Button", key: keyOf(part) }));
+
+  expect((await row("item-2.option.B")).parts.slice(0, 4)).toEqual([
+    { text: "🔘", underline: false },
+    { text: " ", underline: false },
+    { text: "B", underline: false },
+    { text: " ", underline: false },
+  ]);
+  await ui.press({ key: keyOf("item-2.option.B"), plugin: DRAWER });
+  await ui.redraw();
+  expect((await row("item-2.option.B")).parts.slice(0, 4)).toEqual([
+    { text: "   ", underline: false },
+    { text: "B", underline: true },
+    { text: " ", underline: false },
+    { text: "Keep the small loader", underline: true },
+  ]);
+  // The 🔘 is two cells wide, so the letters stand in one column.
+  expect([(await row("item-2.option.A")).text, (await row("item-2.option.B")).text]).toEqual([
+    expect.stringMatching(/^🔘 A Keep the fast loader/u),
+    expect.stringMatching(/^ {3}B Keep the small loader/u),
+  ]);
   await ui.unmount();
 });
 
@@ -338,14 +508,14 @@ const pressDone = async ($: Engine, on: On, draft: string) => {
   drawsItems(on);
   begin(draft);
   const ui = await $.ui.mount(PANE);
-  const before = (await ui.find({ type: "Button", key: keyOf("item-1.control.done") }))?.text;
+  const before = drawnRow(await ui.find({ type: "Button", key: keyOf("item-1.control.done") }));
 
   await ui.press({ key: keyOf("item-1.control.done"), plugin: DRAWER });
   await ui.redraw();
   const drawn = {
     before,
-    done: (await ui.find({ type: "Button", key: keyOf("item-1.control.done") }))?.text,
-    skip: (await ui.find({ type: "Button", key: keyOf("item-1.control.skip") }))?.text,
+    done: drawnRow(await ui.find({ type: "Button", key: keyOf("item-1.control.done") })),
+    skip: drawnRow(await ui.find({ type: "Button", key: keyOf("item-1.control.skip") })),
   };
 
   await ui.unmount();
@@ -359,7 +529,7 @@ test("a control's pick the writer can't take off its line reaches the caller as 
   expect(held.presses).toEqual([{ unqueue: [doneWith()] }]);
   expect(held.draft).toBe("2: rotated it, 1 done, thanks");
   expect(held.kept).toEqual([{ key: keyOf("item-1.control.done"), stays: [doneWith()] }]);
-  expect([drawn.before, drawn.done]).toEqual([expect.stringMatching(/^👉 Done/), expect.stringMatching(/^👉 Done/)]);
+  expect([drawn.before, drawn.done]).toEqual([chosenOn("✅ Done"), chosenOn("✅ Done")]);
 });
 
 test("a control's pick written twice, once on a line of its own and once between words, reaches the caller as kept though the draft changed", async ($, on) => {
@@ -367,7 +537,7 @@ test("a control's pick written twice, once on a line of its own and once between
 
   expect(held.draft).toBe("2: rotated it, 1 done, thanks");
   expect(held.kept).toEqual([{ key: keyOf("item-1.control.done"), stays: [doneWith()] }]);
-  expect(drawn.done).toMatch(/^👉 Done/);
+  expect(drawn.done).toEqual(chosenOn("✅ Done"));
 });
 
 test("a control's pick with words, written again without them between words, reaches the caller as kept by the reference without words that stayed", async ($, on) => {
@@ -376,7 +546,7 @@ test("a control's pick with words, written again without them between words, rea
   expect(held.presses).toEqual([{ unqueue: [doneWith("because")] }]);
   expect(held.draft).toBe("2: rotated it, 1 done, thanks");
   expect(held.kept).toEqual([{ key: keyOf("item-1.control.done"), stays: [doneWith()] }]);
-  expect(drawn.done).toMatch(/^👉 Done/);
+  expect(drawn.done).toEqual(chosenOn("✅ Done"));
 });
 
 test("a control's pick written again with words that run to the line's end is taken off that line too, and nothing is kept", async ($, on) => {
@@ -385,7 +555,7 @@ test("a control's pick written again with words that run to the line's end is ta
   expect(held.presses).toEqual([{ unqueue: [doneWith()] }]);
   expect(held.draft).toBe("2: rotated it");
   expect(held.kept).toEqual([]);
-  expect(drawn.done).toMatch(/^✅ Done/);
+  expect(drawn.done).toEqual(unchosenOn("✅ Done"));
 });
 
 test("a take-back that lets a refused pick of another control through, and leaves its own between words refused, keeps nothing: the other row is chosen", async ($, on) => {
@@ -393,7 +563,7 @@ test("a take-back that lets a refused pick of another control through, and leave
 
   expect(held.draft).toBe("1 skip\n2: rotated it, 1 done, thanks");
   expect(held.kept).toEqual([]);
-  expect([drawn.done, drawn.skip]).toEqual([expect.stringMatching(/^✅ Done/), expect.stringMatching(/^👉 Skip/)]);
+  expect([drawn.done, drawn.skip]).toEqual([unchosenOn("✅ Done"), chosenOn("🚫 Skip")]);
 });
 
 test("a letter's take-back the writer names kept between words, past an answer the fold refused that its take-back lets through, keeps nothing: the other option is chosen", async ($, on) => {
@@ -417,7 +587,7 @@ test("a note's take-back takes out every note the row stands for, one between wo
   begin("1: why\n2: rotated it, 1: why, thanks");
   const ui = await $.ui.mount(PANE);
 
-  expect((await ui.find({ type: "Button", key: keyOf("item-1.control.note") }))?.text).toMatch(/^👉 /);
+  expect(drawnRow(await ui.find({ type: "Button", key: keyOf("item-1.control.note") }))).toEqual(chosenOn("📝 Add a note"));
   await ui.press({ key: keyOf("item-1.control.note"), plugin: DRAWER });
   expect(held.presses).toEqual([
     {
@@ -441,7 +611,7 @@ test("while a pick stays between words, Add a note is still written, on a line a
   expect(held.refused).toEqual([]);
   expect(held.draft).toBe(`1: ${WORDS}\n2: rotated it, 1 done, thanks`);
   await ui.redraw();
-  expect((await ui.find({ type: "Button", key: keyOf("item-1.control.done") }))?.text).toMatch(/^👉 Done/);
+  expect(drawnRow(await ui.find({ type: "Button", key: keyOf("item-1.control.done") }))).toEqual(chosenOn("✅ Done"));
   await ui.unmount();
 });
 
@@ -455,9 +625,9 @@ test("a press of another control that moves the item's state, while a pick stays
   expect(held.draft).toBe("2: rotated it, 1 skip, thanks");
   await ui.redraw();
   expect([
-    (await ui.find({ type: "Button", key: keyOf("item-1.control.done") }))?.text,
-    (await ui.find({ type: "Button", key: keyOf("item-1.control.skip") }))?.text,
-  ]).toEqual([expect.stringMatching(/^✅ Done/), expect.stringMatching(/^👉 Skip/)]);
+    drawnRow(await ui.find({ type: "Button", key: keyOf("item-1.control.done") })),
+    drawnRow(await ui.find({ type: "Button", key: keyOf("item-1.control.skip") })),
+  ]).toEqual([unchosenOn("✅ Done"), chosenOn("🚫 Skip")]);
   await ui.unmount();
 });
 
@@ -484,13 +654,13 @@ test("on a draft that picks an option with words, a press on the answer in words
   begin("2.B: fine");
   const ui = await $.ui.mount(PANE);
 
-  expect((await ui.find({ type: "Button", key: keyOf("item-2.words") }))?.text).toMatch(/^👉 Answer in words/);
+  expect(drawnRow(await ui.find({ type: "Button", key: keyOf("item-2.words") }))).toEqual(chosenOn("📝 Answer in words"));
   await ui.press({ key: keyOf("item-2.words"), plugin: DRAWER });
   expect(held.presses).toEqual([{ unsay: { item: 2 } }]);
   expect(held.draft.trim()).toBe("2.B");
   await ui.redraw();
   expect((await ui.find({ type: "Button", key: keyOf("item-2.option.B") }))?.text).toMatch(/^👉 B Keep the small loader/);
-  expect((await ui.find({ type: "Button", key: keyOf("item-2.words") }))?.text).toMatch(/^📝 Answer in words/);
+  expect(drawnRow(await ui.find({ type: "Button", key: keyOf("item-2.words") }))).toEqual(unchosenOn("📝 Answer in words"));
   await ui.unmount();
 });
 
@@ -534,8 +704,10 @@ test("a press on the note's row or the answer in words hands the caller an ask, 
   ]);
   expect(held.draft.split("\n").filter((line) => line !== "")).toEqual([`1: ${WORDS}`, `2: ${WORDS}`]);
   await ui.redraw();
-  expect((await ui.find({ type: "Button", key: keyOf("item-1.control.note") }))?.text).toMatch(/^👉 Add a note/);
-  expect((await ui.find({ type: "Button", key: keyOf("item-2.words") }))?.text).toMatch(/^👉 Answer in words/);
+  expect([
+    drawnRow(await ui.find({ type: "Button", key: keyOf("item-1.control.note") })),
+    drawnRow(await ui.find({ type: "Button", key: keyOf("item-2.words") })),
+  ]).toEqual([chosenOn("📝 Add a note"), chosenOn("📝 Answer in words")]);
   await ui.unmount();
 });
 
@@ -555,8 +727,15 @@ test("a row's lead, its emoji or mark and its letter, is inside the one button i
 
     expect(buttons.length).toBe(1);
     expect(button?.text.startsWith(`${row.lead} ${row.text}`)).toBe(true);
-    // The lead is the button's first child, a Text of its own, inside the one press.
-    expect(button?.children[0]).toMatchObject({ type: "Text", children: [`${row.lead} `] });
+    // The lead is the button's first children, Texts of their own, its
+    // first part first, and the gap after it the last of them, inside the
+    // one press.
+    const { parts } = drawnRow(button);
+    const gap = parts.findIndex((_, n) => parts.slice(0, n + 1).map((part) => part.text).join("") === `${row.lead} `);
+
+    expect(gap).toBeGreaterThan(0);
+    expect(new Set((button?.children ?? []).slice(0, gap + 1).map((child) => (child as Found).type))).toEqual(new Set(["Text"]));
+    expect([parts[0]?.text, parts[gap]?.text]).toEqual([row.lead.split(" ")[0], " "]);
     // The row is the one button the pointer inverts and the focus stops on:
     // nothing in it is a press, or a focus stop, of its own.
     expect(within(button as Found).filter((each) => ["Button", "Input", "Select"].includes(each.type))).toEqual([]);

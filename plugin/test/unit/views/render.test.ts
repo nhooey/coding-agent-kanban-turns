@@ -14,9 +14,9 @@ import { fold, step } from "../../../src/items/fold.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import { targetType, unblockedThrough } from "../../../src/protocol/targets.ts";
 import { cellWidth } from "../../../src/text/cells.ts";
-import { askedWith, controlRow, render, renderSettingsOf, sceneOf, SPECIAL } from "../../../src/views/render.ts";
-import type { Control, Density, Layout, Press, RenderView } from "../../../src/views/render.ts";
-import { itemText, layoutText, leadText } from "../../../src/views/render-text.ts";
+import { askedWith, controlRow, render, renderSettingsOf, sceneOf, shownMark, SPECIAL } from "../../../src/views/render.ts";
+import type { Control, Density, Layout, Press, RenderView, Target } from "../../../src/views/render.ts";
+import { itemText, layoutText, leadOf, leadPieces, leadText, rowLeadText, rowName, spansText, underCells } from "../../../src/views/render-text.ts";
 import type { ItemShape, Settings } from "../../../types/index.d.ts";
 import { SETTINGS } from "../../fixtures/settings.ts";
 import { AGENT, TURNS, decision, event, sampleTargets, task } from "../../fixtures/events.ts";
@@ -26,7 +26,7 @@ import { LINEAR_GROWTH, growth } from "../../fixtures/growth.ts";
 const MODEL: ItemShape = SPEC.item;
 const [FIRST, SECOND] = TURNS;
 
-/** The settings with the chosen mark set apart from every control's emoji, so a pick shows. */
+/** The settings with the chosen mark set apart from every control's emoji and option's glyph, so an option the draft picks shows it. */
 const PICKING: Settings = { ...SETTINGS, marks: { ...SETTINGS.marks, chosen: "👉" } };
 
 /** The view of a log: the site, the spec's model, the board it folds to, the draft, and the settings. */
@@ -72,6 +72,13 @@ const layoutOf = (
   const view = viewOf(log, more);
 
   return render(itemIn(view, id), density, sceneOf(view));
+};
+
+/** The cell a card's text starts `label` at, on the first line holding it. */
+const at = (card: string, label: string): number => {
+  const line = card.split("\n").find((each) => each.includes(label)) ?? "";
+
+  return cellWidth(line.slice(0, line.indexOf(label)));
 };
 
 /** The part of a card row's key a test names it by: an option's by its letter, the answer in words' as `words`, and a control's by its name. */
@@ -225,18 +232,31 @@ describe("a question", () => {
 });
 
 describe("a pending event", () => {
-  test("turns the control the draft picks to the chosen mark, and the status clause says what is queued, the item in the state the event gives it", () => {
+  test("keeps the control the draft picks on its own emoji, the row chosen, and the status clause says what is queued, the item in the state the event gives it", () => {
     const settings = renderSettingsOf(PICKING);
     const card = textOf([yours], 1, "card", { draft: "1 done", settings });
+    const rows = (draft: string) =>
+      layoutOf([yours], 1, "card", { draft, settings }).controls.map((target) => [leadText(leadOf(target)), target.chosen]);
 
     expect(card.split("\n")[0]).toBe("● ☐ #1 Run the migration · you · queued: done");
-    expect(card).toContain("    👉 Done\n    🚫 Skip\n    🚀 Start");
+    expect(card).toContain("    ✅ Done\n    🚫 Skip\n    🚀 Start");
+    expect(rows("1 done").slice(0, 2)).toEqual([
+      [PICKING.actions.done.emoji, true],
+      [PICKING.actions.skip.emoji, false],
+    ]);
+    expect(rows("1 skip").slice(0, 2)).toEqual([
+      [PICKING.actions.done.emoji, false],
+      [PICKING.actions.skip.emoji, true],
+    ]);
     expect(layoutOf([yours], 1, "line", { draft: "1 done", settings }).dim).toBe(true);
   });
 
-  test("turns the option the draft picks to the chosen mark, the item keeping the controls it had", () => {
+  test("turns the option the draft picks to the chosen mark, the row chosen, the item keeping the controls it had", () => {
     const settings = renderSettingsOf(PICKING);
     const card = textOf([loader], 1, "card", { draft: "1.B", settings });
+    const picked = layoutOf([loader], 1, "card", { draft: "1.B", settings }).controls.find((target) => target.tail[0] === "B");
+
+    expect([picked?.mark, picked?.tail, picked?.chosen]).toEqual([[PICKING.marks.chosen], ["B"], true]);
 
     expect(card).toBe(
       [
@@ -252,11 +272,14 @@ describe("a pending event", () => {
     );
   });
 
-  test("an answer in words marks the words' row, and a note the note's", () => {
+  test("an answer in words chooses the words' row, and a note the note's, each keeping its own emoji", () => {
     const settings = renderSettingsOf(PICKING);
+    const chosen = (layout: Layout) => layout.controls.filter((target) => target.chosen).map((target) => leadText(leadOf(target)));
 
-    expect(textOf([loader], 1, "card", { draft: "1: the fast one, for now", settings })).toContain("    👉 Answer in words");
-    expect(textOf([yours], 1, "card", { draft: "1: after lunch", settings })).toContain("    👉 Add a note");
+    expect(textOf([loader], 1, "card", { draft: "1: the fast one, for now", settings })).toContain("    📝 Answer in words");
+    expect(textOf([yours], 1, "card", { draft: "1: after lunch", settings })).toContain("    📝 Add a note");
+    expect(chosen(layoutOf([loader], 1, "card", { draft: "1: the fast one, for now", settings }))).toEqual([PICKING.actions.answer.emoji]);
+    expect(chosen(layoutOf([yours], 1, "card", { draft: "1: after lunch", settings }))).toEqual([PICKING.actions.note.emoji]);
   });
 
   test("comes from the draft's text alone: a line taken out of it takes the mark and the clause with it, and a line edited by hand moves them", () => {
@@ -279,23 +302,37 @@ describe("a pending event", () => {
     );
   });
 
-  test("a pick of a mark wider or narrower than a row's emoji moves no text: every mark of a card is padded to the widest", () => {
-    const narrow = renderSettingsOf({ ...SETTINGS, marks: { ...SETTINGS.marks, chosen: "*" } });
-    const wide = renderSettingsOf({ ...SETTINGS, actions: { ...SETTINGS.actions, done: { emoji: "*", label: "Done" } } });
-    const at = (card: string, label: string): number => {
-      const line = card.split("\n").find((each) => each.includes(label)) ?? "";
+  test("a pick of an option, its chosen mark narrower or wider than the glyphs, moves no text: the options' leads are padded to the widest of the card's emojis and the chosen mark", () => {
+    const options = ["Keep the fast loader", "Keep the small loader"];
 
-      return cellWidth(line.slice(0, line.indexOf(label)));
-    };
+    for (const chosen of ["*", "👉👉"]) {
+      const settings = renderSettingsOf({ ...SETTINGS, marks: { ...SETTINGS.marks, chosen } });
+      const plain = textOf([loader], 1, "card", { settings });
+      const picked = textOf([loader], 1, "card", { draft: "1.B", settings });
 
-    for (const settings of [narrow, wide]) {
+      expect(picked).toContain(`${chosen} `);
+      expect(options.map((label) => at(picked, label))).toEqual(options.map((label) => at(plain, label)));
+      expect(new Set([...options.map((label) => at(plain, label)), ...options.map((label) => at(picked, label))]).size).toBe(1);
+    }
+  });
+
+  test("a card with no option isn't padded to the chosen mark, which none of its rows opens on: a control's own emoji, narrower, is padded to the widest of the others", () => {
+    const wide = renderSettingsOf({ ...SETTINGS, marks: { ...SETTINGS.marks, chosen: "👉👉" } });
+    const narrow = renderSettingsOf({ ...SETTINGS, actions: { ...SETTINGS.actions, done: { emoji: "*", label: "Done" } } });
+    const controls = ["Done", "Skip", "Start"];
+
+    expect(controls.map((label) => at(textOf([yours], 1, "card", { settings: wide }), label))).toEqual(
+      controls.map((label) => at(textOf([yours], 1, "card", { settings: renderSettingsOf(SETTINGS) }), label)),
+    );
+    expect(controls.map((label) => at(textOf([yours], 1, "card", { draft: "1 done", settings: wide }), label))).toEqual(
+      controls.map((label) => at(textOf([yours], 1, "card", { settings: wide }), label)),
+    );
+    for (const settings of [wide, narrow]) {
       const plain = textOf([yours], 1, "card", { settings });
       const picked = textOf([yours], 1, "card", { draft: "1 done", settings });
 
-      expect(["Done", "Skip", "Start"].map((label) => at(picked, label))).toEqual(
-        ["Done", "Skip", "Start"].map((label) => at(plain, label)),
-      );
-      expect(new Set(["Done", "Skip", "Start"].map((label) => at(plain, label))).size).toBe(1);
+      expect(controls.map((label) => at(picked, label))).toEqual(controls.map((label) => at(plain, label)));
+      expect(new Set(controls.map((label) => at(plain, label))).size).toBe(1);
     }
   });
 });
@@ -751,7 +788,7 @@ describe("a row that takes a press", () => {
     expect(first?.press).toEqual({
       event: { verb: "resolve", item: 1, by: "user", args: { outcome: "answered", payload: { letters: ["A"] } } },
     });
-    expect(first?.lead).toEqual(["🔘", "A"]);
+    expect([first?.mark, first?.tail]).toEqual([["🔘"], ["A"]]);
     expect(first?.under).toEqual([
       { lead: "➕", text: [{ text: "faster cold starts", isCode: false }] },
       { lead: "➖", text: [{ text: "disk use", isCode: false }] },
@@ -787,6 +824,53 @@ describe("a row that takes a press", () => {
 
     expect(card.split("\n").slice(2, 4)).toEqual(["       done", "    🚫 Skip"]);
   });
+
+  test("a control whose emoji is empty draws its label alone, no lead, lined up with the others' under a blank its pad holds, and a pick moves it not", () => {
+    const settings = renderSettingsOf({ ...SETTINGS, actions: { ...SETTINGS.actions, done: { emoji: "", label: "Done" } } });
+    const done = (draft: string) =>
+      layoutOf([yours], 1, "card", { draft, settings }).controls.find((target) => target.key === "test.item-1.control.done");
+
+    expect(textOf([yours], 1, "card", { settings }).split("\n").slice(2, 4)).toEqual(["       Done", "    🚫 Skip"]);
+    expect(textOf([yours], 1, "card", { draft: "1 done", settings }).split("\n").slice(2, 4)).toEqual(["       Done", "    🚫 Skip"]);
+    expect([done("")?.mark, done("")?.tail, done("")?.pad]).toEqual([[], [], 2]);
+    expect(done("1 done")?.chosen).toBe(true);
+    expect(leadPieces(done("1 done") as Target).every((piece) => !piece.chosen)).toBe(true);
+  });
+
+  test("a mark or an emoji that is only white space draws as none: no lead part, and no underlined blank on a pick", () => {
+    const spaced = renderSettingsOf({ ...SETTINGS, actions: { ...SETTINGS.actions, done: { emoji: " ", label: "Done" } } });
+    const done = layoutOf([yours], 1, "card", { draft: "1 done", settings: spaced }).controls.find((target) => target.key === "test.item-1.control.done");
+    const blankChosen = renderSettingsOf({ ...SETTINGS, marks: { ...SETTINGS.marks, chosen: "  " } });
+    const picked = layoutOf([loader], 1, "card", { draft: "1.B", settings: blankChosen }).controls.find((target) => target.tail[0] === "B");
+
+    expect([done?.mark, done?.pad, done?.chosen]).toEqual([[], 2, true]);
+    expect(textOf([yours], 1, "card", { draft: "1 done", settings: spaced }).split("\n").slice(2, 4)).toEqual(["       Done", "    🚫 Skip"]);
+    expect(leadPieces(done as Target).filter((piece) => piece.chosen)).toEqual([]);
+    expect([picked?.mark, picked?.tail, picked?.pad]).toEqual([[], ["B"], 2]);
+    expect(leadPieces(picked as Target).filter((piece) => piece.chosen).map((piece) => piece.text)).toEqual(["B"]);
+    expect(at(textOf([loader], 1, "card", { draft: "1.B", settings: blankChosen }), "Keep the small loader")).toBe(
+      at(textOf([loader], 1, "card", { settings: blankChosen }), "Keep the small loader"),
+    );
+  });
+
+  test("a card none of whose rows has an emoji starts every label at the row's start, with no lead, no blank and no gap, picked or not", () => {
+    const shipped = renderSettingsOf(SETTINGS);
+    const settings = {
+      ...shipped,
+      controls: Object.fromEntries(Object.entries(shipped.controls).map(([name, control]) => [name, { ...control, emoji: "" }])),
+      answer: { ...shipped.answer, emoji: "" },
+    };
+
+    for (const draft of ["", "1: after lunch"]) {
+      const layout = layoutOf([yours], 1, "card", { draft, settings });
+
+      expect(layout.controls.map((target) => [leadOf(target), target.pad])).toEqual(layout.controls.map(() => [[], 0]));
+      expect(layoutText(layout).split("\n").slice(2)).toEqual(layout.controls.map((target) => `    ${spansText(target.text)}`));
+    }
+    expect(
+      layoutOf([yours, finished], 1, "card", { settings }).controls.every((target) => leadOf(target).length === 0 && target.pad === 0),
+    ).toBe(true);
+  });
 });
 
 describe("one layout function for every control", () => {
@@ -798,17 +882,37 @@ describe("one layout function for every control", () => {
     chosen: false,
   };
 
-  test("takes a control and its mark, and nothing else", () => {
-    expect(controlRow.length).toBe(2);
-    expect(controlRow(control, "✅")).toEqual({
+  test("takes a control, its mark and the blank after it, and nothing else", () => {
+    expect(controlRow.length).toBe(3);
+    expect(controlRow(control, "✅", 1)).toEqual({
       key: "k",
-      lead: ["✅"],
+      mark: ["✅"],
+      tail: [],
+      pad: 1,
       text: control.label,
       under: [],
       press: { open: 1 },
       chosen: false,
     });
-    expect(controlRow({ ...control, letter: "B" }, "🔘").lead).toEqual(["🔘", "B"]);
+    expect(leadOf(controlRow({ ...control, letter: "B" }, "🔘", 0))).toEqual(["🔘", "B"]);
+  });
+
+  test("keeps a row's mark apart from its letter, so a row with an empty mark has its letter and its label where a sibling option has them, picked or not", () => {
+    const sibling = controlRow({ ...control, letter: "A" }, "🔘", 0);
+
+    for (const chosen of [false, true]) {
+      const row = controlRow({ ...control, letter: "B", chosen }, "", 2);
+
+      expect([row.mark, row.tail]).toEqual([[], ["B"]]);
+      expect(rowLeadText(row)).toBe("   B ");
+      expect(cellWidth(rowLeadText(row))).toBe(cellWidth(rowLeadText(sibling)));
+      expect(at(rowLeadText(row), "B")).toBe(at(rowLeadText(sibling), "A"));
+      expect(leadPieces(row).map((piece) => [piece.role, piece.chosen])).toEqual([
+        ["blank", false],
+        ["tail", chosen],
+        ["gap", false],
+      ]);
+    }
   });
 
   test("whose control names no item, kind or preset", () => {
@@ -854,7 +958,9 @@ describe("the text form", () => {
       dim: false,
       head: {
         key: "h",
-        lead: ["○", "☐", "#1"],
+        mark: ["○"],
+        tail: ["☐", "#1"],
+        pad: 0,
         text: [{ text: "Ship", isCode: false }],
         under: [],
         press: { open: 1 },
@@ -864,7 +970,9 @@ describe("the text form", () => {
       controls: [
         {
           key: "c",
-          lead: ["🔘", "A"],
+          mark: ["🔘"],
+          tail: ["A"],
+          pad: 0,
           text: [{ text: "Now", isCode: false }],
           under: [{ lead: "➕", text: [{ text: "soon", isCode: false }] }],
           press: { open: 1 },
@@ -874,6 +982,43 @@ describe("the text form", () => {
     };
 
     expect(layoutText(layout)).toBe(["○ ☐ #1 Ship", "    Why", "    🔘 A Now", "         ➕ soon"].join("\n"));
+  });
+
+  test("writes a row's blank after its mark's column, so a lead padded to its card's widest keeps its letter and its text in place, and underlines only its marks", () => {
+    const row = { mark: ["*"], tail: ["B"], pad: 1, chosen: true };
+
+    expect(leadPieces(row)).toEqual([
+      { role: "mark", text: "*", chosen: true },
+      { role: "blank", text: "  ", chosen: false },
+      { role: "tail", text: "B", chosen: true },
+      { role: "gap", text: " ", chosen: false },
+    ]);
+    expect(leadPieces({ mark: ["*"], tail: [], pad: 1, chosen: true })).toEqual([
+      { role: "mark", text: "*", chosen: true },
+      { role: "blank", text: " ", chosen: false },
+      { role: "gap", text: " ", chosen: false },
+    ]);
+    expect(leadPieces({ mark: ["○"], tail: ["☐", "#1"], pad: 0, chosen: false }).map((piece) => piece.text)).toEqual(["○", " ", "☐ #1", " "]);
+    expect(rowLeadText(row)).toBe("*  B ");
+    expect(cellWidth(rowLeadText(row))).toBe(cellWidth(rowLeadText({ mark: ["🔘"], tail: ["A"], pad: 0 })));
+    expect(underCells(row)).toBe(cellWidth("*  B "));
+  });
+
+  test("draws nothing empty before a row's text: a row with no lead draws its pad and the gap, blank, or, with no pad, nothing, its text at the row's start", () => {
+    expect(leadPieces({ mark: [], tail: [], pad: 2, chosen: true })).toEqual([
+      { role: "blank", text: "  ", chosen: false },
+      { role: "gap", text: " ", chosen: false },
+    ]);
+    expect(leadPieces({ mark: [], tail: [], pad: 0, chosen: true })).toEqual([]);
+    expect(rowLeadText({ mark: [], tail: [], pad: 0 })).toBe("");
+    expect(rowLeadText({ mark: [], tail: ["B"], pad: 0 })).toBe("B ");
+    expect(leadOf({ mark: ["🔘"], tail: ["A"] })).toEqual(["🔘", "A"]);
+    expect(rowName({ mark: [], tail: [], text: [{ text: "Done", isCode: false }] })).toBe("Done");
+    expect(rowName({ mark: ["🔘"], tail: ["A"], text: [{ text: "Now", isCode: false }] })).toBe("🔘 A Now");
+  });
+
+  test("treats a mark that is only white space as none", () => {
+    expect([" ", "  ", "", "✅", "*"].map(shownMark)).toEqual(["", "", "", "✅", "*"]);
   });
 });
 

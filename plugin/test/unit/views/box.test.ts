@@ -10,7 +10,6 @@ import { emptyRaised } from "../../../src/items/raised.ts";
 import {
   actionIs,
   boxOf,
-  chosenStyle,
   fieldLines,
   linesOf,
   optionIs,
@@ -105,11 +104,6 @@ describe("an option or an action", () => {
       { chosen: false, sent: true },
       { chosen: false, sent: false },
     ]);
-  });
-
-  test("is underlined while chosen, and only then", () => {
-    expect(chosenStyle({ chosen: true })).toEqual({ underline: true });
-    expect(chosenStyle({ chosen: false })).toEqual({});
   });
 });
 

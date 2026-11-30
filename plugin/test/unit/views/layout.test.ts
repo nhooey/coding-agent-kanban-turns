@@ -4,7 +4,7 @@
 import { describe, test } from "node:test";
 import { expect } from "expect";
 
-import { LAYOUT, codeSpans, spanStyle } from "../../../src/views/layout.ts";
+import { LAYOUT, chosenStyle, codeSpans, spanStyle } from "../../../src/views/layout.ts";
 
 describe("the pane's layout", () => {
   test("holds the spacing and characters the pane was drawn with", () => {
@@ -46,5 +46,10 @@ describe("a line's code spans", () => {
   test("draw a code span in the code colour, and prose in none", () => {
     expect(spanStyle({ isCode: true }, "permission")).toEqual({ color: "permission" });
     expect(spanStyle({ isCode: false }, "permission")).toEqual({});
+  });
+
+  test("draw what the draft picks underlined, and nothing else", () => {
+    expect(chosenStyle({ chosen: true })).toEqual({ underline: true });
+    expect(chosenStyle({ chosen: false })).toEqual({});
   });
 });

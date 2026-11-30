@@ -91,8 +91,10 @@ touches: [plugin/src/views/, plugin/src/items/, plugin/src/protocol/, plugin/hoo
 
   The renderer looks each up by its name in a table whose keys are the spec's `special` entries, and has no other branch on what an item is.
 - **A pending event is drawn the same everywhere.**
-  A control the draft picks, an option or any other, has its emoji turned to the chosen mark, `marks.chosen`, and the item's status clause says what is queued, `queued: B` or `queued: done`.
-  Both come from the parse of the draft's text, [the grammar](item-reference-grammar.md)'s `eventsOf`, and from nothing a press stored, so a line the person edits or deletes by hand changes the marks as a press does.
+  A row the draft picks is chosen, and the card underlines a chosen row's marks, letter and text, and none of its blanks, whatever row it is.
+  A control keeps its own emoji, `✅ Done` or `🚫 Skip`, underlined; an option, the one row whose glyph turns, through the spec's `special` entry `options`, opens on the chosen mark, `marks.chosen`, beside its letter.
+  The item's status clause says what is queued, `queued: B` or `queued: done`, which is all the text form, with no underline, shows of a pick of a control.
+  Both the marks and the clause come from the parse of the draft's text, [the grammar](item-reference-grammar.md)'s `eventsOf`, and from nothing a press stored, so a line the person edits or deletes by hand changes the marks as a press does.
 - **Every drawing is live.**
   The renderer takes the item as the fold has it, so an old reply's row for an item since closed is dim and carries its resolution, `answered B`.
 - **The status clause** names what the item's links point at, with the target's live state: `blocked by #12`, `blocked by shell:b3f1 (running)`, `frees #14`, `about github:o/r#12 (open)`.
@@ -108,7 +110,11 @@ touches: [plugin/src/views/, plugin/src/items/, plugin/src/protocol/, plugin/hoo
   The clause names an item target by its id, and a harness or artefact target as the link holds it, in its type's form from the spec's `item.targets`, `shell:b1`, with its latest status in brackets, `blocked by shell:b1 (running)`.
 - **Marks.**
   A kind's, a preset's and a state's glyph and the mark an id opens on, `#`, the spec's `item.id-mark`, are the protocol's, from the spec; the marks the pane adds, such as the chosen mark, the separators the clauses are joined by, `labels.separators`, and every colour are settings.
-  A card's row's emoji is padded to the widest of its card's emojis and the chosen mark, so a pick moves no text.
+  A card's row's emoji is padded to the widest of its card's emojis and, where the card has an option, the chosen mark, so a pick moves no text.
+  A control whose emoji is empty draws its label alone, with no lead: no lead holds an empty part.
+  A row keeps its mark apart from its letter, so the blank that lines its letter and its label up with the others' stands where the mark's column ends, mark or no mark.
+  On a card where another row has an emoji, that blank is its pad, drawn plain, never underlined; on a card where no row has an emoji, every label starts at the row's start, with no lead, blank or gap before it, as text and in the pane alike.
+  An emoji or a chosen mark that is only white space, `" "`, draws as an empty one, so a chosen row never holds an underlined blank.
 
 **Refactored as it goes:** the decisions [hooks-split-by-concern](../../items-events-views-refactor/closed/hooks-split-by-concern.md)'s table leaves in an item's box and a reply's cut lists, which list's boxes go in a cut list's place and none for a list with no items, a Done item's settlement, note and note's press, whether an item's notes field takes the focus, whether an option or an action is chosen or sent, and a separator only where there's something to part, each move into the core as a pure function with a test, or are deleted with the box they belong to.
 

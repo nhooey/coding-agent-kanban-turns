@@ -83,3 +83,11 @@ export const codeSpans = (
 /** The style a span is drawn in: the code colour `code` for a code span, none for prose. */
 export const spanStyle = (span: Readonly<{ isCode: boolean }>, code: string): Readonly<{ color?: string }> =>
   span.isCode ? { color: code } : {};
+
+/**
+ * The style what the draft picks is drawn in: an option's or an action's
+ * text in a box, or a card's row's marks and text, whatever row it is,
+ * underlined while chosen, else none.
+ */
+export const chosenStyle = (is: Readonly<{ chosen: boolean }>): Readonly<{ underline?: true }> =>
+  is.chosen ? { underline: true } : {};

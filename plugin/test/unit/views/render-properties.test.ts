@@ -3,9 +3,10 @@
 // random draft queuing the person's events and a random running turn: a
 // card's controls are the transitions the person may fire, one each, and
 // each press is what the fold accepts, or asks for the words it accepts,
-// or takes a queued event, a letter or the words back, and the draft writer writes it into the
-// view's draft against the view's board; every control is one row, alone on its
-// line, opening on its own emoji or the chosen mark, laid out by the one
+// or takes a queued event, a letter or the words back, and the draft
+// writer writes it into the view's draft against the view's board; every
+// control is one row, alone on its line, opening on its own emoji, or an
+// option the draft picks on the chosen mark, laid out by the one
 // function; every row with a press holds its lead in its target; and each
 // density holds the one before it.
 
@@ -33,9 +34,11 @@ import { GRAMMAR } from "../../../src/protocol/reference-grammar.ts";
 import { eventsIn } from "../../../src/protocol/references.ts";
 import type { PersonEntry } from "../../../src/protocol/references.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
-import { askedWith, cardControls, controlRow, DENSITIES, render, sceneOf, SPECIAL } from "../../../src/views/render.ts";
+import { LAYOUT } from "../../../src/views/layout.ts";
+import { askedWith, cardControls, controlRow, DENSITIES, render, sceneOf, shownMark, SPECIAL } from "../../../src/views/render.ts";
 import type { Layout, PersonEvent, Press, RenderSettings, RenderView, Target } from "../../../src/views/render.ts";
-import { layoutText, leadText, spansText } from "../../../src/views/render-text.ts";
+import { layoutText, leadOf, rowLeadText, spansText } from "../../../src/views/render-text.ts";
+import { cellWidth, widestCells } from "../../../src/text/cells.ts";
 import type { EventOf, ItemOf, ItemShape, ItemWords, Json } from "../../../types/index.d.ts";
 import { TURNS, logArb } from "../../fixtures/events.ts";
 import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
@@ -523,15 +526,27 @@ const targetsOf = (layout: Layout): readonly Target[] => [layout.head, ...layout
 describe("the renderer's invariants", () => {
   for (const { name, model, settings } of MODELS) {
     describe(`over ${name} item model`, () => {
-      test("the random views draw drafts that pick rows, with lines typed by hand that name an item twice, and running turns that hold items being reassessed", () => {
+      test("the random views draw drafts that pick rows, an option among them and a row that isn't one, opening on an emoji of its own other than the chosen mark, with lines typed by hand that name an item twice, and running turns that hold items being reassessed", () => {
         const views = fc.sample(viewArb(model, settings), { numRuns: 300, seed: 1 });
         const drawn = views.map((view) => {
           const scene = sceneOf(view);
 
           return view.board.items.map((item) => render(item, "card", scene));
         });
+        const chosen = views.flatMap((view) => {
+          const scene = sceneOf(view);
 
-        expect(drawn.flat().some((layout) => layout.controls.some((target) => target.chosen))).toBe(true);
+          return view.board.items.flatMap((item) =>
+            render(item, "card", scene)
+              .controls.filter((target) => target.chosen)
+              .map((target) => ({ item, part: partOf(target, item.id) })),
+          );
+        });
+
+        expect(chosen.some(({ part }) => roleOf(part).role === OPTION)).toBe(true);
+        expect(
+          chosen.some(({ item, part }) => roleOf(part).role !== OPTION && ownEmoji(settings, item, part) !== settings.marks.chosen),
+        ).toBe(true);
         expect(
           views.some((view) => {
             const items = eventsIn(model, GRAMMAR, view.draft).map(({ entry }) => entry.item);
@@ -698,7 +713,7 @@ describe("the renderer's invariants", () => {
         );
       });
 
-      test("each control of a card is one row, alone on its line, opening on its own emoji, or the chosen mark where the draft picks it, laid out by the one function", () => {
+      test("each control of a card is one row, alone on its line, opening on its own emoji, or, for an option the draft picks, the chosen mark, laid out by the one function", () => {
         fc.assert(
           fc.property(viewArb(model, settings), (view) => {
             const scene = sceneOf(view);
@@ -713,7 +728,7 @@ describe("the renderer's invariants", () => {
               return (
                 isDeepStrictEqual(
                   card.controls,
-                  cardControls(item, scene).map(({ control, mark }) => controlRow(control, mark)),
+                  cardControls(item, scene).map(({ control, mark, pad }) => controlRow(control, mark, pad)),
                 ) &&
                 // On the layout: one target per control, each its own key,
                 // its lead one mark and, for an option, its letter alone.
@@ -729,9 +744,12 @@ describe("the renderer's invariants", () => {
 
                   return (
                     target.chosen === picked &&
-                    isDeepStrictEqual(target.lead.slice(1), role === OPTION ? [name] : []) &&
-                    (target.lead[0] ?? "").trimEnd() === (picked ? settings.marks.chosen : ownEmoji(settings, item, part)) &&
-                    lines[starts[n] ?? -1] === `    ${leadText(target.lead)} ${spansText(target.text).split("\n")[0] ?? ""}`
+                    isDeepStrictEqual(
+                      target.mark,
+                      [shownMark(picked && role === OPTION ? settings.marks.chosen : ownEmoji(settings, item, part))].filter((each) => each !== ""),
+                    ) &&
+                    isDeepStrictEqual(target.tail, role === OPTION ? [name] : []) &&
+                    lines[starts[n] ?? -1] === `    ${rowLeadText(target)}${spansText(target.text).split("\n")[0] ?? ""}`
                   );
                 })
               );
@@ -741,7 +759,31 @@ describe("the renderer's invariants", () => {
         );
       });
 
-      test("every row with a press, at every density, holds its lead inside its target: keyed by its site and item, its lead's parts none empty, written at the start of the row's own line", () => {
+      test("no row but an option the draft picks opens on the chosen mark, unless its own emoji is that mark, and every option the draft picks does, and is chosen", () => {
+        fc.assert(
+          fc.property(viewArb(model, settings), (view) => {
+            const scene = sceneOf(view);
+
+            return view.board.items.every((item) => {
+              const queued = queuedOn(model, view.board, view, item.id).map((each) => each.event);
+
+              return render(item, "card", scene).controls.every((target) => {
+                const part = partOf(target, item.id);
+                const isOption = roleOf(part).role === OPTION;
+                const picked = isPicked(model, queued, part);
+                const onMark = target.mark[0] === settings.marks.chosen;
+
+                return isOption && picked
+                  ? onMark && target.chosen
+                  : !onMark || ownEmoji(settings, item, part) === settings.marks.chosen;
+              });
+            });
+          }),
+          RUNS,
+        );
+      });
+
+      test("every row with a press, at every density, holds its lead inside its target: keyed by its site and item, no part of its lead empty, its lead and its text's first line its own line, past the card's indent for a control", () => {
         fc.assert(
           fc.property(viewArb(model, settings), (view) => {
             const scene = sceneOf(view);
@@ -755,9 +797,9 @@ describe("the renderer's invariants", () => {
                 return targetsOf(layout).every(
                   (target, n) =>
                     target.key.startsWith(`${SITE}.item-${item.id}`) &&
-                    target.lead.length > 0 &&
-                    target.lead.every((part) => part !== "") &&
-                    (lines[starts[n] ?? -1] ?? "").trimStart().startsWith(`${leadText(target.lead).trimStart()} `),
+                    leadOf(target).every((part) => part !== "") &&
+                    lines[starts[n] ?? -1] ===
+                      `${" ".repeat(n === 0 ? 0 : LAYOUT.cardIndent)}${rowLeadText(target)}${spansText(target.text).split("\n")[0] ?? ""}`,
                 );
               }),
             );
@@ -779,7 +821,7 @@ describe("the renderer's invariants", () => {
                 line !== undefined &&
                 card !== undefined &&
                 isDeepStrictEqual(card.head, line.head) &&
-                isDeepStrictEqual(line.head.lead, chip.head.lead) &&
+                isDeepStrictEqual(leadOf(line.head), leadOf(chip.head)) &&
                 isDeepStrictEqual(line.head.press, chip.head.press) &&
                 isDeepStrictEqual(line.head.text.slice(0, chip.head.text.length), chip.head.text) &&
                 chip.lines.length === 0 &&
@@ -815,4 +857,119 @@ describe("the renderer's invariants", () => {
     expect(texts[1]?.startsWith(texts[0] ?? "-")).toBe(true);
     expect(texts[2]?.startsWith(texts[1] ?? "-")).toBe(true);
   });
+});
+
+/** The settings with the emoji of each control `chosen` names, and of the answer in words where it names `answer`, set to `emoji`. */
+const withEmoji = (settings: RenderSettings, chosen: (name: string) => boolean, emoji: string): RenderSettings => ({
+  ...settings,
+  controls: Object.fromEntries(Object.entries(settings.controls).map(([name, control]) => [name, chosen(name) ? { ...control, emoji } : control])),
+  answer: chosen("answer") ? { ...settings.answer, emoji } : settings.answer,
+});
+
+/** Settings with each control's emoji empty in turn, the answer in words' with the control `answer`, and with every one empty. */
+const EMPTIED = MODELS.flatMap(({ name, model, settings }) => [
+  ...Object.keys(settings.controls)
+    .toSorted()
+    .map((control) => ({ name: `${name}, ${control}'s emoji empty`, model, settings: withEmoji(settings, (each) => each === control, ""), every: false })),
+  { name: `${name}, every control's emoji empty`, model, settings: withEmoji(settings, () => true, ""), every: true },
+]);
+
+/** Settings whose marks differ in width: a chosen mark 1 cell wide, one 4 cells wide, and every other control's emoji 1 cell wide. */
+const WIDENED = MODELS.flatMap(({ name, model, settings }) => [
+  { name: `${name}, a chosen mark 1 cell wide`, model, settings: { ...settings, marks: { ...settings.marks, chosen: "*" } } },
+  { name: `${name}, a chosen mark 4 cells wide`, model, settings: { ...settings, marks: { ...settings.marks, chosen: "👉👉" } } },
+  {
+    name: `${name}, every other control's emoji 1 cell wide`,
+    model,
+    settings: withEmoji(settings, (each) => Object.keys(settings.controls).toSorted().indexOf(each) % 2 === 0, "*"),
+  },
+]);
+
+/** The cells a card's row's mark and the pad after it take, none for a row with no lead: one width for every row of a card. */
+const markCells = (target: Target): number => cellWidth(target.mark[0] ?? "") + target.pad;
+
+/**
+ * The cells a card's mark column takes, worked out from the settings
+ * alone: the widest of its rows' own emojis and, on a card with an
+ * option, the chosen mark, a mark only of white space counting as none.
+ */
+const columnOf = (settings: RenderSettings, item: Item, card: Layout): number => {
+  const parts = card.controls.map((target) => partOf(target, item.id));
+  const chosen = parts.some((part) => roleOf(part).role === OPTION) ? [settings.marks.chosen] : [];
+
+  return widestCells([...parts.map((part) => ownEmoji(settings, item, part)), ...chosen].map((mark) => (mark.trim() === "" ? "" : mark)));
+};
+
+/** Each card a view draws, beside the same card drawn with no draft. */
+const comparedOf = (view: RenderView<ItemShape>) => {
+  const scene = sceneOf(view);
+  const unpicked = sceneOf({ ...view, draft: "" });
+
+  return view.board.items.map((item) => ({ item, card: render(item, "card", scene), plain: render(item, "card", unpicked) }));
+};
+
+/** Whether a card and the same card drawn with no draft hold the same rows, so the one can be laid over the other. */
+const sameRows = (card: Layout, plain: Layout): boolean =>
+  isDeepStrictEqual(
+    card.controls.map((target) => target.key),
+    plain.controls.map((target) => target.key),
+  );
+
+describe("an empty emoji", () => {
+  for (const { name, model, settings, every } of EMPTIED) {
+    describe(`over ${name}`, () => {
+      test("the random views draw a card with a row whose emoji is empty and, where only one is empty, beside a row with an emoji, unless that control only ever stands alone on its card", () => {
+        const cards = fc.sample(viewArb(model, settings), { numRuns: 300, seed: 1 }).flatMap((view) => {
+          const scene = sceneOf(view);
+
+          return view.board.items.map((item) => render(item, "card", scene).controls);
+        });
+        const withLeadless = cards.filter((controls) => controls.some((target) => leadOf(target).length === 0));
+
+        expect(withLeadless.length).toBeGreaterThan(0);
+        expect(every ? withLeadless.some((controls) => controls.some((target) => target.chosen)) : true).toBe(true);
+        expect(
+          every
+            ? withLeadless.some((controls) => controls.every((target) => leadOf(target).length === 0))
+            : withLeadless.some((controls) => controls.some((target) => leadOf(target).length > 0)) ||
+                withLeadless.every((controls) => controls.length === 1),
+        ).toBe(true);
+      });
+    });
+  }
+});
+
+describe("a card's mark column", () => {
+  for (const { name, model, settings } of [...EMPTIED, ...WIDENED]) {
+    describe(`over ${name}`, () => {
+      test("the random views compare a card the draft picks an option of with the same card unpicked, and most cards hold the same rows with the draft and without", () => {
+        const compared = fc.sample(viewArb(model, settings), { numRuns: 300, seed: 1 }).flatMap(comparedOf);
+        const same = compared.filter(({ card, plain }) => sameRows(card, plain));
+
+        expect(same.some(({ item, card }) => card.controls.some((target) => target.chosen && roleOf(partOf(target, item.id)).role === OPTION))).toBe(true);
+        expect(same.length).toBeGreaterThan(compared.length / 2);
+      });
+
+      test("no lead holds an empty part; a card's rows open their tails and labels past one column, as wide as its widest own emoji and, with an option, the chosen mark; a card with no emoji starts its labels at the row's start; and a pick moves no text", () => {
+        fc.assert(
+          fc.property(viewArb(model, settings), (view) =>
+            comparedOf(view).every(
+              ({ item, card, plain }) =>
+                DENSITIES.every((density) =>
+                  targetsOf(render(item, density, sceneOf(view))).every((target) => leadOf(target).every((part) => part !== "")),
+                ) &&
+                card.controls.every((target) => markCells(target) === columnOf(settings, item, card)) &&
+                (card.controls.some((target) => leadOf(target).length > 0) || card.controls.every((target) => rowLeadText(target) === "")) &&
+                (!sameRows(card, plain) ||
+                  isDeepStrictEqual(
+                    card.controls.map((target) => cellWidth(rowLeadText(target))),
+                    plain.controls.map((target) => cellWidth(rowLeadText(target))),
+                  )),
+            ),
+          ),
+          RUNS,
+        );
+      });
+    });
+  }
 });

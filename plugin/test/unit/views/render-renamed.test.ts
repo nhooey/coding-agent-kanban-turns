@@ -87,9 +87,10 @@ describe("the fixture model with other names", () => {
 
   test("marks what the draft queues by the model's own words, with the settings' own words and separators", () => {
     expect(drawn(1, { ...VIEW, draft: "1 ring" })[2]).toBe(
-      ["● ⏰ №1 Wake the build · me · on hold — ring", "    👉 Ring", "    🤖 To bot", "    💬 Remark"].join("\n"),
+      ["● ⏰ №1 Wake the build · me · on hold — ring", "    🔔 Ring", "    🤖 To bot", "    💬 Remark"].join("\n"),
     );
     expect(drawn(3, { ...VIEW, draft: "3.B" })[1]).toBe("● 🤔 №3 Which cache · me · on hold — B");
+    expect(drawn(3, { ...VIEW, draft: "3.B" })[2]?.split("\n")[2]).toBe(`    ${RENAMED_SETTINGS.marks.chosen} B Memory`);
   });
 
   test("names a link whose target's status unblocks the item with a warning by the model's released name, its label and its warning mark from the settings", () => {
