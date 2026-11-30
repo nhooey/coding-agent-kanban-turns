@@ -85,7 +85,7 @@ What is better refactored by the node that rewrites it stays in [items-events-vi
 - the spec's build step, `tools/spec/load.ts`, split by section, in [item-model-in-spec](../../items-events-views/closed/item-model-in-spec.md);
 - the pane's state module, split by part, in [pane-view-state](../../items-events-views/open/pane-view-state.md);
 - the artefacts layer's `gh` reader made the link target `github`'s status reader, in [harness-observations-as-events](../../items-events-views/closed/harness-observations-as-events.md);
-- the decisions the hooks' drawing modules still hold, listed in [hooks-split-by-concern](../closed/hooks-split-by-concern.md)'s table, moved into the core or deleted with their drawing, in [item-renderer-densities](../../items-events-views/open/item-renderer-densities.md) for an item's box and a reply's cut lists, and [pane-facet-tree](../../items-events-views/open/pane-facet-tree.md) for the pane's branches and turns;
+- the decisions the hooks' drawing modules still hold, listed in [hooks-split-by-concern](../closed/hooks-split-by-concern.md)'s table, moved into the core or deleted with their drawing, in [item-renderer-densities](../../items-events-views/closed/item-renderer-densities.md) for an item's box and a reply's cut lists, and [pane-facet-tree](../../items-events-views/open/pane-facet-tree.md) for the pane's branches and turns;
 - the 1,100 lines of settlers in `items/outstanding.ts`, which aren't tidied at all: [reply-prose-readers-retired](../../items-events-views/open/reply-prose-readers-retired.md) deletes them, with the lists and their readers.
 
 ## What the model's plan waits on
@@ -95,7 +95,7 @@ What is better refactored by the node that rewrites it stays in [items-events-vi
 | [item-model-in-spec](../../items-events-views/closed/item-model-in-spec.md)                         | [compatibility-code-deleted](../closed/compatibility-code-deleted.md) | the spec it extends has no alias and no untaught kind  |
 | [item-event-reducer](../../items-events-views/open/item-event-reducer.md)                         | [core-folders-are-layers](../closed/core-folders-are-layers.md) | the fold lands in the items layer, under the check     |
 | [item-tool-declares-events](../../items-events-views/open/item-tool-declares-events.md)           | [hooks-split-by-concern](../closed/hooks-split-by-concern.md)       | the tool's handler lands in the tools' module          |
-| [item-renderer-densities](../../items-events-views/open/item-renderer-densities.md)               | [hooks-split-by-concern](../closed/hooks-split-by-concern.md)       | the renderer's elements land in a module of their own  |
+| [item-renderer-densities](../../items-events-views/closed/item-renderer-densities.md)               | [hooks-split-by-concern](../closed/hooks-split-by-concern.md)       | the renderer's elements land in a module of their own  |
 | [reply-prose-readers-retired](../../items-events-views/open/reply-prose-readers-retired.md)       | [unused-exports-checked](unused-exports-checked.md)       | the check says what the deletion orphans               |
 
 ## Open questions

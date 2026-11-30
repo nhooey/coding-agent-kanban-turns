@@ -15,7 +15,7 @@ An action the harness or a classifier refused the agent is the same case with on
 
 - **A command is a field, and its control is the item's `start`.**
   An item that asks the person to run a command holds the command as a field of its own, which the item tool's `raise` carries.
-  Its card draws the item's `start` control as the command's: one line, opening on its emoji, in the one control shape of [the renderer](item-renderer-densities.md).
+  Its card draws the item's `start` control as the command's: one line, opening on its emoji, in the one control shape of [the renderer](../closed/item-renderer-densities.md).
   A press writes the pick into the draft as every press does ([pane-view-state](pane-view-state.md)), and this pick's text is the command itself.
 - **`!` by default.**
   The line is `! <cmd>`, so it runs in the prompt's shell mode and its output lands in the conversation, where the agent reads it.

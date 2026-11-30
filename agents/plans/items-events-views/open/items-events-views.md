@@ -157,7 +157,7 @@ This plan's nodes wait on them across the two plans:
 
 - [item-model-in-spec](../closed/item-model-in-spec.md) on [compatibility-code-deleted](../../items-events-views-refactor/closed/compatibility-code-deleted.md);
 - [item-event-reducer](item-event-reducer.md) on [core-folders-are-layers](../../items-events-views-refactor/closed/core-folders-are-layers.md);
-- [item-tool-declares-events](item-tool-declares-events.md) and [item-renderer-densities](item-renderer-densities.md) on [hooks-split-by-concern](../../items-events-views-refactor/closed/hooks-split-by-concern.md);
+- [item-tool-declares-events](item-tool-declares-events.md) and [item-renderer-densities](../closed/item-renderer-densities.md) on [hooks-split-by-concern](../../items-events-views-refactor/closed/hooks-split-by-concern.md);
 - [reply-prose-readers-retired](reply-prose-readers-retired.md) on [unused-exports-checked](../../items-events-views-refactor/open/unused-exports-checked.md).
 
 What is better refactored by the node that rewrites it is named there, under **Refactored as it goes**: the spec's build step by section in [item-model-in-spec](../closed/item-model-in-spec.md), the pane's state module in [pane-view-state](pane-view-state.md), and the `gh` reader's move to the artefacts layer in [harness-observations-as-events](../closed/harness-observations-as-events.md).
@@ -169,7 +169,7 @@ Then, each `needs` the ones it builds on:
 - [item-event-reducer](item-event-reducer.md): the fold over the log.
 - [item-tool-declares-events](item-tool-declares-events.md): the item tool.
 - [item-reference-grammar](../closed/item-reference-grammar.md): `12.B` and the person's other references.
-- [item-renderer-densities](item-renderer-densities.md): the one renderer, at chip, line and card density.
+- [item-renderer-densities](../closed/item-renderer-densities.md): the one renderer, at chip, line and card density.
 - [pane-view-state](pane-view-state.md): the facet order, the folds, the draft and the focus in the pane's one state.
 - [pane-facet-tree](pane-facet-tree.md): the tree, and the count line as its first level.
 - [reply-refers-to-items](reply-refers-to-items.md): the prose's links to items.
@@ -196,7 +196,7 @@ Each node below is superseded by the part that holds what it described:
 | [items-of-every-list](../../pane-every-list/closed/items-of-every-list.md)                              | [item-event-reducer](item-event-reducer.md)           | items come from the fold, never from a reply's lists                                                       |
 | [kanban-skill-list-answers](../../pane-every-list/closed/kanban-skill-list-answers.md)                  | [item-reference-grammar](../closed/item-reference-grammar.md)   | a settling word is the word of a transition the person may fire                                            |
 | [answers-grouped-by-turn-and-list](../../pane-every-list/closed/answers-grouped-by-turn-and-list.md)    | [item-reference-grammar](../closed/item-reference-grammar.md)   | one line per item, its context in parentheses kept                                                         |
-| [list-actions](../../pane-every-list/closed/list-actions.md)                                            | [item-renderer-densities](item-renderer-densities.md) | a card's controls come from the transition table                                                           |
+| [list-actions](../../pane-every-list/closed/list-actions.md)                                            | [item-renderer-densities](../closed/item-renderer-densities.md) | a card's controls come from the transition table                                                           |
 | [pane-turn-sections](../../pane-every-list/closed/pane-turn-sections.md)                                | [pane-facet-tree](pane-facet-tree.md)                 | state and turn are 2 facets among several                                                                  |
 | [pane-decide-filters](../../pane-every-list/closed/pane-decide-filters.md)                              | [pane-facet-tree](pane-facet-tree.md)                 | a filter that's off is a folded node, which shows its count                                                |
 | [pane-list-filters](../../pane-every-list/closed/pane-list-filters.md)                                  | [pane-facet-tree](pane-facet-tree.md)                 | the same, for every facet                                                                                  |

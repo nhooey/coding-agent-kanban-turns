@@ -1,6 +1,7 @@
 ---
 title: One renderer draws an item as a chip, a line or a card, its marks from the spec and its controls from the transition table
-state: approved
+state: implemented
+implemented-by: items-events-views-build
 kind: implementation
 part-of: items-events-views
 needs: [item-event-reducer, hooks-split-by-concern]
@@ -27,7 +28,7 @@ touches: [plugin/src/views/, plugin/src/items/, plugin/src/protocol/, plugin/hoo
   The summary and the body as text, with their code spans; an actor as its class's label, `you`, `agent` or the external's name; a link as its status clause; a question's `response` as its options.
   The card draws the item's fields, in the item's order, and no field is copied into another shape first.
 - **The controls come from the transition table.**
-  A card draws one control for each of the spec's `controls` whose event the person may fire on the item, as [the fold](item-event-reducer.md)'s guards say, in the spec's order.
+  A card draws one control for each of the spec's `controls` whose event the person may fire on the item, as [the fold](../open/item-event-reducer.md)'s guards say, in the spec's order.
   The guards are asked of the item as the log has it, so a queued item, drawn in the state its pending event gives it, keeps the controls it had, and its pick is changed or taken back with one press.
   A press gives what its row stands for, and nothing else: the renderer writes no draft and sends nothing.
   `Press` is one of:
@@ -50,7 +51,7 @@ touches: [plugin/src/views/, plugin/src/items/, plugin/src/protocol/, plugin/hoo
   A take-back reaches answers the fold didn't read, so what shows picked after one can be a pick the fold read nowhere before: after `1.A` then `1.{A,C}`, a press on A leaves `1.C`, and C shows picked though the fold read only A before.
   A press on an option the draft picks takes the answer's words back with it, `2: fine`, then B, then B again leaving the draft empty; while a closed item's reopen is queued, its card offers Reopen alone, the one control a closed item has; and once a note is queued, the note's row is its take-back.
   A row the draft picks says so, `chosen`, and the renderer decides what its press is.
-  A person's control the spec's guards let them fire is offered even where it changes nothing, `↪️ To agent` on a task the agent already owns among them: the guard on `assign` is [the fold](item-event-reducer.md)'s to tighten, and the card follows it with no change of its own.
+  A person's control the spec's guards let them fire is offered even where it changes nothing, `↪️ To agent` on a task the agent already owns among them: the guard on `assign` is [the fold](../open/item-event-reducer.md)'s to tighten, and the card follows it with no change of its own.
 - **One shape for every control.**
   Each control is a line of its own that opens on its emoji, then its label, and a card's controls are a column of such lines, whatever the item's kind:
 
@@ -86,12 +87,12 @@ touches: [plugin/src/views/, plugin/src/items/, plugin/src/protocol/, plugin/hoo
     Its `resolve` gives one control per option in place of one for the transition, each in the shape above, with the option's ➕ and ➖ lines under its row as part of the same target.
     A field for an answer in words follows where `picks` allows it, as a note's row follows a task's controls.
   - **An item that blocks the agent** carries that in its status clause, and the tree sorts it first.
-  - **An item being reassessed** is drawn dim, at line density whatever density it's asked for, a chip's and a card's alike, with the clause `being reassessed` and no control, wherever it's drawn ([reassess-holds-items-until-done](reassess-holds-items-until-done.md)).
+  - **An item being reassessed** is drawn dim, at line density whatever density it's asked for, a chip's and a card's alike, with the clause `being reassessed` and no control, wherever it's drawn ([reassess-holds-items-until-done](../open/reassess-holds-items-until-done.md)).
 
   The renderer looks each up by its name in a table whose keys are the spec's `special` entries, and has no other branch on what an item is.
 - **A pending event is drawn the same everywhere.**
   A control the draft picks, an option or any other, has its emoji turned to the chosen mark, `marks.chosen`, and the item's status clause says what is queued, `queued: B` or `queued: done`.
-  Both come from the parse of the draft's text, [the grammar](../closed/item-reference-grammar.md)'s `eventsOf`, and from nothing a press stored, so a line the person edits or deletes by hand changes the marks as a press does.
+  Both come from the parse of the draft's text, [the grammar](item-reference-grammar.md)'s `eventsOf`, and from nothing a press stored, so a line the person edits or deletes by hand changes the marks as a press does.
 - **Every drawing is live.**
   The renderer takes the item as the fold has it, so an old reply's row for an item since closed is dim and carries its resolution, `answered B`.
 - **The status clause** names what the item's links point at, with the target's live state: `blocked by #12`, `blocked by shell:b3f1 (running)`, `frees #14`, `about github:o/r#12 (open)`.

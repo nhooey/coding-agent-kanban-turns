@@ -22,7 +22,7 @@ touches: [plugin/hooks/, plugin/src/protocol/tools.ts, plugin/src/transcript/cla
 - **What the tool refuses on top of the table.**
   A `raise` owned by `external` with no link that has a watch rule, since nothing could ever close it, is the tool's own rule; a preset's `requires` unmet, such as an approval with none of an `about` link, a `frees` and the refused call's text, and an agent's `resolve` on an item it doesn't own, except `assume`, a resolve citing the item owner's prompt, and the raiser's resolve of a task as `done` citing evidence, are not: `step` refuses them, and the tool's verdict on them is `step`'s.
 - **The result.**
-  Plain text: each accepted event's item at line density, with its id, as [the renderer](item-renderer-densities.md) writes a line as text, then each refusal.
+  Plain text: each accepted event's item at line density, with its id, as [the renderer](../closed/item-renderer-densities.md) writes a line as text, then each refusal.
   A transcript read without the plugin shows the items there.
 - **A call with no events gives the board:** every item that isn't closed, at line density, grouped by owner, which is how the agent reads the ids back after a compaction.
   After a compaction the plugin also adds the board to the next prompt's context, since the log is read from the file and the model's context doesn't hold it.

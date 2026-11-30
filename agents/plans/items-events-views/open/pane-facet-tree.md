@@ -54,7 +54,7 @@ touches: [plugin/src/pane/, plugin/hooks/, plugin/defaults/config.yaml, plugin/s
 - **Folding is the filter.**
   There is no filter row: a node the person folds is a filter turned off, with its count on it.
 - **What an item is drawn as.**
-  A card where the person has a control on it and it isn't closed, and a line everywhere else, by [the renderer](item-renderer-densities.md).
+  A card where the person has a control on it and it isn't closed, and a line everywhere else, by [the renderer](../closed/item-renderer-densities.md).
   A closed item's line opens to its card on a click, where `reopen` is its control.
 - **Order within a node.**
   The items that block the agent first, as the spec's `special.blocks-agent` says, then the newest.

@@ -265,7 +265,7 @@ Every transition the person may fire has one control, as [list-moves-fit-transit
 - **An observer resolves a task alone**, since an observation never answers a question.
   An `AskUserQuestion`'s answer, which [harness-observations-as-events](harness-observations-as-events.md) records as a question raised and resolved in one, is the person's own text, so its `resolve` is the user's, citing the record, and open question 11 in [the end state](../open/items-events-views.md) needs no observer on a question.
 - **The person's bare words after an id** are a note on a task and an answer on a question, as each kind's `words` says, so the person's `note` is on a task alone and the `note` control's words never meet a question's.
-  `note` fires from `open` and `active`, so a closed item offers the person `reopen` alone, as [item-renderer-densities](../open/item-renderer-densities.md) holds.
+  `note` fires from `open` and `active`, so a closed item offers the person `reopen` alone, as [item-renderer-densities](item-renderer-densities.md) holds.
 - **Each `special` entry reads what its name or its `field` says**: `options` reads the item's `response`; `blocks-agent` reads the derived field of its name, an open item that an open item an agent owns is `blocked-by`, by the `linked-from` primitive; and `reassessing` reads the derived field of its name.
 - **`reassess`** is typed as the command of its name, so its control has no word of its own and shares none with a command.
 

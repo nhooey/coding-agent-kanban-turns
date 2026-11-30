@@ -29,7 +29,7 @@ This node moves them in, in the shape the item model gives them.
   What is queued is `eventsOf(draft)`, the prompt box's text parsed by [the grammar](../closed/item-reference-grammar.md)'s one parser, on every change to that text.
   Nothing is stored on a click, and no second copy of the picks is kept: there is the text, and its parse.
 - **A press writes a line.**
-  A control's press is an event to `step`, which returns one effect, fill the prompt with what the draft's writer gives for [the renderer](item-renderer-densities.md)'s press, the board as the log has it beside it; the prompt's change comes back as the draft, and the parse of the new text is what's queued.
+  A control's press is an event to `step`, which returns one effect, fill the prompt with what the draft's writer gives for [the renderer](../closed/item-renderer-densities.md)'s press, the board as the log has it beside it; the prompt's change comes back as the draft, and the parse of the new text is what's queued.
   - An event, or an answer asked for in words, is written with `pressed(draft, entry, { board })`: a press the fold would refuse on its item writes nothing, and the footer names the refusal's reason.
   - A press on a row already picked takes it back: a control's or a note's with `withoutEvent(draft, entry, { board })` for each entry the row stands for, an option's with `withoutLetter(draft, item, letter, { board })`, and the answer in words' with `withoutAnswerWords(draft, item, { board })`.
 - **A take-back that fell short is said.**

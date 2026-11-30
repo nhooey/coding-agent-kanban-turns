@@ -51,15 +51,15 @@ It's split before they start, so the item tool, the renderer and the tree each l
   | The pane's open count, open and queued, and what reads it: the answered count, `Nothing open`     | `pane.tsx`          | [pane-facet-tree](../../items-events-views/open/pane-facet-tree.md), a node's count and the footer's pending events |
   | A branch's top margin, none for the first while items are open                                    | `pane.tsx`          | [pane-facet-tree](../../items-events-views/open/pane-facet-tree.md), the tree's nodes |
   | A turn group's top margin, none for a branch's first                                              | `pane-sections.tsx` | [pane-facet-tree](../../items-events-views/open/pane-facet-tree.md), the tree's nodes |
-  | Which list's boxes go in a cut list's place, by its header, and none for a list with no items     | `reply.tsx`         | [item-renderer-densities](../../items-events-views/open/item-renderer-densities.md), the cards under a reply |
-  | A Done item's settlement and note, by `isDone`, and no note's press once it's Done                | `item-box.tsx`      | [item-renderer-densities](../../items-events-views/open/item-renderer-densities.md), a closed item's line and its controls |
-  | Whether an item's notes field takes the focus, by the ref `✏️ Add a note` opened the pane at      | `item-box.tsx`      | [item-renderer-densities](../../items-events-views/open/item-renderer-densities.md), a card's controls |
-  | Whether an option or an action is chosen or sent                                                  | `answers.tsx`       | [item-renderer-densities](../../items-events-views/open/item-renderer-densities.md), a pending event drawn the same everywhere |
-  | A separator only where there's something to part: after a line's prefix, before an option's consequence | `answers.tsx`       | [item-renderer-densities](../../items-events-views/open/item-renderer-densities.md), one shape for every control |
+  | Which list's boxes go in a cut list's place, by its header, and none for a list with no items     | `reply.tsx`         | [item-renderer-densities](../../items-events-views/closed/item-renderer-densities.md), the cards under a reply |
+  | A Done item's settlement and note, by `isDone`, and no note's press once it's Done                | `item-box.tsx`      | [item-renderer-densities](../../items-events-views/closed/item-renderer-densities.md), a closed item's line and its controls |
+  | Whether an item's notes field takes the focus, by the ref `✏️ Add a note` opened the pane at      | `item-box.tsx`      | [item-renderer-densities](../../items-events-views/closed/item-renderer-densities.md), a card's controls |
+  | Whether an option or an action is chosen or sent                                                  | `answers.tsx`       | [item-renderer-densities](../../items-events-views/closed/item-renderer-densities.md), a pending event drawn the same everywhere |
+  | A separator only where there's something to part: after a line's prefix, before an option's consequence | `answers.tsx`       | [item-renderer-densities](../../items-events-views/closed/item-renderer-densities.md), one shape for every control |
 
   Two things there that look like conditions are none: `hasOptions(item)` before an option's press narrows the item's type for `answer`, and the space after an action's lead is drawn always, joining two pieces of one line.
 
-- **The table that picks an answer's view by a list's feedback,** `ANSWER_VIEWS`, moves with the reply's and the pane's elements, and goes when [item-renderer-densities](../../items-events-views/open/item-renderer-densities.md) draws every control by one function.
+- **The table that picks an answer's view by a list's feedback,** `ANSWER_VIEWS`, moves with the reply's and the pane's elements, and goes when [item-renderer-densities](../../items-events-views/closed/item-renderer-densities.md) draws every control by one function.
 - **Nothing changes from outside.**
   The hooks, tools and commands register under the same names, in the same order.
   `claude plugin validate` lists the two `command.run` hooks as gating hooks without a `.catch`, since its scanner follows a hook named by an identifier only within the registering file; they answer their own command as before.

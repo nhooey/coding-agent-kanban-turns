@@ -40,7 +40,7 @@ The third meets both, and by construction: prose that holds only an id has nothi
   `#12` in a reply's prose is a reference when the log holds item 12 and it stands outside a link, a code span, a code block and `owner/repo#12` (open question 2 in [the end state](items-events-views.md)).
   A parser over the reply's blocks finds the references, with no regular expression over the raw text.
 - **Drawn as a chip, and a link.**
-  Each reference is drawn as the item's chip by [the renderer](item-renderer-densities.md), its mark, its glyph, its id and its summary, live: a reference to an item since closed is dim and says how it closed.
+  Each reference is drawn as the item's chip by [the renderer](../closed/item-renderer-densities.md), its mark, its glyph, its id and its summary, live: a reference to an item since closed is dim and says how it closed.
   A click opens the pane with the keyboard at the item, every node on its path opened.
 - **The cards under a reply.**
   Under a reply's text, the plugin draws the card of each item the reply refers to that the person has a control on and that isn't closed, in the order of their first references, each once.
