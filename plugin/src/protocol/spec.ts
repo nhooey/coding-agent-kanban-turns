@@ -78,6 +78,634 @@ export const SPEC = {
       "feedback": "options"
     }
   },
+  "item": {
+    "kinds": {
+      "task": {
+        "glyph": "☐",
+        "states": [
+          "open",
+          "active",
+          "closed"
+        ],
+        "outcomes": [
+          "done",
+          "dropped",
+          "failed",
+          "transferred",
+          "superseded",
+          "withdrawn"
+        ],
+        "words": "note"
+      },
+      "question": {
+        "glyph": "?",
+        "states": [
+          "open",
+          "closed"
+        ],
+        "outcomes": [
+          "answered",
+          "assumed",
+          "withdrawn",
+          "superseded"
+        ],
+        "words": "answer"
+      }
+    },
+    "presets": {
+      "decision": {
+        "kind": "question",
+        "glyph": "🧠",
+        "defaults": {
+          "owner": "user"
+        }
+      },
+      "approval": {
+        "kind": "question",
+        "glyph": "🔑",
+        "defaults": {
+          "owner": "user",
+          "response": {
+            "picks": "one",
+            "options": [
+              {
+                "letter": "A",
+                "name": "Yes"
+              },
+              {
+                "letter": "B",
+                "name": "No"
+              }
+            ]
+          }
+        },
+        "requires": {
+          "any-of": [
+            "about",
+            "frees",
+            "refused"
+          ]
+        }
+      },
+      "review": {
+        "kind": "task",
+        "glyph": "🔍",
+        "defaults": {
+          "owner": "user"
+        },
+        "requires": [
+          "about"
+        ]
+      }
+    },
+    "fields": {
+      "id": "id",
+      "kind": "kind",
+      "preset": "preset",
+      "summary": "text",
+      "body": "text",
+      "raised-by": "actor",
+      "raised-in": "turn",
+      "owner": "actor",
+      "state": "state",
+      "resolution": "resolution",
+      "response": "response",
+      "urgency": [
+        "now",
+        "turn-end"
+      ],
+      "refused": "text",
+      "links": "links"
+    },
+    "states": {
+      "open": {
+        "mark": "○",
+        "category": "open"
+      },
+      "active": {
+        "mark": "◐",
+        "category": "open"
+      },
+      "closed": {
+        "mark": "●",
+        "category": "closed"
+      }
+    },
+    "outcomes": {
+      "done": {
+        "payload": "none"
+      },
+      "dropped": {
+        "payload": "none"
+      },
+      "failed": {
+        "payload": "text"
+      },
+      "transferred": {
+        "payload": "link"
+      },
+      "superseded": {
+        "payload": "item"
+      },
+      "answered": {
+        "payload": "answer"
+      },
+      "assumed": {
+        "payload": "answer"
+      },
+      "withdrawn": {
+        "payload": "none"
+      }
+    },
+    "actors": [
+      "user",
+      "agent",
+      "external"
+    ],
+    "person": "user",
+    "events": {
+      "raise": {
+        "from": [],
+        "to": "open",
+        "by": [
+          "any"
+        ],
+        "args": {
+          "supersedes": "items",
+          "frees": "items"
+        },
+        "effects": [
+          "create",
+          {
+            "link-to": "supersedes",
+            "rel": "supersedes"
+          },
+          {
+            "link-from": "frees",
+            "rel": "blocked-by"
+          }
+        ]
+      },
+      "start": {
+        "from": [
+          "open"
+        ],
+        "to": "active",
+        "by": [
+          "owner"
+        ]
+      },
+      "pause": {
+        "from": [
+          "active"
+        ],
+        "to": "open",
+        "by": [
+          {
+            "role": "owner",
+            "when": {
+              "actor": [
+                "agent"
+              ]
+            }
+          }
+        ]
+      },
+      "assign": {
+        "from": [
+          "open",
+          "active"
+        ],
+        "to": "open",
+        "by": [
+          "owner",
+          "raiser",
+          "user"
+        ],
+        "args": {
+          "owner": "actor"
+        },
+        "effects": [
+          {
+            "set": "owner"
+          }
+        ]
+      },
+      "resolve": {
+        "from": [
+          "open",
+          "active"
+        ],
+        "to": "closed",
+        "by": [
+          {
+            "role": "owner",
+            "when": {
+              "actor": [
+                "agent"
+              ]
+            }
+          },
+          {
+            "role": "user",
+            "when": {
+              "outcome": [
+                "done",
+                "dropped",
+                "answered"
+              ]
+            }
+          },
+          {
+            "role": "observer",
+            "when": {
+              "kind": [
+                "task"
+              ]
+            }
+          },
+          {
+            "role": "raiser",
+            "when": {
+              "kind": [
+                "task"
+              ],
+              "outcome": [
+                "done"
+              ],
+              "evidence": true
+            }
+          }
+        ],
+        "when": {
+          "outcome": [
+            "done",
+            "dropped",
+            "failed",
+            "transferred",
+            "answered"
+          ]
+        },
+        "args": {
+          "outcome": "outcome",
+          "payload": "payload",
+          "words": "words",
+          "cites": "evidence"
+        },
+        "effects": [
+          {
+            "close-with": "outcome"
+          },
+          "note"
+        ]
+      },
+      "assume": {
+        "from": [
+          "open"
+        ],
+        "to": "closed",
+        "by": [
+          {
+            "role": "raiser",
+            "when": {
+              "actor": [
+                "agent"
+              ]
+            }
+          }
+        ],
+        "when": {
+          "kind": [
+            "question"
+          ],
+          "has-default": true
+        },
+        "effects": [
+          {
+            "close": "assumed"
+          }
+        ]
+      },
+      "withdraw": {
+        "from": [
+          "open",
+          "active"
+        ],
+        "to": "closed",
+        "by": [
+          {
+            "role": "raiser",
+            "when": {
+              "actor": [
+                "agent"
+              ]
+            }
+          },
+          {
+            "role": "user",
+            "when": {
+              "kind": [
+                "question"
+              ]
+            }
+          }
+        ],
+        "args": {
+          "words": "words"
+        },
+        "effects": [
+          {
+            "close": "withdrawn"
+          },
+          "note"
+        ]
+      },
+      "reopen": {
+        "from": [
+          "closed"
+        ],
+        "to": "open",
+        "by": [
+          "user",
+          {
+            "role": "owner",
+            "when": {
+              "actor": [
+                "agent"
+              ],
+              "kind": [
+                "task"
+              ]
+            }
+          }
+        ],
+        "effects": [
+          {
+            "unset": "resolution"
+          }
+        ]
+      },
+      "link": {
+        "from": [
+          "open",
+          "active"
+        ],
+        "by": [
+          {
+            "role": "raiser",
+            "when": {
+              "actor": [
+                "agent"
+              ]
+            }
+          },
+          {
+            "role": "owner",
+            "when": {
+              "actor": [
+                "agent"
+              ]
+            }
+          }
+        ],
+        "args": {
+          "link": "link"
+        },
+        "effects": [
+          "link"
+        ]
+      },
+      "note": {
+        "from": [
+          "open",
+          "active"
+        ],
+        "by": [
+          {
+            "role": "any",
+            "when": {
+              "actor": [
+                "agent",
+                "external"
+              ]
+            }
+          },
+          {
+            "role": "user",
+            "when": {
+              "kind": [
+                "task"
+              ]
+            }
+          }
+        ],
+        "args": {
+          "words": "words"
+        },
+        "effects": [
+          "note"
+        ]
+      },
+      "keep": {
+        "from": [
+          "open",
+          "active"
+        ],
+        "by": [
+          {
+            "role": "raiser",
+            "when": {
+              "actor": [
+                "agent"
+              ]
+            }
+          }
+        ],
+        "args": {
+          "words": "words"
+        },
+        "effects": [
+          "keep",
+          "note"
+        ]
+      },
+      "reassess": {
+        "scope": "session",
+        "by": [
+          "user"
+        ],
+        "covers": {
+          "category": "open",
+          "raised-by": "agent",
+          "watched": false
+        }
+      },
+      "observe": {
+        "from": [
+          "open",
+          "active"
+        ],
+        "by": [
+          "observer"
+        ],
+        "effects": [
+          "watch"
+        ]
+      }
+    },
+    "relations": {
+      "blocked-by": {
+        "to": [
+          "item",
+          "entity",
+          "artefact"
+        ],
+        "acyclic": true,
+        "inverse": "frees"
+      },
+      "supersedes": {
+        "to": [
+          "item"
+        ],
+        "acyclic": true,
+        "closes": {
+          "state": "closed",
+          "outcome": "superseded"
+        }
+      },
+      "about": {
+        "to": [
+          "entity",
+          "artefact"
+        ]
+      }
+    },
+    "derived": {
+      "blocked": {
+        "category": "open",
+        "any-link": "blocked-by",
+        "target": "open"
+      },
+      "ready": {
+        "state": "open",
+        "blocked": false
+      },
+      "new": {
+        "raised-in": "latest-turn"
+      },
+      "stale": {
+        "owner": "external",
+        "watch": "silent"
+      },
+      "watched": {
+        "watch": "any"
+      },
+      "queued": {
+        "pending-event": "accepted"
+      },
+      "reassessing": {
+        "covered-by": "reassess",
+        "turn": "running",
+        "unless": "keep"
+      },
+      "blocks-agent": {
+        "category": "open",
+        "linked-from": {
+          "rel": "blocked-by",
+          "owner": "agent",
+          "category": "open"
+        }
+      }
+    },
+    "facets": {
+      "owner": {
+        "of": "owner",
+        "by": "class",
+        "values": [
+          "user",
+          "agent",
+          "external"
+        ]
+      },
+      "state": {
+        "of": "state"
+      },
+      "kind": {
+        "of": "kind"
+      },
+      "preset": {
+        "of": "preset"
+      },
+      "turn": {
+        "of": "raised-in",
+        "order": "newest-first"
+      },
+      "urgency": {
+        "of": "urgency"
+      },
+      "blocked": {
+        "of": "blocked"
+      },
+      "queued": {
+        "of": "queued"
+      }
+    },
+    "controls": {
+      "done": {
+        "event": "resolve",
+        "args": {
+          "outcome": "done"
+        },
+        "word": "done"
+      },
+      "skip": {
+        "event": "resolve",
+        "args": {
+          "outcome": "dropped"
+        },
+        "word": "skip"
+      },
+      "start": {
+        "event": "start",
+        "word": "start"
+      },
+      "withdraw": {
+        "event": "withdraw",
+        "word": "withdraw"
+      },
+      "hand-over": {
+        "event": "assign",
+        "args": {
+          "owner": "agent"
+        },
+        "word": "to agent"
+      },
+      "reopen": {
+        "event": "reopen",
+        "word": "reopen"
+      },
+      "note": {
+        "event": "note",
+        "form": "words"
+      },
+      "reassess": {
+        "event": "reassess",
+        "command": "reassess"
+      }
+    },
+    "special": {
+      "options": {
+        "field": "response",
+        "reason": "each option of a question is a target of its own, so its resolve draws one control per option"
+      },
+      "blocks-agent": {
+        "reason": "an item that blocks the agent costs the most to leave, so it sorts first in its node"
+      },
+      "reassessing": {
+        "reason": "an item a pending reassess covers needs no action until it completes, so it has no controls and sits under one node ahead of the person's order"
+      }
+    }
+  },
   "options": {
     "pro": "➕",
     "con": "➖",

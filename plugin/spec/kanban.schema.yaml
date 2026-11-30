@@ -8,6 +8,7 @@ additionalProperties: false
 required:
   [
     lists,
+    item,
     options,
     commands,
     skill,
@@ -78,6 +79,248 @@ definitions:
         items: { $ref: "#/definitions/word" }
         uniqueItems: true
       from-last-line: { type: boolean }
+  # A name in the item model: a kind's, a state's, a verb's, a field's or
+  # any other the item section gives, in lowercase words and dashes.
+  item-name:
+    type: string
+    pattern: ^[a-z]+(-[a-z]+)*$
+  item-names:
+    type: array
+    items: { $ref: "#/definitions/item-name" }
+    minItems: 1
+    uniqueItems: true
+  # What a control's word may be: lowercase words, `to agent`.
+  phrase:
+    type: string
+    pattern: ^[a-z]+( [a-z]+)*$
+  # A category a state is in, and a link target's status is.
+  category: { enum: [open, closed] }
+  item-kind:
+    type: object
+    additionalProperties: false
+    required: [glyph, states, outcomes, words]
+    properties:
+      glyph: { $ref: "#/definitions/glyph" }
+      states: { $ref: "#/definitions/item-names" }
+      outcomes: { $ref: "#/definitions/item-names" }
+      words: { enum: [note, answer] }
+  preset:
+    type: object
+    additionalProperties: false
+    required: [kind, glyph]
+    properties:
+      kind: { $ref: "#/definitions/item-name" }
+      glyph: { $ref: "#/definitions/glyph" }
+      defaults:
+        type: object
+        propertyNames: { $ref: "#/definitions/item-name" }
+        additionalProperties: true
+      requires:
+        oneOf:
+          - { $ref: "#/definitions/item-names" }
+          - type: object
+            additionalProperties: false
+            required: [any-of]
+            properties:
+              any-of:
+                type: array
+                items: { $ref: "#/definitions/item-name" }
+                minItems: 2
+                uniqueItems: true
+  # The roles, each a relation between an event's actor and the item.
+  role: { enum: [any, owner, raiser, user, observer] }
+  # A condition's tests, each of which must hold.
+  condition:
+    type: object
+    additionalProperties: false
+    minProperties: 1
+    properties:
+      kind: { $ref: "#/definitions/item-names" }
+      outcome: { $ref: "#/definitions/item-names" }
+      actor: { $ref: "#/definitions/item-names" }
+      evidence: { const: true }
+      has-default: { const: true }
+  role-entry:
+    oneOf:
+      - { $ref: "#/definitions/role" }
+      - type: object
+        additionalProperties: false
+        required: [role, when]
+        properties:
+          role: { $ref: "#/definitions/role" }
+          when: { $ref: "#/definitions/condition" }
+  # The effects, each a primitive of the fold.
+  effect:
+    oneOf:
+      - enum: [create, link, note, keep, watch]
+      - type: object
+        additionalProperties: false
+        required: [set]
+        properties:
+          set: { $ref: "#/definitions/item-name" }
+      - type: object
+        additionalProperties: false
+        required: [unset]
+        properties:
+          unset: { $ref: "#/definitions/item-name" }
+      - type: object
+        additionalProperties: false
+        required: [close]
+        properties:
+          close: { $ref: "#/definitions/item-name" }
+      - type: object
+        additionalProperties: false
+        required: [close-with]
+        properties:
+          close-with: { $ref: "#/definitions/item-name" }
+      - type: object
+        additionalProperties: false
+        required: [link-to, rel]
+        properties:
+          link-to: { $ref: "#/definitions/item-name" }
+          rel: { $ref: "#/definitions/item-name" }
+      - type: object
+        additionalProperties: false
+        required: [link-from, rel]
+        properties:
+          link-from: { $ref: "#/definitions/item-name" }
+          rel: { $ref: "#/definitions/item-name" }
+  # A predicate's tests, each of which must hold; any other key is a
+  # derived field's name, with whether it holds.
+  predicate:
+    type: object
+    minProperties: 1
+    propertyNames: { $ref: "#/definitions/item-name" }
+    properties:
+      state: { $ref: "#/definitions/item-name" }
+      category: { $ref: "#/definitions/category" }
+      raised-by: { $ref: "#/definitions/item-name" }
+      owner: { $ref: "#/definitions/item-name" }
+      raised-in: { enum: [latest-turn] }
+      any-link: { $ref: "#/definitions/item-name" }
+      target: { $ref: "#/definitions/category" }
+      watch: { enum: [any, silent] }
+      pending-event: { enum: [accepted] }
+      covered-by: { $ref: "#/definitions/item-name" }
+      turn: { enum: [running] }
+      unless: { $ref: "#/definitions/item-name" }
+      linked-from:
+        type: object
+        additionalProperties: false
+        required: [rel]
+        properties:
+          rel: { $ref: "#/definitions/item-name" }
+          owner: { $ref: "#/definitions/item-name" }
+          category: { $ref: "#/definitions/category" }
+    additionalProperties: { type: boolean }
+    dependencies:
+      any-link: [target]
+      target: [any-link]
+      turn: [covered-by]
+      unless: [covered-by]
+  event:
+    type: object
+    additionalProperties: false
+    required: [by]
+    properties:
+      scope: { enum: [item, session] }
+      from:
+        type: array
+        items: { $ref: "#/definitions/item-name" }
+        uniqueItems: true
+      to: { $ref: "#/definitions/item-name" }
+      by:
+        type: array
+        items: { $ref: "#/definitions/role-entry" }
+        minItems: 1
+      when: { $ref: "#/definitions/condition" }
+      args:
+        type: object
+        propertyNames: { $ref: "#/definitions/item-name" }
+        additionalProperties:
+          enum: [outcome, payload, actor, items, link, words, evidence]
+      effects:
+        type: array
+        items: { $ref: "#/definitions/effect" }
+      covers: { $ref: "#/definitions/predicate" }
+    # An event about the session fires from no state and moves no item; one
+    # about an item names the states it fires from, none for one that
+    # creates it.
+    if:
+      type: object
+      required: [scope]
+      properties:
+        scope: { const: session }
+    then:
+      type: object
+      properties:
+        scope: true
+        by: true
+        when: true
+        args: true
+        effects: true
+        covers: true
+      additionalProperties: false
+    else:
+      type: object
+      required: [from]
+      not: { required: [covers] }
+  relation:
+    type: object
+    additionalProperties: false
+    required: [to]
+    properties:
+      to:
+        type: array
+        items: { enum: [item, entity, artefact] }
+        minItems: 1
+        uniqueItems: true
+      acyclic: { type: boolean }
+      inverse: { $ref: "#/definitions/item-name" }
+      closes:
+        type: object
+        additionalProperties: false
+        required: [state, outcome]
+        properties:
+          state: { $ref: "#/definitions/item-name" }
+          outcome: { $ref: "#/definitions/item-name" }
+  facet:
+    type: object
+    additionalProperties: false
+    required: [of]
+    properties:
+      of: { $ref: "#/definitions/item-name" }
+      by: { enum: [class] }
+      values: { $ref: "#/definitions/item-names" }
+      order: { enum: [newest-first] }
+  # A control is typed by exactly one of a word, its words alone or a
+  # command.
+  control:
+    type: object
+    additionalProperties: false
+    required: [event]
+    properties:
+      event: { $ref: "#/definitions/item-name" }
+      args:
+        type: object
+        propertyNames: { $ref: "#/definitions/item-name" }
+        additionalProperties: { type: string, minLength: 1 }
+      word: { $ref: "#/definitions/phrase" }
+      form: { enum: [words] }
+      command: { $ref: "#/definitions/word" }
+    oneOf:
+      - { type: object, required: [word] }
+      - { type: object, required: [form] }
+      - { type: object, required: [command] }
+  # Each special case is one the renderer or the tree looks up by name; it
+  # reads the derived field of its name, or the item field it names.
+  special:
+    type: object
+    additionalProperties: false
+    required: [reason]
+    properties:
+      field: { $ref: "#/definitions/item-name" }
+      reason: { type: string, minLength: 1 }
 properties:
   # The JSON copy's header, naming the file it's generated from.
   $comment: { type: string }
@@ -86,6 +329,105 @@ properties:
     propertyNames: { $ref: "#/definitions/word" }
     additionalProperties: { $ref: "#/definitions/list" }
     required: [decide]
+  item:
+    type: object
+    additionalProperties: false
+    required:
+      [
+        kinds,
+        presets,
+        fields,
+        states,
+        outcomes,
+        actors,
+        person,
+        events,
+        relations,
+        derived,
+        facets,
+        controls,
+        special,
+      ]
+    properties:
+      kinds:
+        type: object
+        propertyNames: { $ref: "#/definitions/item-name" }
+        additionalProperties: { $ref: "#/definitions/item-kind" }
+        minProperties: 1
+      presets:
+        type: object
+        propertyNames: { $ref: "#/definitions/item-name" }
+        additionalProperties: { $ref: "#/definitions/preset" }
+      fields:
+        type: object
+        propertyNames: { $ref: "#/definitions/item-name" }
+        additionalProperties:
+          oneOf:
+            - enum:
+                [
+                  id,
+                  kind,
+                  preset,
+                  text,
+                  actor,
+                  turn,
+                  state,
+                  resolution,
+                  response,
+                  links,
+                ]
+            - { $ref: "#/definitions/item-names" }
+      states:
+        type: object
+        propertyNames: { $ref: "#/definitions/item-name" }
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required: [mark, category]
+          properties:
+            mark: { $ref: "#/definitions/glyph" }
+            category: { $ref: "#/definitions/category" }
+      outcomes:
+        type: object
+        propertyNames: { $ref: "#/definitions/item-name" }
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required: [payload]
+          properties:
+            payload: { enum: [none, answer, text, link, item] }
+      actors: { $ref: "#/definitions/item-names" }
+      person: { $ref: "#/definitions/item-name" }
+      events:
+        type: object
+        propertyNames: { $ref: "#/definitions/item-name" }
+        additionalProperties: { $ref: "#/definitions/event" }
+      relations:
+        type: object
+        propertyNames: { $ref: "#/definitions/item-name" }
+        additionalProperties: { $ref: "#/definitions/relation" }
+      derived:
+        type: object
+        propertyNames: { $ref: "#/definitions/item-name" }
+        additionalProperties: { $ref: "#/definitions/predicate" }
+      facets:
+        type: object
+        propertyNames: { $ref: "#/definitions/item-name" }
+        additionalProperties: { $ref: "#/definitions/facet" }
+      controls:
+        type: object
+        propertyNames: { $ref: "#/definitions/item-name" }
+        additionalProperties: { $ref: "#/definitions/control" }
+      # The three cases drawn or ordered differently from the rest, and no
+      # fourth.
+      special:
+        type: object
+        additionalProperties: false
+        required: [options, blocks-agent, reassessing]
+        properties:
+          options: { $ref: "#/definitions/special" }
+          blocks-agent: { $ref: "#/definitions/special" }
+          reassessing: { $ref: "#/definitions/special" }
   options:
     type: object
     additionalProperties: false

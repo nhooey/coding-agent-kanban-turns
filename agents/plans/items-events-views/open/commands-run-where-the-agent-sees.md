@@ -33,7 +33,7 @@ An action the harness or a classifier refused the agent is the same case with on
   The agent checks the effect, and never the output alone: a push is done when origin has the sha, and a removal when the path is gone.
   A command whose target is already in that state, such as one that answers `not a working tree` or `branch not found`, resolves the item `done`, with a note that it was already so.
   The same holds with no run at all: the agent closes a task it raised by checking the state it asks for, and never waits for the person to write `done`.
-  It rests on the `resolve` rights in [the spec](item-model-in-spec.md) and [the item tool](item-tool-declares-events.md)'s refusals letting an item's raiser close it as `done` on evidence it cites, the bash output's record or its own check of the state.
+  It rests on the `resolve` rights in [the spec](../closed/item-model-in-spec.md) and [the item tool](item-tool-declares-events.md)'s refusals letting an item's raiser close it as `done` on evidence it cites, the bash output's record or its own check of the state.
 - **A `!` line fills only an empty draft.**
   `!` opens shell mode at the prompt's start alone.
   With text in the draft, the control does nothing, and its hint says to send or clear the draft first.
@@ -47,7 +47,7 @@ An action the harness or a classifier refused the agent is the same case with on
   The wrapper prints a high-level status line per step to the terminal, and writes the command's full output to a log file whose path the item holds.
   The card draws the wrapped command as the line the person runs.
 - **There, the start control is labelled Started.**
-  Nothing of the command is submitted, so the control writes the item's `start` as an ordinary pick, and it rests on `start` being a transition the person may fire with a control of its own in [the spec](item-model-in-spec.md).
+  Nothing of the command is submitted, so the control writes the item's `start` as an ordinary pick, and it rests on `start` being a transition the person may fire with a control of its own in [the spec](../closed/item-model-in-spec.md).
   The instructions teach what follows: on that event the agent arms a Monitor on the log's status lines, reads the log in detail only when it needs to, and resolves the item or reports when the run ends.
   The person never has to say it's done.
 - **A refused action draws Grant, Run it yourself and No.**

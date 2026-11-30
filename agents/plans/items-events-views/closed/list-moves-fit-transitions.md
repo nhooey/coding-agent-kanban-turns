@@ -10,7 +10,7 @@ implemented-by: items-events-views-build
 # Every move of an item between lists in the fixture transcripts is one event of the transition table, or a report names the verb it lacks
 
 The model says an item moving between lists is an unnamed event: Todo to Pending is `assign`, Pending to Done is `resolve`, and a Decide item that leaves is a `resolve` by the person.
-This check names the event behind every such move in real transcripts, against the transition table in [item-model-in-spec](../open/item-model-in-spec.md), before that node writes the table into the spec.
+This check names the event behind every such move in real transcripts, against the transition table in [item-model-in-spec](item-model-in-spec.md), before that node writes the table into the spec.
 It writes no code.
 
 ## What it does
@@ -49,4 +49,4 @@ A dated report, `agents/reports/<date>-list-moves-fit-transitions.md`, `state: c
 Checks:
 
 - the report exists and names a verb, or a misfit, for every move in the golden cases;
-- each misfit is answered by an edit to the transition table in [item-model-in-spec](../open/item-model-in-spec.md), in the commit that adds the report, or the report says why none is needed.
+- each misfit is answered by an edit to the transition table in [item-model-in-spec](item-model-in-spec.md), in the commit that adds the report, or the report says why none is needed.
