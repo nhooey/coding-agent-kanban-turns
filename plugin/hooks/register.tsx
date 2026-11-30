@@ -5,7 +5,7 @@
 // what sets one apart, how its items are answered and its actions' labels,
 // is the spec's and the settings' data. The pane opens by itself, without
 // the keyboard, at session start when items are open and when a reply
-// raises a new one; 💻 Kanban and the
+// raises a new one; 📋 Kanban and the
 // skill's count line above the prompt, and /answers, open it with the
 // keyboard. A click writes the item's reference, on a line of its own, into
 // the prompt draft and never sends it; only the pane's Submit sends a

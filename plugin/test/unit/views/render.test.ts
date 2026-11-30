@@ -136,7 +136,7 @@ describe("a task", () => {
         "    🚫 Skip",
         "    🚀 Start",
         "    🔀 To agent",
-        "    📝 Add a note",
+        "    💬 Add a note",
       ].join("\n"),
     );
   });
@@ -151,7 +151,7 @@ describe("a task", () => {
         "    ✅ Done",
         "    🚫 Skip",
         "    🔀 To agent",
-        "    📝 Add a note",
+        "    💬 Add a note",
       ].join("\n"),
     );
   });
@@ -168,7 +168,7 @@ describe("a task", () => {
 
   test("of the agent's, offers the person no start, which only its owner fires", () => {
     expect(textOf([task()], 1, "card")).toBe(
-      ["○ ☐ #1 Run the migration · agent", "    ✅ Done", "    🚫 Skip", "    🔀 To agent", "    📝 Add a note"].join("\n"),
+      ["○ ☐ #1 Run the migration · agent", "    ✅ Done", "    🚫 Skip", "    🔀 To agent", "    💬 Add a note"].join("\n"),
     );
   });
 
@@ -195,7 +195,7 @@ describe("a question", () => {
         "         ➕ faster cold starts",
         "         ➖ disk use",
         "    🔘 B Keep the small loader",
-        "    📝 Answer in words",
+        "    💬 Answer in words",
         "    🧹 Withdraw",
         "    🔀 To agent",
       ].join("\n"),
@@ -265,7 +265,7 @@ describe("a pending event", () => {
         "         ➕ faster cold starts",
         "         ➖ disk use",
         "    👉 B Keep the small loader",
-        "    📝 Answer in words",
+        "    💬 Answer in words",
         "    🧹 Withdraw",
         "    🔀 To agent",
       ].join("\n"),
@@ -276,8 +276,8 @@ describe("a pending event", () => {
     const settings = renderSettingsOf(PICKING);
     const chosen = (layout: Layout) => layout.controls.filter((target) => target.chosen).map((target) => leadText(leadOf(target)));
 
-    expect(textOf([loader], 1, "card", { draft: "1: the fast one, for now", settings })).toContain("    📝 Answer in words");
-    expect(textOf([yours], 1, "card", { draft: "1: after lunch", settings })).toContain("    📝 Add a note");
+    expect(textOf([loader], 1, "card", { draft: "1: the fast one, for now", settings })).toContain("    💬 Answer in words");
+    expect(textOf([yours], 1, "card", { draft: "1: after lunch", settings })).toContain("    💬 Add a note");
     expect(chosen(layoutOf([loader], 1, "card", { draft: "1: the fast one, for now", settings }))).toEqual([PICKING.actions.answer.emoji]);
     expect(chosen(layoutOf([yours], 1, "card", { draft: "1: after lunch", settings }))).toEqual([PICKING.actions.note.emoji]);
   });

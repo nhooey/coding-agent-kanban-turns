@@ -131,7 +131,7 @@ export function toggleReassess($: EngineInterface) {
 }
 
 /**
- * 📝 Add a note under a reply: the pane, with the keyboard, every level its
+ * 💬 Add a note under a reply: the pane, with the keyboard, every level its
  * item is under opened, its notes field in sight, the item above it, and
  * the ring on the field.
  * The field also takes the focus as the pane draws it, until the ring is

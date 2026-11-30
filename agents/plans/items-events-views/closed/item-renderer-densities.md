@@ -61,7 +61,7 @@ touches: [plugin/src/views/, plugin/src/items/, plugin/src/protocol/, plugin/hoo
       ✅ Done
       🚫 Skip
       🔀 To agent
-      📝 Add a note
+      💬 Add a note
 
   ○ ? #12 Which loader to keep · you · frees #14
       Both are built; this only picks the default.
@@ -71,7 +71,7 @@ touches: [plugin/src/views/, plugin/src/items/, plugin/src/protocol/, plugin/hoo
       🔘 B  Keep the small loader: simpler
             ➕ less code
             ➖ slow cold starts
-      📝 Answer in words
+      💬 Answer in words
   ```
 
   A task's Done, Skip and note and a question's options are the same thing drawn the same way: a row per transition the person may fire, laid out by one function that takes a control and never a kind.

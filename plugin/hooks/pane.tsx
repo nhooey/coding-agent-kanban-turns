@@ -1,5 +1,5 @@
 // The pane that lists every item raised in the session, newest turn first,
-// top to bottom: a header row, `💻 Kanban · 📌 <count line>`, how many
+// top to bottom: a header row, `📋 Kanban · 📌 <count line>`, how many
 // open items the draft answers, and ↑ Previous, ↓ Next and ? Keys, the
 // pane closed by Claude Code's own close mark in its frame's top right;
 // under it, once ? Keys opens it, a panel listing every key; then each

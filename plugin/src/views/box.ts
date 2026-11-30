@@ -35,12 +35,12 @@ export type Box = Readonly<{
   sent: Given;
 }>;
 
-/** Where a box is drawn: the draft's text, whether in the pane, and the ref of the item `📝 Add a note` opened the pane at, empty for none. */
+/** Where a box is drawn: the draft's text, whether in the pane, and the ref of the item `💬 Add a note` opened the pane at, empty for none. */
 export type BoxAt = Readonly<{ text: string; isPane: boolean; noting: string }>;
 
 /**
  * An item's box: Done as the raised items say, with its settlement and
- * none of the draft's note, its notes field taking the focus only where `📝
+ * none of the draft's note, its notes field taking the focus only where `💬
  * Add a note` opened the pane at it.
  */
 export const boxOf = (r: Raised, item: ListedItem, s: Pick<Settings, "actions">, at: BoxAt): Box => {

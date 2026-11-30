@@ -22,7 +22,7 @@ import { itemDrawing } from "../../hooks/item-card.tsx";
 
 const SETTINGS: RenderSettings = {
   controls: {
-    note: { emoji: "📝", label: "Add a note" },
+    note: { emoji: "💬", label: "Add a note" },
     done: { emoji: "✅", label: "Done" },
     skip: { emoji: "🚫", label: "Skip" },
     start: { emoji: "🚀", label: "Start" },
@@ -30,7 +30,7 @@ const SETTINGS: RenderSettings = {
     "hand-over": { emoji: "🔀", label: "To agent" },
     reopen: { emoji: "🔁", label: "Reopen" },
   },
-  answer: { emoji: "📝", label: "Answer in words" },
+  answer: { emoji: "💬", label: "Answer in words" },
   marks: { chosen: "👉", warns: "❗" },
   labels: {
     actors: { user: "you", agent: "agent" },
@@ -587,7 +587,7 @@ test("a note's take-back takes out every note the row stands for, one between wo
   begin("1: why\n2: rotated it, 1: why, thanks");
   const ui = await $.ui.mount(PANE);
 
-  expect(drawnRow(await ui.find({ type: "Button", key: keyOf("item-1.control.note") }))).toEqual(chosenOn("📝 Add a note"));
+  expect(drawnRow(await ui.find({ type: "Button", key: keyOf("item-1.control.note") }))).toEqual(chosenOn("💬 Add a note"));
   await ui.press({ key: keyOf("item-1.control.note"), plugin: DRAWER });
   expect(held.presses).toEqual([
     {
@@ -654,13 +654,13 @@ test("on a draft that picks an option with words, a press on the answer in words
   begin("2.B: fine");
   const ui = await $.ui.mount(PANE);
 
-  expect(drawnRow(await ui.find({ type: "Button", key: keyOf("item-2.words") }))).toEqual(chosenOn("📝 Answer in words"));
+  expect(drawnRow(await ui.find({ type: "Button", key: keyOf("item-2.words") }))).toEqual(chosenOn("💬 Answer in words"));
   await ui.press({ key: keyOf("item-2.words"), plugin: DRAWER });
   expect(held.presses).toEqual([{ unsay: { item: 2 } }]);
   expect(held.draft.trim()).toBe("2.B");
   await ui.redraw();
   expect((await ui.find({ type: "Button", key: keyOf("item-2.option.B") }))?.text).toMatch(/^👉 B Keep the small loader/);
-  expect(drawnRow(await ui.find({ type: "Button", key: keyOf("item-2.words") }))).toEqual(unchosenOn("📝 Answer in words"));
+  expect(drawnRow(await ui.find({ type: "Button", key: keyOf("item-2.words") }))).toEqual(unchosenOn("💬 Answer in words"));
   await ui.unmount();
 });
 
@@ -707,7 +707,7 @@ test("a press on the note's row or the answer in words hands the caller an ask, 
   expect([
     drawnRow(await ui.find({ type: "Button", key: keyOf("item-1.control.note") })),
     drawnRow(await ui.find({ type: "Button", key: keyOf("item-2.words") })),
-  ]).toEqual([chosenOn("📝 Add a note"), chosenOn("📝 Answer in words")]);
+  ]).toEqual([chosenOn("💬 Add a note"), chosenOn("💬 Answer in words")]);
   await ui.unmount();
 });
 

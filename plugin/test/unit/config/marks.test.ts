@@ -9,7 +9,9 @@ import { expect } from "expect";
 
 import { DEFAULTS_FILE, loaded, parseYaml } from "../../../src/config/config.ts";
 import { field, isObject } from "../../../src/json/fields.ts";
+import { SPEC } from "../../../src/protocol/spec.ts";
 import { cellWidth } from "../../../src/text/cells.ts";
+import { COMMAND_MARKERS, unselected } from "../../fixtures/command-markers.ts";
 
 const defaults = {
   path: "defaults/config.yaml",
@@ -23,7 +25,7 @@ const user = (text: string) => ({ path: U, text });
 const PANE_MARKS = {
   sent: "✅",
   chosen: "✅",
-  note: "📝",
+  note: "💬",
   "settled-bar": "▌",
   collapsed: "▸",
   expanded: "▾",
@@ -33,7 +35,7 @@ const PANE_MARKS = {
     submit: "📤",
     reassess: "🔄",
     help: "?",
-    kanban: "💻",
+    kanban: "📋",
   },
 };
 
@@ -47,6 +49,28 @@ const CARD_MARKS = { warns: "\u{2757}" };
 
 // Every shipped mark.
 const TODAY = { ...PANE_MARKS, ...TRANSCRIPT_MARKS, ...CARD_MARKS };
+
+// The shipped settings whose mark is the Done list's glyph on purpose: each
+// means done, as that glyph does.
+const DONE_ON_PURPOSE: readonly string[] = ["marks.sent", "marks.chosen", "actions.done.emoji"];
+
+/** Every string under `value`, by its dotted path from `path`. */
+const strings = (value: unknown, path: string): readonly (readonly [string, string])[] =>
+  typeof value === "string"
+    ? [[path, value]]
+    : isObject(value)
+      ? Object.entries(value).flatMap(([key, child]) => strings(child, `${path}.${key}`))
+      : [];
+
+/** Every shipped mark, its buttons' among them, and every control's emoji, by its setting's path. */
+const shippedMarks = (): readonly (readonly [string, string])[] => {
+  const shipped = field(parseYaml(defaults.text), "value");
+
+  return [
+    ...strings(field(shipped, "marks"), "marks"),
+    ...strings(field(shipped, "actions"), "actions").filter(([path]) => path.endsWith(".emoji")),
+  ];
+};
 
 describe("the shipped marks", () => {
   test("are the pane's marks, the transcript's tool-row mark and a card's warning mark", () => {
@@ -68,24 +92,24 @@ describe("the shipped marks", () => {
   });
 
   test("and every control's emoji take a width no selector decides: none holds one, and each emoji is two cells wide", () => {
-    const shipped = field(parseYaml(defaults.text), "value");
-    const strings = (value: unknown, path: string): readonly (readonly [string, string])[] =>
-      typeof value === "string"
-        ? [[path, value]]
-        : isObject(value)
-          ? Object.entries(value).flatMap(([key, child]) => strings(child, `${path}.${key}`))
-          : [];
-    const marks = [
-      ...strings(field(shipped, "marks"), "marks"),
-      ...strings(field(shipped, "actions"), "actions").filter(([path]) => path.endsWith(".emoji")),
-    ];
-    const unselected = (mark: string) => mark.replace(/[\u{FE0E}\u{FE0F}]/gu, "");
+    const marks = shippedMarks();
     const isEmoji = (mark: string) => new RegExp("^\\p{RGI_Emoji}$", "v").test(mark);
 
     expect(marks.map(([path]) => path)).toEqual(expect.arrayContaining(["marks.buttons.kanban", "actions.note.emoji"]));
     expect(marks.filter(([, mark]) => mark !== unselected(mark))).toEqual([]);
     expect(marks.filter(([, mark]) => cellWidth(mark) !== cellWidth(unselected(mark)))).toEqual([]);
     expect(marks.filter(([, mark]) => isEmoji(mark) && cellWidth(mark) !== 2)).toEqual([]);
+  });
+
+  test("and every control's emoji are no list's glyph and no command marker, with or without a selector, but those meaning done, which are the Done list's glyph", () => {
+    const marks = shippedMarks();
+    const listGlyphs: readonly string[] = Object.values(SPEC.lists).map((list) => list.glyph);
+    const protocol: readonly string[] = [...listGlyphs, ...COMMAND_MARKERS].map(unselected);
+    const done: string = unselected(SPEC.lists.done.glyph);
+
+    expect(marks.map(([path]) => path)).toEqual(expect.arrayContaining([...DONE_ON_PURPOSE]));
+    expect(marks.filter(([path, mark]) => !DONE_ON_PURPOSE.includes(path) && protocol.includes(unselected(mark)))).toEqual([]);
+    expect(marks.filter(([path, mark]) => DONE_ON_PURPOSE.includes(path) && unselected(mark) !== done)).toEqual([]);
   });
 
   test("give the sent mark back to a user who sets it", () => {

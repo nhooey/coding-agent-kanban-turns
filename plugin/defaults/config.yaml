@@ -72,7 +72,7 @@ pane:
   # sends nothing, leaves it open; so does false.
   close-when-all-submitted: true
 
-# The 📝 notes field under each open item in the pane.
+# The 💬 notes field under each open item in the pane.
 notes:
   # How many lines tall the field is, so a long note wraps inside it
   # and stays in sight; a longer one scrolls within. Less than 1 is
@@ -102,7 +102,7 @@ actions:
   # nothing itself.
   note:
     # What the row opens on.
-    emoji: 📝
+    emoji: 💬
     # The row's text, and the button's, after `marks.note`.
     label: Add a note
   # A 👉 Todo item's buttons.
@@ -159,7 +159,7 @@ actions:
   # The row under a question's options for an answer in your own words.
   answer:
     # What the row opens on.
-    emoji: 📝
+    emoji: 💬
     # The row's text.
     label: Answer in words
 
@@ -242,9 +242,9 @@ marks:
   # white space draws as none.
   chosen: ✅
   # The label of the notes field under each open item in the pane, the
-  # glyph of the 📝 Add a note button under a reply, and what opens the
-  # count of picks above the prompt, `📝 2 picked`.
-  note: 📝
+  # glyph of the 💬 Add a note button under a reply, and what opens the
+  # count of picks above the prompt, `💬 2 picked`.
+  note: 💬
   # The bar that opens a Done item's line under the Done branch, drawn
   # in colors.settled.
   settled-bar: ▌
@@ -278,8 +278,8 @@ marks:
     reassess: 🔄
     # ? Keys. Quoted, since YAML reads a bare `?` as the start of a key.
     help: "?"
-    # 💻 Kanban, above the prompt and atop the pane, which opens the pane.
-    kanban: 💻
+    # 📋 Kanban, above the prompt and atop the pane, which opens the pane.
+    kanban: 📋
 
 # The colours each part is drawn in, by the name of a colour in Claude
 # Code's theme, so each keeps its contrast in light and dark themes.
@@ -302,7 +302,7 @@ colors:
   # Done item's line under the Done branch; a Done item lights no
   # hover bar.
   settled: ide
-  # The word Kanban in 💻 Kanban, above the prompt and atop the pane.
+  # The word Kanban in 📋 Kanban, above the prompt and atop the pane.
   kanban: claude
 
 # The draft of the full 📌 roll-up the `kanban_outstanding` tool gives.
