@@ -16,6 +16,7 @@ import { describe, test } from "node:test";
 import { expect } from "expect";
 import fc from "fast-check";
 
+import { acceptedCount, boardAccepted, boardItems, boardRefused, itemAt, refusedCount } from "../../../src/items/board.ts";
 import type { Board } from "../../../src/items/board.ts";
 import { pressed, withEvent, withoutAnswerWords, withoutEvent, withoutLetter, withoutWords } from "../../../src/items/draft-references.ts";
 import type { Kept, Pressed, TakenBack, Writing } from "../../../src/items/draft-references.ts";
@@ -295,7 +296,8 @@ const projected = (board: Board, entries: readonly Written[]): Board =>
   project<ItemShape>(MODEL, board as unknown as Board<ItemShape>, entries.map(queuedOf)) as unknown as Board;
 
 /** The events the fold accepted on `after` beyond `board`'s. */
-const newly = (board: Board, after: Board): readonly EventOf[] => after.accepted.slice(board.accepted.length).map((accepted) => accepted.event);
+const newly = (board: Board, after: Board): readonly EventOf[] =>
+  boardAccepted(after, acceptedCount(board)).map((accepted) => accepted.event);
 
 /** Whether the fold accepts an entry stepped alone onto a board. */
 const acceptedAlone = (board: Board, entry: Written): boolean => newly(board, projected(board, [tidy(entry)])).length === 1;
@@ -758,14 +760,14 @@ type Settled = Readonly<{ own: boolean; state: string | undefined; others: numbe
 const settledOn = (board: Board, draft: string, press: Written, item: number | undefined, at: number): Settled => {
   const entries = read(draft);
   const after = projected(board, entries);
-  const before = projected(board, entries.slice(0, at)).accepted.length;
-  const theirs = after.accepted.slice(board.accepted.length).filter((each) => each.item === item);
+  const before = acceptedCount(projected(board, entries.slice(0, at)));
+  const theirs = boardAccepted(after, acceptedCount(board)).filter((each) => each.item === item);
 
   return {
     own:
-      projected(board, entries.slice(0, at + 1)).accepted.length > before &&
-      after.accepted.findLastIndex((each, n) => n >= board.accepted.length && each.item === item && moves(each.event)) === before,
-    state: after.items.find((each) => each.id === item)?.state,
+      acceptedCount(projected(board, entries.slice(0, at + 1))) > before &&
+      boardAccepted(after).findLastIndex((each, n) => n >= acceptedCount(board) && each.item === item && moves(each.event)) === before,
+    state: itemAt(after, item)?.state,
     others: theirs.filter((each) => !(moves(each.event) && shareFrom(each.event, press))).length,
   };
 };
@@ -887,11 +889,11 @@ const appliedRows = (board: Board, draft: string, item: number | undefined): rea
 /** The item the fold applied an entry to, from the board before it was stepped and after: the accepted event's item, or the head a refusal names but as `superseded`, else the entry's own. */
 const appliedItem = (before: Board, after: Board, entry: Written): number | undefined =>
   ((refused) =>
-    after.accepted.length > before.accepted.length
-      ? after.accepted.at(-1)?.item
+    acceptedCount(after) > acceptedCount(before)
+      ? boardAccepted(after, acceptedCount(before)).at(-1)?.item
       : refused?.head !== undefined && refused.reason !== "superseded"
         ? refused.head
-        : entry.item)(after.refused.length > before.refused.length ? after.refused.at(-1) : undefined);
+        : entry.item)(boardRefused(after, refusedCount(before)).at(-1));
 
 /**
  * The rows of a draft where a note put before the row lands on the item
@@ -925,7 +927,7 @@ describe("the item the fold applies an entry to, stated by hand", () => {
   });
 
   test("an answer refused as superseded, the head's options differing, stays on the question it names", () => {
-    expect([projected(differing, [answer(5, ["B"])]).refused.at(-1)?.reason, appliedOn(differing, answer(5, ["B"]))]).toEqual(["superseded", 5]);
+    expect([boardRefused(projected(differing, [answer(5, ["B"])])).at(-1)?.reason, appliedOn(differing, answer(5, ["B"]))]).toEqual(["superseded", 5]);
   });
 
   test("an answer refused as option on a question no other supersedes stays on it", () => {
@@ -1023,7 +1025,7 @@ describe("a press, judged by the fold", () => {
           after === undefined
             ? "refused"
             : moves(entry)
-              ? { action: last === undefined ? undefined : actionOf(last), state: after.items.find((item) => item.id === entry.item)?.state }
+              ? { action: last === undefined ? undefined : actionOf(last), state: itemAt(after, entry.item)?.state }
               : notes(after) - notes(before),
         ).toEqual(after === undefined ? "refused" : moves(entry) ? { action: actionOf(tidy(entry)), state: ruleOf(entry)?.to } : 1);
       }),
@@ -1235,7 +1237,7 @@ describe("a press, judged by the fold", () => {
       const alone = projected(OPEN_BOARD, [entry]);
 
       return {
-        reason: alone.refused.length > OPEN_BOARD.refused.length ? alone.refused.at(-1)?.reason : undefined,
+        reason: boardRefused(alone, refusedCount(OPEN_BOARD)).at(-1)?.reason,
         result: pressed(draft, entry, writingOn(OPEN_BOARD)),
       };
     });
@@ -1272,7 +1274,7 @@ describe("a press, judged by the fold", () => {
     );
     // A press, not a reopen, written on an item the board holds closed.
     const writtenOnClosed = cases.some(
-      ({ board, entry, result }) => "draft" in result && !isReopen(entry) && board.items.find((item) => item.id === entry.item)?.state === "closed",
+      ({ board, entry, result }) => "draft" in result && !isReopen(entry) && itemAt(board, entry.item)?.state === "closed",
     );
     // A reference a list item's or a block quote's fenced code block holds,
     // which the line would read as were it not in the block.
@@ -1413,7 +1415,8 @@ describe("a press taken back, judged by the fold", () => {
           gone: gone >= 0,
           unchanged: (result === draft) === (gone === 0),
           board:
-            after.some(matches) || isDeepEqual(projected(board, after).items, projected(board, before.filter((each) => !matches(each))).items),
+            after.some(matches) ||
+            isDeepEqual(boardItems(projected(board, after)), boardItems(projected(board, before.filter((each) => !matches(each))))),
         }).toEqual({ others: true, gone: true, unchanged: true, board: true });
       }),
       { numRuns: 400 },
@@ -1460,7 +1463,7 @@ describe("a press taken back, judged by the fold", () => {
         const theirs = (entries: readonly Written[]): readonly Written[] => entries.filter((each) => each.item === entry.item);
         const lettersOf = (entries: readonly Written[]): readonly unknown[] => theirs(entries).flatMap((each) => lettersIn(each) ?? []);
         const answerOf = (entries: readonly Written[]): Payload | undefined =>
-          projected(board, entries).items.find((item) => item.id === entry.item)?.resolution?.payload as Payload | undefined;
+          itemAt(projected(board, entries), entry.item)?.resolution?.payload as Payload | undefined;
         const before = read(draft);
         const after = read(result);
         const lost = theirs(before).length - theirs(after).length;

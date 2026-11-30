@@ -9,7 +9,7 @@
 # node:test and won't load in the plugin's runtime. So the plugin's own files
 # are copied to a scratch folder and the runner pointed at that: the
 # manifest, the hooks, the core they import, the defaults file, the state
-# contract, the bundled YAML parser the dev shell lays in vendor/, the
+# contract, the bundled libraries the dev shell lays in vendor/, the
 # derived skill committed in skills/, so `claude plugin validate` checks
 # the plugin with its skill in place, and the engine-driven tests,
 # test/engine/ alone of test/.

@@ -8,15 +8,26 @@ import { expect } from "expect";
 import fc from "fast-check";
 
 import { fold, foldOnto, project, queued, step } from "../../../src/items/fold.ts";
-import { emptyBoard, isWords } from "../../../src/items/board.ts";
-import type { Board, Entry } from "../../../src/items/board.ts";
+import {
+  acceptedCount,
+  boardAccepted,
+  boardItems,
+  boardRefused,
+  emptyBoard,
+  isWords,
+  itemAt,
+  itemCount,
+  refusedCount,
+} from "../../../src/items/board.ts";
+import type { Board, Entry, Refusal } from "../../../src/items/board.ts";
 import { rolesOf } from "../../../src/items/actors.ts";
-import { FIELD_TYPE, answerFault, fieldOfType } from "../../../src/items/shapes.ts";
+import { ARG, FIELD_TYPE, answerFault, fieldOfType } from "../../../src/items/shapes.ts";
 import { headOf } from "../../../src/items/links.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import type { EventOf, ItemOf, ItemShape, ItemWords } from "../../../types/index.d.ts";
+import { plainBoard, scannedIndexes, keptIndexes } from "../../fixtures/boards.ts";
 import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
-import { ANSWER_WORDS, ARG_TYPE, WORDS_FORM, answerRuleOf, argOfType } from "../../../src/protocol/item-model.ts";
+import { ANSWER_WORDS, ARG_TYPE, LINK, WORDS_FORM, answerRuleOf, argOfType } from "../../../src/protocol/item-model.ts";
 import { AGENT, TURNS, actorsOf, event, eventArb, logArb, pendingArb, task } from "../../fixtures/events.ts";
 
 const MODELS: readonly Readonly<{ name: string; model: ItemShape }>[] = [
@@ -59,9 +70,43 @@ const owns = (item: ItemOf<ItemShape>, actor: string): boolean =>
 
 /** The ids each accepted creating event took, in log order. */
 const createdIds = (model: ItemShape, board: Board<ItemShape>): readonly (number | undefined)[] =>
-  board.accepted
+  boardAccepted(board)
     .filter((accepted) => (model.events[accepted.event.verb]?.effects ?? []).includes("create"))
     .map((accepted) => accepted.item);
+
+/**
+ * Random logs, and now and then one with a link event after it, by an
+ * item's raiser, that takes off a link the item holds, of a relation that
+ * doesn't close its target: a link dropped, which random link events
+ * alone seldom reach, as few name a link their item holds.
+ */
+const removalLogArb = (model: ItemShape): fc.Arbitrary<readonly Entry<ItemShape>[]> => {
+  const [verb, rule] = Object.entries(model.events).find(([, each]) => (each.effects ?? []).includes(LINK)) ?? [];
+  const arg = Object.entries(rule?.args ?? {}).find(([, type]) => type === ARG.link)?.[0];
+
+  return fc.oneof(
+    { weight: 2, arbitrary: logArb(model) },
+    {
+      weight: 1,
+      arbitrary: fc.tuple(logArb(model), fc.nat()).map(([log, pick]): readonly Entry<ItemShape>[] => {
+        const held = boardItems(fold(model, log)).flatMap((item) =>
+          item.links.filter((link) => model.relations[link.rel]?.closes === undefined).map((link) => ({ item, link })),
+        );
+        const chosen = held[pick % Math.max(held.length, 1)];
+
+        return chosen === undefined || verb === undefined || arg === undefined
+          ? log
+          : [
+              ...log,
+              event(verb, chosen.item["raised-by"], {
+                item: chosen.item.id,
+                args: { [arg]: { rel: chosen.link.rel, to: chosen.link.to, remove: true } },
+              }),
+            ];
+      }),
+    },
+  );
+};
 
 describe("the fold's invariants", () => {
   for (const { name, model } of MODELS) {
@@ -69,7 +114,7 @@ describe("the fold's invariants", () => {
       test("1. every item has exactly one kind, one owner and one state, each the model's", () => {
         fc.assert(
           fc.property(logArb(model), (log) =>
-            fold(model, log).items.every(
+            boardItems(fold(model, log)).every(
               (item) =>
                 Object.hasOwn(model.kinds, item.kind) &&
                 model.actors.includes(classOf(item.owner)) &&
@@ -83,7 +128,7 @@ describe("the fold's invariants", () => {
       test("2. an item is closed exactly when it has a resolution", () => {
         fc.assert(
           fc.property(logArb(model), (log) =>
-            fold(model, log).items.every(
+            boardItems(fold(model, log)).every(
               (item) => (model.states[item.state]?.category === "closed") === (item.resolution !== undefined),
             ),
           ),
@@ -98,7 +143,7 @@ describe("the fold's invariants", () => {
 
         fc.assert(
           fc.property(logArb(model), (log) => {
-            const { items } = fold(model, log);
+            const items = boardItems(fold(model, log));
 
             return acyclic.every((rel) => items.every((item) => !reaches(items, rel, item.id, item.id)));
           }),
@@ -114,13 +159,13 @@ describe("the fold's invariants", () => {
           fc.property(logArb(model), (log) => {
             const board = fold(model, log);
 
-            return board.accepted.every((accepted) => {
+            return boardAccepted(board).every((accepted) => {
               const args = accepted.event.args ?? {};
               const preset = args[presetField];
               const raised =
                 args[responseField] ??
                 (typeof preset === "string" ? model.presets[preset]?.defaults?.[responseField] : undefined);
-              const item = board.items.find((each) => each.id === accepted.item);
+              const item = boardItems(board).find((each) => each.id === accepted.item);
 
               return (
                 !(model.events[accepted.event.verb]?.effects ?? []).includes("create") ||
@@ -140,8 +185,8 @@ describe("the fold's invariants", () => {
             const whole = fold(model, log);
 
             return (
-              isDeepStrictEqual(whole, fold(model, log)) &&
-              isDeepStrictEqual(whole, foldOnto(model, fold(model, log.slice(0, at)), log.slice(at)))
+              isDeepStrictEqual(plainBoard(whole), plainBoard(fold(model, log))) &&
+              isDeepStrictEqual(plainBoard(whole), plainBoard(foldOnto(model, fold(model, log.slice(0, at)), log.slice(at))))
             );
           }),
           RUNS,
@@ -154,8 +199,8 @@ describe("the fold's invariants", () => {
             const board = fold(model, log);
 
             return (
-              isDeepStrictEqual(createdIds(model, board), board.items.map((_, n) => n + 1)) &&
-              board.items.every((item, n) => item.id === n + 1)
+              isDeepStrictEqual(createdIds(model, board), boardItems(board).map((_, n) => n + 1)) &&
+              boardItems(board).every((item, n) => item.id === n + 1)
             );
           }),
           RUNS,
@@ -168,8 +213,8 @@ describe("the fold's invariants", () => {
             const board = fold(model, log);
 
             return (
-              isDeepStrictEqual(project(model, board, pending), fold(model, [...log, ...pending])) &&
-              isDeepStrictEqual(project(model, board, []), board)
+              isDeepStrictEqual(plainBoard(project(model, board, pending)), plainBoard(fold(model, [...log, ...pending]))) &&
+              project(model, board, []) === board
             );
           }),
           RUNS,
@@ -185,10 +230,10 @@ describe("the fold's invariants", () => {
           const named = queued(model, board, pending);
           const projected = project(model, board, pending);
 
-          return board.items.every(
+          return boardItems(board).every(
             (item) =>
               named.includes(item.id) ||
-              isDeepStrictEqual(projected.items.find((each) => each.id === item.id), item),
+              isDeepStrictEqual(itemAt(projected, item.id), item),
           );
         };
 
@@ -196,7 +241,7 @@ describe("the fold's invariants", () => {
           fc.property(logArb(model), fc.array(pendingArb(model), { maxLength: 6 }), (log, pending) => {
             const board = fold(model, log);
             const projected = project(model, board, pending);
-            const accepted = projected.accepted.slice(board.accepted.length);
+            const accepted = boardAccepted(projected, acceptedCount(board));
             const named = [...new Set(accepted.flatMap((each) => each.names))].toSorted((a, b) => a - b);
 
             return (
@@ -231,17 +276,17 @@ describe("the fold's invariants", () => {
         const presetField = fieldOfType(model, FIELD_TYPE.preset) ?? FIELD_TYPE.preset;
         const responseField = fieldOfType(model, FIELD_TYPE.response) ?? FIELD_TYPE.response;
         /** The response of the item an event is judged on: a raise's own or its preset's default, else the item's, or its head's, on the board. */
-        const responseOf = (before: Board<ItemShape>, refusal: Board<ItemShape>["refused"][number]): unknown => {
+        const responseOf = (before: Board<ItemShape>, refusal: Refusal<ItemShape>): unknown => {
           const args = ("verb" in refusal.event ? refusal.event.args : undefined) ?? {};
           const preset = args[presetField];
           const creates = "verb" in refusal.event && (model.events[refusal.event.verb]?.effects ?? []).includes("create");
 
           return creates
             ? (args[responseField] ?? (typeof preset === "string" ? model.presets[preset]?.defaults?.[responseField] : undefined))
-            : before.items.find((each) => each.id === (refusal.head ?? refusal.event.item))?.response;
+            : itemAt(before, refusal.head ?? refusal.event.item)?.response;
         };
         /** Whether a refusal given on `before` names a head and a fault as the property says. */
-        const holds = (before: Board<ItemShape>, refusal: Board<ItemShape>["refused"][number]): boolean => {
+        const holds = (before: Board<ItemShape>, refusal: Refusal<ItemShape>): boolean => {
           const response = responseOf(before, refusal) as Parameters<typeof answerFault>[1];
           const payload = "verb" in refusal.event ? refusal.event.args?.[rule?.payloadArg ?? ""] : undefined;
 
@@ -250,7 +295,7 @@ describe("the fold's invariants", () => {
               (classOf(refusal.event.by) === model.person &&
                 refusal.event.item !== undefined &&
                 refusal.event.item !== refusal.head &&
-                refusal.head === headOf(model, before.items, refusal.event.item))) &&
+                refusal.head === headOf(model, before, refusal.event.item))) &&
             ((refusal.reason !== "option" && refusal.reason !== "picks") || answerFault(payload, response) === refusal.reason)
           );
         };
@@ -261,11 +306,26 @@ describe("the fold's invariants", () => {
               (sofar, entry) => {
                 const board = step(model, sofar.board, entry);
 
-                return { board, holds: sofar.holds && board.refused.slice(sofar.board.refused.length).every((refusal) => holds(sofar.board, refusal)) };
+                return { board, holds: sofar.holds && boardRefused(board, refusedCount(sofar.board)).every((refusal) => holds(sofar.board, refusal)) };
               },
               { board: emptyBoard<ItemShape>(), holds: true },
             ).holds,
           ),
+          RUNS,
+        );
+      });
+
+      test("11. the board's indexes, of the items linking to each target and the accepted events on, naming and of no item, are what a scan of its items and accepted events gives", () => {
+        fc.assert(
+          fc.property(removalLogArb(model), fc.array(pendingArb(model), { maxLength: 6 }), (log, pending) => {
+            const board = fold(model, log);
+            const projected = project(model, board, pending);
+
+            return (
+              isDeepStrictEqual(keptIndexes(board), scannedIndexes(board)) &&
+              isDeepStrictEqual(keptIndexes(projected), scannedIndexes(projected))
+            );
+          }),
           RUNS,
         );
       });
@@ -289,7 +349,7 @@ describe("the fold's invariants", () => {
             task("user"),
             ...after,
             event("resolve", AGENT, {
-              item: fold(model, [...before, task("user")]).items.length,
+              item: itemCount(fold(model, [...before, task("user")])),
               args: { outcome: "done", ...(cites ? { cites: "bash-output-1" } : {}) },
             }),
           ]),
@@ -303,14 +363,14 @@ describe("the fold's invariants", () => {
     fc.assert(
       fc.property(raiserLogArb(model), (log: readonly Entry<ItemShape>[]) => {
         const board = fold(model, log);
-        const before = (n: number) => fold(model, log.slice(0, n)).items;
+        const before = (n: number) => boardItems(fold(model, log.slice(0, n)));
 
         return log.every((entry, n) => {
           if (!("verb" in entry) || entry.verb !== "resolve" || !agents.includes(entry.by)) {
             return true;
           }
           const item = before(n).find((each) => each.id === entry.item);
-          const isAccepted = board.accepted.some((accepted) => accepted.event === entry);
+          const isAccepted = boardAccepted(board).some((accepted) => accepted.event === entry);
 
           return (
             item === undefined ||
@@ -334,11 +394,11 @@ describe("the fold's invariants", () => {
       fc.sample(raiserLogArb(model), { numRuns: 500, seed: 7 }).some((log) => {
         const board = fold(model, log);
 
-        return board.accepted.some(
+        return boardAccepted(board).some(
           (accepted) =>
             accepted.event.verb === "resolve" &&
             classOf(accepted.event.by) === "agent" &&
-            board.items.some((item) => item.id === accepted.item && !owns(item, accepted.event.by)),
+            boardItems(board).some((item) => item.id === accepted.item && !owns(item, accepted.event.by)),
         );
       }),
     ).toBe(true);
@@ -355,24 +415,36 @@ describe("the fold's invariants", () => {
       );
 
       test("some events are accepted, some refused, and some items close", () => {
-        expect(boards.some((board) => board.accepted.length > 3)).toBe(true);
-        expect(boards.some((board) => board.refused.length > 0)).toBe(true);
-        expect(boards.some((board) => board.items.some((item) => item.resolution !== undefined))).toBe(true);
+        expect(boards.some((board) => boardAccepted(board).length > 3)).toBe(true);
+        expect(boards.some((board) => boardRefused(board).length > 0)).toBe(true);
+        expect(boards.some((board) => boardItems(board).some((item) => item.resolution !== undefined))).toBe(true);
       });
 
       test("some links are accepted, by a link event and by a raise's links field, and some refused as a cycle", () => {
-        expect(boards.some((board) => board.accepted.some((accepted) => hasEffect(accepted.event.verb, "link")))).toBe(true);
+        expect(boards.some((board) => boardAccepted(board).some((accepted) => hasEffect(accepted.event.verb, "link")))).toBe(true);
         expect(
           boards.some((board) =>
-            board.accepted.some(
+            boardAccepted(board).some(
               (accepted) =>
                 hasEffect(accepted.event.verb, "create") &&
                 Array.isArray(accepted.event.args?.[fieldOfType(model, FIELD_TYPE.links) ?? FIELD_TYPE.links]) &&
-                (board.items.find((item) => item.id === accepted.item)?.links.length ?? 0) > 0,
+                (boardItems(board).find((item) => item.id === accepted.item)?.links.length ?? 0) > 0,
             ),
           ),
         ).toBe(true);
-        expect(boards.some((board) => board.refused.some((refusal) => refusal.reason === "cycle"))).toBe(true);
+        expect(boards.some((board) => boardRefused(board).some((refusal) => refusal.reason === "cycle"))).toBe(true);
+      });
+
+      test("some link events that take a link off are accepted, so invariant 11 sees a linker dropped", () => {
+        const removes = (args: Readonly<Record<string, unknown>> | undefined): boolean =>
+          Object.values(args ?? {}).some((value) => typeof value === "object" && value !== null && "remove" in value && value.remove === true);
+        const removals = fc.sample(removalLogArb(model), { numRuns: 300, seed: 3 }).map((log) => fold(model, log));
+
+        expect(
+          removals.some((board) =>
+            boardAccepted(board).some((accepted) => hasEffect(accepted.event.verb, LINK) && removes(accepted.event.args)),
+          ),
+        ).toBe(true);
       });
 
       test("some raises of a preset that requires links are accepted", () => {
@@ -384,7 +456,7 @@ describe("the fold's invariants", () => {
         expect(
           requiring.every((preset) =>
             boards.some((board) =>
-              board.items.some((item) => (item as Readonly<Record<string, unknown>>)[presetField] === preset),
+              boardItems(board).some((item) => (item as Readonly<Record<string, unknown>>)[presetField] === preset),
             ),
           ),
         ).toBe(true);
@@ -392,7 +464,7 @@ describe("the fold's invariants", () => {
 
       test("some raises supersede an item, which closes", () => {
         expect(
-          boards.some((board) => board.items.some((item) => closingOutcomes.includes(item.resolution?.outcome ?? ""))),
+          boards.some((board) => boardItems(board).some((item) => closingOutcomes.includes(item.resolution?.outcome ?? ""))),
         ).toBe(true);
       });
 
@@ -404,7 +476,7 @@ describe("the fold's invariants", () => {
       );
       const guarded = [...guardedBy.keys()];
       const supersededBy = (board: Board<ItemShape>, by: (item: ItemOf<ItemShape>, actor: string) => boolean): boolean =>
-        board.items.some(
+        boardItems(board).some(
           (item) =>
             item.resolution !== undefined && guarded.includes(item.resolution.outcome) && by(item, item.resolution.by),
         );
@@ -415,8 +487,8 @@ describe("the fold's invariants", () => {
 
         expect(
           more.some((board) =>
-            board.refused.some((refusal) => {
-              const raiser = board.items.find((item) => item.id === refusal.target)?.["raised-by"];
+            boardRefused(board).some((refusal) => {
+              const raiser = boardItems(board).find((item) => item.id === refusal.target)?.["raised-by"];
 
               return (
                 refusal.reason === "role" &&
@@ -440,7 +512,7 @@ describe("the fold's invariants", () => {
         >(
           (sofar, entry) => {
             const board = step(model, sofar.board, entry);
-            const accepted = board.accepted.length > sofar.board.accepted.length;
+            const accepted = acceptedCount(board) > acceptedCount(sofar.board);
 
             return {
               board,
@@ -450,7 +522,7 @@ describe("the fold's invariants", () => {
                     {
                       person: classOf(entry.by) === model.person,
                       accepted,
-                      ...(accepted ? {} : { reason: board.refused.at(-1)?.reason }),
+                      ...(accepted ? {} : { reason: boardRefused(board).at(-1)?.reason }),
                     },
                   ]
                 : sofar.verdicts,
@@ -496,21 +568,21 @@ describe("the fold's invariants", () => {
         // as the head must pick as it does from the same options, so it
         // takes a larger sample of its own.
         const headed = fc.sample(fc.tuple(logArb(model), fc.nat()), { numRuns: 5000, seed: 3 }).flatMap(([log, n]) => {
-          const closed = fold(model, log).items.filter((each) => each.response !== undefined && closingOutcomes.includes(each.resolution?.outcome ?? ""));
+          const closed = boardItems(fold(model, log)).filter((each) => each.response !== undefined && closingOutcomes.includes(each.resolution?.outcome ?? ""));
           const target = closed[n % Math.max(closed.length, 1)];
 
           return target === undefined ? [] : [fold(model, [...log, noteOn(target.id)])];
         });
         const answersIn = (board: Board<ItemShape>, id: number | undefined): boolean =>
-          model.kinds[board.items.find((each) => each.id === id)?.kind ?? ""]?.words === ANSWER_WORDS;
+          model.kinds[boardItems(board).find((each) => each.id === id)?.kind ?? ""]?.words === ANSWER_WORDS;
         const notes = (board: Board<ItemShape>) =>
-          board.accepted.filter((accepted) => accepted.event.verb === note?.event && classOf(accepted.event.by) === model.person && answersIn(board, accepted.event.item));
+          boardAccepted(board).filter((accepted) => accepted.event.verb === note?.event && classOf(accepted.event.by) === model.person && answersIn(board, accepted.event.item));
 
         expect({
           onQuestion: extended.some((board) => notes(board).some((accepted) => accepted.item === accepted.event.item)),
           onHead: headed.some((board) => notes(board).some((accepted) => accepted.item !== accepted.event.item)),
-          option: extended.some((board) => board.refused.some((refusal) => refusal.reason === "option")),
-          picks: extended.some((board) => board.refused.some((refusal) => refusal.reason === "picks")),
+          option: extended.some((board) => boardRefused(board).some((refusal) => refusal.reason === "option")),
+          picks: extended.some((board) => boardRefused(board).some((refusal) => refusal.reason === "picks")),
         }).toEqual({ onQuestion: true, onHead: true, option: true, picks: true });
       });
 
@@ -533,12 +605,12 @@ describe("the fold's invariants", () => {
         ).toBe(true);
         expect(
           boards.some((board) =>
-            board.refused.some(
+            boardRefused(board).some(
               (refusal) =>
                 refusal.reason === "role" &&
                 refusal.target !== undefined &&
                 classOf(refusal.event.by) !== model.person &&
-                board.items.find((item) => item.id === refusal.target)?.["raised-by"] !== refusal.event.by,
+                boardItems(board).find((item) => item.id === refusal.target)?.["raised-by"] !== refusal.event.by,
             ),
           ),
         ).toBe(true);
@@ -547,7 +619,7 @@ describe("the fold's invariants", () => {
       test("each item a relation with roles closed was closed by an actor holding one of them on it", () => {
         expect(
           boards.every((board) =>
-            board.items.every((item) => {
+            boardItems(board).every((item) => {
               const by = item.resolution === undefined ? undefined : guardedBy.get(item.resolution.outcome);
 
               return (
@@ -564,7 +636,9 @@ describe("the fold's invariants", () => {
         const unanswered = (log: readonly Entry<ItemShape>[]): readonly Entry<ItemShape>[] =>
           log.map((entry) => ("ended" in entry ? { ...entry, answered: false } : entry));
 
-        expect(logs.some((log, n) => !isDeepStrictEqual(boards[n]?.items, fold(model, unanswered(log)).items))).toBe(true);
+        expect(
+          logs.some((log, n) => !isDeepStrictEqual(boardItems(boards[n] ?? emptyBoard()), boardItems(fold(model, unanswered(log))))),
+        ).toBe(true);
       });
 
       test("some pending events are accepted, and name items", () => {

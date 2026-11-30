@@ -4,6 +4,7 @@ import { expect } from "expect";
 import { derived } from "../../../src/items/derived.ts";
 import type { View } from "../../../src/items/derived.ts";
 import { fold } from "../../../src/items/fold.ts";
+import { boardRefused } from "../../../src/items/board.ts";
 import type { Entry } from "../../../src/items/board.ts";
 import { inverseOf } from "../../../src/items/links.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
@@ -112,7 +113,7 @@ describe("watched and stale", () => {
   test("no actor holds the observer's role, so the spec's own observe fires for none", () => {
     expect(
       ["user", AGENT, "external:gh"].map(
-        (by) => fold(MODEL, [task(), event("observe", by, { item: 1 })]).refused[0]?.reason,
+        (by) => boardRefused(fold(MODEL, [task(), event("observe", by, { item: 1 })]))[0]?.reason,
       ),
     ).toEqual(["role", "role", "role"]);
     expect(field([task()], 1, "watched")).toBe(false);
@@ -197,9 +198,9 @@ describe("reassessing", () => {
 
 describe("inverseOf", () => {
   test("gives what an item frees: the items blocked by it, by the inverse's label", () => {
-    const { items } = fold(MODEL, [task(), task(), event("raise", AGENT, { args: { kind: "task", owner: AGENT, frees: [1, 2] } })]);
+    const board = fold(MODEL, [task(), task(), event("raise", AGENT, { args: { kind: "task", owner: AGENT, frees: [1, 2] } })]);
 
-    expect(inverseOf(MODEL, items, 3)).toEqual({ frees: [1, 2] });
-    expect(inverseOf(MODEL, items, 1)).toEqual({ frees: [] });
+    expect(inverseOf(MODEL, board, 3)).toEqual({ frees: [1, 2] });
+    expect(inverseOf(MODEL, board, 1)).toEqual({ frees: [] });
   });
 });

@@ -1,5 +1,6 @@
 import { expect, test } from "claude-code/testing";
 
+import { boardItems } from "../../src/items/board.ts";
 import { fold } from "../../src/items/fold.ts";
 import { SPEC } from "../../src/protocol/spec.ts";
 import { render, sceneOf } from "../../src/views/render.ts";
@@ -78,7 +79,7 @@ test("a card names a blocker still running by the blocking label, one whose stat
 
     return (
       <Box key="cards" flexDirection="column">
-        {BOARD.items.map((item) => itemDrawing(elements, { code: "permission" }, render(item, "card", scene), () => undefined))}
+        {boardItems(BOARD).map((item) => itemDrawing(elements, { code: "permission" }, render(item, "card", scene), () => undefined))}
       </Box>
     );
   });

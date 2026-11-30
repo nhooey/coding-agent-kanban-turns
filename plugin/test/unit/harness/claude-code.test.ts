@@ -33,6 +33,7 @@ import { notesOf } from "../../../src/items/derived.ts";
 import { fold, logOf } from "../../../src/items/fold.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import type { ItemShape, Turn } from "../../../types/index.d.ts";
+import { itemAt } from "../../../src/items/board.ts";
 import type { Entry } from "../../../src/items/board.ts";
 import {
   apiError,
@@ -563,8 +564,8 @@ describe("the person's events", () => {
       { item: 1, by: "user", words: "fine", in: SECOND, evidence },
       { item: 2, by: "user", words: "rotated it", in: SECOND, evidence },
     ]);
-    expect(board.items[0]).toMatchObject({ state: "closed", resolution: { outcome: "answered", payload: { words: "fine" }, by: "user" } });
-    expect(board.items[1]).toMatchObject({ state: "open" });
+    expect(itemAt(board, 1)).toMatchObject({ state: "closed", resolution: { outcome: "answered", payload: { words: "fine" }, by: "user" } });
+    expect(itemAt(board, 2)).toMatchObject({ state: "open" });
     expect(notesOf(SPEC.item, board, 2)).toEqual([{ words: "rotated it", by: "user", in: SECOND }]);
   });
 
@@ -585,7 +586,7 @@ describe("the person's events", () => {
     ];
     const board = fold<ItemShape>(SPEC.item, [...raised, ...logOf(turns, undefined)]);
 
-    expect(board.items[0]).toMatchObject({ state: "closed", resolution: { outcome: "answered", payload: { letters: ["B"] } } });
+    expect(itemAt(board, 1)).toMatchObject({ state: "closed", resolution: { outcome: "answered", payload: { letters: ["B"] } } });
     expect(notesOf(SPEC.item, board, 2)).toEqual([{ words: "A", by: "user", in: SECOND }]);
   });
 

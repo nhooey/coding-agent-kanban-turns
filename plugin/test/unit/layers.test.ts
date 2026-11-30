@@ -19,16 +19,20 @@ const FIXTURES = join(PLUGIN, "test", "fixtures", "layers");
 // The core's layers and support folders, as the rules name them.
 const LAYERS = ["artefacts", "config", "harness", "items", "json", "protocol", "text", "views"];
 
+// The bundled libraries' folders in vendor/.
+const VENDOR = ["vendor/immutable", "vendor/yaml"];
+
 // What each of the core's folders may import of the others, as the node's
-// layer table says; config/ alone imports the bundled library in vendor/.
+// layer table says; config/ alone imports the YAML parser, and items/
+// alone the persistent collections, of the bundled libraries in vendor/.
 const SUPPORT = ["config", "text", "json"];
 const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   protocol: ["protocol", ...SUPPORT],
   harness: ["harness", "protocol", ...SUPPORT],
   artefacts: ["artefacts", "protocol", ...SUPPORT],
-  items: ["items", "harness", "artefacts", "protocol", ...SUPPORT],
+  items: ["items", "harness", "artefacts", "protocol", ...SUPPORT, "vendor/immutable"],
   views: LAYERS,
-  config: [...SUPPORT, "vendor"],
+  config: [...SUPPORT, "vendor/yaml"],
   text: SUPPORT,
   json: SUPPORT,
 };
@@ -65,8 +69,8 @@ const fixtureViolations = async (): Promise<readonly Violation[]> => {
 
 /** Where the fixture core's module that imports nothing lies in `folder`. */
 const leafOf = (folder: string): string =>
-  folder === "vendor"
-    ? "vendor/leaf.js"
+  VENDOR.includes(folder)
+    ? `${folder}/leaf.js`
     : EDGES.includes(folder)
       ? `${folder}/leaf.ts`
       : `src/${folder}/leaf.ts`;
@@ -75,7 +79,7 @@ const leafOf = (folder: string): string =>
 const wrongWays = (): readonly Violation[] =>
   LAYERS.flatMap((from) => {
     const module = `src/${from}/wrong.ts`;
-    const forbidden = [...LAYERS, "vendor"].filter(
+    const forbidden = [...LAYERS, ...VENDOR].filter(
       (to) => !(ALLOWED[from] ?? []).includes(to),
     );
 
@@ -141,6 +145,15 @@ describe("the dependency check's rules", () => {
     ] as const) {
       expect(found).toContainEqual(["not-in-allowed", `src/${from}/wrong.ts`, `src/${to}/leaf.ts`]);
     }
+  });
+
+  test("refuse items/ the YAML parser and config/ the persistent collections, each the bundled library the other alone may import", async () => {
+    const found = await fixtureViolations();
+
+    expect(found).toContainEqual(["not-in-allowed", "src/items/wrong.ts", "vendor/yaml/leaf.js"]);
+    expect(found).toContainEqual(["not-in-allowed", "src/config/wrong.ts", "vendor/immutable/leaf.js"]);
+    expect(found).not.toContainEqual(["not-in-allowed", "src/items/right.ts", "vendor/immutable/leaf.js"]);
+    expect(found).not.toContainEqual(["not-in-allowed", "src/config/right.ts", "vendor/yaml/leaf.js"]);
   });
 });
 

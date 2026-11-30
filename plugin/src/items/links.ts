@@ -1,12 +1,13 @@
-// An item's links read across the items: a link's item target, the head a
+// An item's links read across the board: a link's item target, the head a
 // superseded item's chain leads to, what an item is to the items that link
 // to it, by each relation's inverse, and whether the links an event adds
-// close a cycle of a relation that holds none.
+// close a cycle of a relation that holds none. Each reads the board's
+// index of the items linking to each target, so none scans the items.
 
-import type { ItemOf, ItemShape, Link } from "../../types/index.d.ts";
-import { groupedBy } from "./grouped.ts";
-import { EMPTY_ORDINALS, hasOrdinal, withOrdinal } from "./ordinal-set.ts";
-import type { OrdinalSet } from "./ordinal-set.ts";
+import { Set as PersistentSet, Stack } from "../../vendor/immutable/immutable.js";
+import type { ItemShape, Link } from "../../types/index.d.ts";
+import { hasLinkers, itemAt, linkersOf } from "./board.ts";
+import type { Board } from "./board.ts";
 
 /** What opens a link's target when it's an item, `item:12`: the target type an item is. */
 const ITEM_PREFIX = "item:";
@@ -32,178 +33,115 @@ export const linkedIds = (links: readonly Link<ItemShape>[], rels: readonly stri
     return id === undefined ? [] : [id];
   });
 
-/** The items with a link to `id` by any of `rels`, oldest first. */
-export const linkersOf = <M extends ItemShape>(
-  items: readonly ItemOf<M>[],
-  id: number,
-  rels: readonly string[],
-): readonly ItemOf<M>[] => items.filter((item) => linkedIds(item.links, rels).includes(id));
-
 /** The relations a link of which closes its target. */
 export const closingRelations = (model: ItemShape): readonly string[] =>
   Object.entries(model.relations)
     .filter(([, relation]) => relation.closes !== undefined)
     .map(([rel]) => rel);
 
-/** A walk along a superseding chain so far: the item it stands on, the items it has stood on, and whether it has stopped. */
-type Chain = Readonly<{ id: number; seen: OrdinalSet; stopped: boolean }>;
+/** The values `next` steps `start` through, `start` first, until it gives none: a loop, so a long walk can't overflow the stack. */
+function* iterated<T>(start: T, next: (value: T) => T | undefined): Generator<T> {
+  for (let value: T | undefined = start; value !== undefined; value = next(value)) {
+    yield value;
+  }
+}
+
+/** The last value `next` steps `start` to, `start` where it gives none at once. */
+const lastOf = <T>(start: T, next: (value: T) => T | undefined): T => [...iterated(start, next)].at(-1) ?? start;
+
+/** A walk along a superseding chain so far: the item it stands on, and the items it has stood on. */
+type Chain = Readonly<{ id: number; seen: PersistentSet<number> }>;
 
 /**
  * The item that stands for `id`: the newest item that supersedes it, by a
  * relation whose link closes its target, followed to the item none
  * supersedes; `id` itself where none does. On a cycle it stops at the last
- * item before one repeats. The chain is read once into each item's newest
- * superseder, and walked in a fold bounded by the items, not by recursion,
- * so a long chain can't overflow the stack.
+ * item before one repeats. Each step reads the newest superseder from the
+ * board's index of linkers, and the walk is a loop, not recursion, so a
+ * long chain costs its length and can't overflow the stack.
  */
-export const headOf = <M extends ItemShape>(model: M, items: readonly ItemOf<M>[], id: number): number => {
+export const headOf = <M extends ItemShape>(model: M, board: Board<M>, id: number): number => {
   const rels = closingRelations(model);
-  const newest = new Map(items.flatMap((item) => linkedIds(item.links, rels).map((target) => [target, item.id] as const)));
+  const newest = (of: number): number | undefined =>
+    rels
+      .flatMap((rel) => linkersOf(board, itemTarget(of), rel))
+      .reduce<number | undefined>((most, linker) => (most === undefined || linker > most ? linker : most), undefined);
 
-  return Array.from({ length: items.length }).reduce<Chain>(
-    (chain) => {
-      const newer = chain.stopped ? undefined : newest.get(chain.id);
+  return lastOf<Chain>({ id, seen: PersistentSet([id]) }, (chain) => {
+    const newer = newest(chain.id);
 
-      return newer === undefined || hasOrdinal(chain.seen, newer)
-        ? { ...chain, stopped: true }
-        : { id: newer, seen: withOrdinal(chain.seen, newer), stopped: false };
-    },
-    { id, seen: withOrdinal(EMPTY_ORDINALS, id), stopped: false },
-  ).id;
+    return newer === undefined || chain.seen.has(newer) ? undefined : { id: newer, seen: chain.seen.add(newer) };
+  }).id;
 };
 
-/** The items with a link to each item, by the relation and the item, oldest first: what `linkersOf` finds, read once over the items. */
-export type Linkers<M extends ItemShape> = ReadonlyMap<string, readonly ItemOf<M>[]>;
-
-/** A relation and an item, as `Linkers` keys them. */
-const linkerKey = (rel: string, id: number): string => JSON.stringify([rel, id]);
-
-/** The items with a link to each item, by the relation, each linker once for each relation and target its links give. */
-export const linkersByTarget = <M extends ItemShape>(items: readonly ItemOf<M>[]): Linkers<M> =>
-  groupedBy(
-    items.flatMap((item) =>
-      [
-        ...new Set(
-          item.links.flatMap((link) => {
-            const id = itemOfTarget(link.to);
-
-            return id === undefined ? [] : [linkerKey(link.rel, id)];
-          }),
-        ),
-      ].map((key) => [key, item] as const),
-    ),
-  );
-
-/** The items with a `rel` link to `id`, from the linkers read once, oldest first. */
-export const linkersIn = <M extends ItemShape>(linkers: Linkers<M>, id: number, rel: string): readonly ItemOf<M>[] =>
-  linkers.get(linkerKey(rel, id)) ?? [];
-
-/** What an item is to the items linking to it, by each relation's inverse's label, from the linkers read once. */
-export const inverseIn = <M extends ItemShape>(
+/** What an item is to the items linking to it, by each relation's inverse's label: what it frees, the items blocked by it, oldest first. */
+export const inverseOf = <M extends ItemShape>(
   model: M,
-  linkers: Linkers<M>,
+  board: Board<M>,
   id: number,
 ): Readonly<Record<string, readonly number[]>> =>
   Object.fromEntries(
     Object.entries(model.relations).flatMap(([rel, relation]) =>
-      relation.inverse === undefined
-        ? []
-        : [[relation.inverse, linkersIn(linkers, id, rel).map((item) => item.id)] as const],
+      relation.inverse === undefined ? [] : [[relation.inverse, linkersOf(board, itemTarget(id), rel)] as const],
     ),
   );
 
-/** What an item is to the items linking to it, by each relation's inverse's label: what it frees, the items blocked by it. */
-export const inverseOf = <M extends ItemShape>(
-  model: M,
-  items: readonly ItemOf<M>[],
-  id: number,
-): Readonly<Record<string, readonly number[]>> => inverseIn(model, linkersByTarget(items), id);
+/** A link an event added, with the item that holds it. */
+export type Added = Readonly<{ from: number; link: Link<ItemShape> }>;
 
-/** The items a search has yet to visit, newest first: a persistent stack, each push sharing the stack below it. */
-type Frontier = Readonly<{ id: number; below: Frontier | undefined }> | undefined;
-
-/** A depth-first search so far: the items it has yet to visit, the items it has visited, and whether it has reached its goal. */
-type Search = Readonly<{ frontier: Frontier; seen: OrdinalSet; found: boolean }>;
+/** A depth-first search so far: the items it has yet to visit, newest on top, the items it has visited, and whether it has reached its goal. */
+type Search = Readonly<{ frontier: Stack<number>; seen: PersistentSet<number>; found: boolean }>;
 
 /**
- * The search after one more step toward `goal` by the links in `graph`:
- * the next item taken off the frontier, and, unless it's the goal or seen
- * already, marked seen and the items it links to put on the frontier.
- * Once the goal is found or the frontier is empty, a step changes nothing.
+ * The search after one more step toward `goal` by the links of `rel` on
+ * the board: the next item taken off the frontier, and, unless it's the
+ * goal or seen already, marked seen and the items it links to put on the
+ * frontier; none once the goal is found or the frontier is empty.
  */
-const stepped = (graph: ReadonlyMap<number, readonly number[]>, goal: number, search: Search): Search => {
-  const { frontier, seen } = search;
+const searched =
+  <M extends ItemShape>(board: Board<M>, rel: string, goal: number) =>
+  (search: Search): Search | undefined => {
+    const top = search.frontier.peek();
 
-  return search.found || frontier === undefined
-    ? search
-    : frontier.id === goal
-      ? { ...search, found: true }
-      : hasOrdinal(seen, frontier.id)
-        ? { ...search, frontier: frontier.below }
-        : {
-            frontier: (graph.get(frontier.id) ?? []).reduce<Frontier>((below, id) => ({ id, below }), frontier.below),
-            seen: withOrdinal(seen, frontier.id),
-            found: false,
-          };
-};
+    return search.found || top === undefined
+      ? undefined
+      : top === goal
+        ? { ...search, found: true }
+        : search.seen.has(top)
+          ? { ...search, frontier: search.frontier.pop() }
+          : {
+              frontier: linkedIds(itemAt(board, top)?.links ?? [], [rel]).reduce((below, id) => below.push(id), search.frontier.pop()),
+              seen: search.seen.add(top),
+              found: false,
+            };
+  };
 
 /**
- * Whether the links in `graph` lead from `from` to `goal`. Each link puts
- * one item on the frontier, so the frontier's first item and the links
- * bound the steps; the steps run in a fold, not by recursion, so a long
- * chain can't overflow the stack, and the seen items are a persistent set,
- * so each step costs about log2 of the items.
+ * Whether the links of `rel` on the board lead from `from` to `goal`. Each
+ * link puts one item on the frontier, so the items and links the search
+ * reaches bound its steps, each costing about log2 of the items; the steps
+ * run in a loop, not by recursion, so a long chain can't overflow the
+ * stack.
  */
-const reaches = (graph: ReadonlyMap<number, readonly number[]>, from: number, goal: number): boolean => {
-  const steps = 1 + [...graph.values()].reduce((sum, ids) => sum + ids.length, 0);
+const reaches = <M extends ItemShape>(board: Board<M>, rel: string, from: number, goal: number): boolean =>
+  lastOf<Search>({ frontier: Stack([from]), seen: PersistentSet(), found: false }, searched(board, rel, goal)).found;
 
-  return Array.from({ length: steps }).reduce<Search>(
-    (search) => stepped(graph, goal, search),
-    { frontier: { id: from, below: undefined }, seen: EMPTY_ORDINALS, found: false },
-  ).found;
-};
+/**
+ * Whether the links `added` close a cycle of a relation the model holds
+ * acyclic, on the board they're on. A cycle through a new link runs from
+ * its target back to its item, so where no item links to the link's item
+ * by its relation, as none does to an item just raised, there's none;
+ * else the link's target is searched from, by that relation's links, back
+ * toward the link's own item. The board before them holds no cycle, so a
+ * cycle runs through a new link, and a removed link closes none.
+ */
+export const closesCycle = <M extends ItemShape>(model: M, board: Board<M>, added: readonly Added[]): boolean =>
+  added.some(({ from, link }) => {
+    const to = itemOfTarget(link.to);
 
-/** The links each item holds in `after` and didn't in `before`, with the item that holds them: an event keeps each item in its place and adds after them. */
-const newLinks = <M extends ItemShape>(
-  before: readonly ItemOf<M>[],
-  after: readonly ItemOf<M>[],
-): readonly Readonly<{ from: number; link: Link<ItemShape> }>[] =>
-  after.flatMap((item, n) => {
-    const was = before[n];
-
-    return was === item
-      ? []
-      : item.links
-          .filter((link) => !(was?.links ?? []).some((each) => each.rel === link.rel && each.to === link.to))
-          .map((link) => ({ from: item.id, link }));
+    return (
+      model.relations[link.rel]?.acyclic === true &&
+      to !== undefined &&
+      (to === from || (hasLinkers(board, itemTarget(from), link.rel) && reaches(board, link.rel, to, from)))
+    );
   });
-
-/**
- * Whether the links `after` adds to the items `before` close a cycle of a
- * relation the model holds acyclic. Each new link's target is searched
- * from, by that relation's links, back toward the link's own item: since
- * `before` holds no cycle, a cycle in `after` runs through a new link. A
- * removed link closes none, so an event that adds no link searches
- * nothing. Each search costs about the items and links times log2 of the
- * items.
- */
-export const closesCycle = <M extends ItemShape>(
-  model: M,
-  before: readonly ItemOf<M>[],
-  after: readonly ItemOf<M>[],
-): boolean => {
-  const added = newLinks(before, after);
-  const acyclic = Object.entries(model.relations)
-    .filter(([rel, relation]) => relation.acyclic === true && added.some(({ link }) => link.rel === rel))
-    .map(([rel]) => rel);
-
-  return acyclic.some((rel) => {
-    const graph = new Map(after.map((item) => [item.id, linkedIds(item.links, [rel])] as const));
-
-    return added.some(({ from, link }) => {
-      const to = link.rel === rel ? itemOfTarget(link.to) : undefined;
-
-      return to !== undefined && reaches(graph, to, from);
-    });
-  });
-};

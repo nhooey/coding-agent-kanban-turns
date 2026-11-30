@@ -51,11 +51,28 @@ import type {
   Turn,
 } from "../../types/index.d.ts";
 import { classOf, rolesOf, sessionRolesOf } from "./actors.ts";
-import { actedKey, emptyBoard, isTurnEnd, isWords } from "./board.ts";
+import {
+  acceptedCount,
+  actedKey,
+  boardAccepted,
+  boardItems,
+  emptyBoard,
+  hasLinkers,
+  isTurnEnd,
+  isWords,
+  itemAt,
+  itemCount,
+  itemlessIn,
+  linkersOf,
+  withAccepted,
+  withItem,
+  withRefused,
+} from "./board.ts";
 import type { Board, Context, Entry, Reason, StatusIndex, TurnEnd } from "./board.ts";
-import { closesCycle, closingRelations, headOf, itemOfTarget, itemTarget, linkersOf } from "./links.ts";
-import { boardIndex, categoryOf, holdsIn, touchedSince } from "./predicates.ts";
-import { entryIn, knownIn, statusIn, withEntry, withReport } from "./statuses.ts";
+import { closesCycle, closingRelations, headOf, itemOfTarget, itemTarget } from "./links.ts";
+import type { Added } from "./links.ts";
+import { categoryOf, holds, touchedSince } from "./predicates.ts";
+import { knownIn, statusIn, withReport } from "./statuses.ts";
 import {
   ARG,
   FIELD_TYPE,
@@ -97,11 +114,14 @@ type Draft = Readonly<{
 /** Why an event is refused, with a superseded question's head, or the item a link may not be added to, where there's one. */
 type Refused = Readonly<{ reason: Reason; head?: number; target?: number }>;
 
-/** An event's judgement: the items after it, with the one it created or acted on and every item it named or changed; or why it's refused. */
-type Verdict = Readonly<{ items: readonly LItem[]; item?: number; names: readonly number[] }> | Refused;
+/** An event's judgement: the board with the items after it, with the one it created or acted on and every item it named or changed; or why it's refused. */
+type Verdict = Readonly<{ board: LBoard; item?: number; names: readonly number[] }> | Refused;
 
-/** What an event's effects leave: the item it acts on, the other items, and the links it added. */
-type Worked = Readonly<{ draft: Draft; items: readonly LItem[]; added: readonly Link<L>[] }>;
+/** Whether a judgement, or the board a step works on, is a refusal. */
+const isRefused = (value: Verdict | LBoard): value is Refused => "reason" in value;
+
+/** What an event's effects leave: the item it acts on, the board with the other items, the links it added to its item, and those it added to others. */
+type Worked = Readonly<{ draft: Draft; board: LBoard; added: readonly Link<L>[]; others: readonly Added[] }>;
 
 /** A refusal, with the head of a superseded question, or the item a link may not be added to, where there's one. */
 const refusal = (reason: Reason, head?: number, target?: number): Refused => ({
@@ -132,16 +152,6 @@ const settled = (model: L, draft: Draft): LItem | undefined => {
       ? rest
       : undefined;
 };
-
-/** The items, the one with `item`'s id in its place, or after them all where none has it. */
-const replaced = (items: readonly LItem[], item: LItem): readonly LItem[] =>
-  items.some((each) => each.id === item.id)
-    ? items.map((each) => (each.id === item.id ? item : each))
-    : [...items, item];
-
-/** The item with an id among the items. */
-const itemAt = (items: readonly LItem[], id: number | undefined): LItem | undefined =>
-  id === undefined ? undefined : items.find((item) => item.id === id);
 
 /** An event's arguments, none where it gives none. */
 const argsOf = (event: LEvent): Readonly<Record<string, Json>> => event.args ?? {};
@@ -288,13 +298,20 @@ const linked = (
       : { draft: { ...draft, links: [...draft.links, plain] }, added: [plain] };
 };
 
-/** The items an argument names, each given a link of `rel` to the item `to`, once. */
-const linkedFrom = (items: readonly LItem[], ids: readonly number[], rel: string, to: number): readonly LItem[] =>
-  items.map((item) =>
-    ids.includes(item.id) && !item.links.some((link) => link.rel === rel && link.to === itemTarget(to))
-      ? { ...item, links: [...item.links, { rel, to: itemTarget(to) }] }
-      : item,
-  );
+/** The items an argument names, each on the board given a link of `rel` to the item `to`, once, and each link added. */
+const linkedFrom = (worked: Worked, ids: readonly number[], rel: string, to: number): Worked =>
+  [...new Set(ids)].reduce((sofar, id) => {
+    const item = itemAt(sofar.board, id);
+    const link = { rel, to: itemTarget(to) };
+
+    return item === undefined || item.links.some((each) => each.rel === rel && each.to === link.to)
+      ? sofar
+      : {
+          ...sofar,
+          board: withItem(sofar.board, { ...item, links: [...item.links, link] }),
+          others: [...sofar.others, { from: id, link }],
+        };
+  }, worked);
 
 /**
  * A primitive effect applied: `link` adds or takes off the link its
@@ -311,7 +328,7 @@ const appliedPrimitive = (model: L, rule: EventRule, event: LEvent, worked: Work
     ? worked
     : typeof next === "string"
       ? next
-      : { draft: next.draft, items: worked.items, added: [...worked.added, ...next.added] };
+      : { ...worked, draft: next.draft, added: [...worked.added, ...next.added] };
 };
 
 /** A draft without one of its fields. */
@@ -329,8 +346,8 @@ const linkedTo = (worked: Worked, ids: readonly number[], rel: string): Worked =
     );
 
   return {
+    ...worked,
     draft: { ...worked.draft, links: [...worked.draft.links, ...links] },
-    items: worked.items,
     added: [...worked.added, ...links],
   };
 };
@@ -384,7 +401,7 @@ const appliedNamed = (
       : effect["link-to"] !== undefined && effect.rel !== undefined
         ? linkedTo(worked, ids, effect.rel)
         : effect["link-from"] !== undefined && effect.rel !== undefined
-          ? { ...worked, items: linkedFrom(worked.items, ids, effect.rel, worked.draft.id) }
+          ? linkedFrom(worked, ids, effect.rel, worked.draft.id)
           : appliedClose(model, rule, event, count, worked, effect.close ?? args[effect["close-with"] ?? ""]);
 };
 
@@ -423,15 +440,15 @@ const worked = (model: L, rule: EventRule, event: LEvent, count: number, start: 
  */
 const closedBy = (
   model: L,
-  items: readonly LItem[],
+  board: LBoard,
   draft: Draft,
   added: readonly Link<L>[],
   event: LEvent,
-): readonly LItem[] | Refused =>
-  added.reduce<readonly LItem[] | Refused>((sofar, link) => {
+): LBoard | Refused =>
+  added.reduce<LBoard | Refused>((sofar, link) => {
     const closes = model.relations[link.rel]?.closes;
     const id = itemOfTarget(link.to);
-    const target = Array.isArray(sofar) ? itemAt(sofar, id) : undefined;
+    const target = isRefused(sofar) ? undefined : itemAt(sofar, id);
     const closed =
       target === undefined || closes === undefined
         ? undefined
@@ -441,7 +458,7 @@ const closedBy = (
             resolution: resolutionOf(closes.outcome, draft.id, event, event.evidence),
           });
 
-    return !Array.isArray(sofar)
+    return isRefused(sofar)
       ? sofar
       : id !== undefined && target === undefined
         ? refusal("item")
@@ -453,20 +470,20 @@ const closedBy = (
               ? refusal("item")
               : categoryOf(model, target.state) !== OPEN || closed === undefined
                 ? refusal("state")
-                : replaced(sofar, closed);
-  }, items);
+                : withItem(sofar, closed);
+  }, board);
 
 /** The draft moved by the rule: into its `to`, where it names one, else as it is. */
 const moved = (rule: EventRule, draft: Draft): Draft => (rule.to === undefined ? draft : { ...draft, state: rule.to });
 
 /** Whether an item carries what its preset requires of it: a link of a relation, an item linked to it by a relation of that inverse, or a field. */
-const carries = (model: L, items: readonly LItem[], item: LItem, name: string): boolean => {
+const carries = (model: L, board: LBoard, item: LItem, name: string): boolean => {
   const inverse = Object.entries(model.relations).find(([, relation]) => relation.inverse === name)?.[0];
 
   return model.relations[name] !== undefined
     ? item.links.some((link) => link.rel === name)
     : inverse !== undefined
-      ? linkersOf(items, item.id, [inverse]).length > 0
+      ? hasLinkers(board, itemTarget(item.id), inverse)
       : (item as Readonly<Record<string, unknown>>)[name] !== undefined;
 };
 
@@ -479,15 +496,15 @@ const presetOf = (model: L, item: Readonly<Record<string, unknown>>): string | u
 };
 
 /** Whether an item carries what its preset requires, every one of a list or any one of an `any-of`. */
-const meetsPreset = (model: L, items: readonly LItem[], item: LItem): boolean => {
+const meetsPreset = (model: L, board: LBoard, item: LItem): boolean => {
   const preset = presetOf(model, item);
   const requires = preset === undefined ? undefined : model.presets[preset]?.requires;
 
   return requires === undefined
     ? true
     : "any-of" in requires
-      ? requires["any-of"].some((name) => carries(model, items, item, name))
-      : requires.every((name) => carries(model, items, item, name));
+      ? requires["any-of"].some((name) => carries(model, board, item, name))
+      : requires.every((name) => carries(model, board, item, name));
 };
 
 /**
@@ -498,7 +515,7 @@ const meetsPreset = (model: L, items: readonly LItem[], item: LItem): boolean =>
  * the event creates closed, as a recorded question is, which the user's
  * reopen may open as it stands.
  */
-const keepsPresets = (model: L, before: readonly LItem[], after: readonly LItem[], item: LItem): boolean => {
+const keepsPresets = (model: L, before: LBoard, after: LBoard, item: LItem): boolean => {
   const prior = itemAt(before, item.id);
   const removed = (prior?.links ?? []).filter(
     (link) => !item.links.some((each) => each.rel === link.rel && each.to === link.to),
@@ -580,8 +597,8 @@ const raised = (model: L, rule: EventRule, event: LEvent, id: number): Draft | R
  */
 const redirected = (model: L, board: LBoard, rule: EventRule, event: LEvent, item: LItem): LItem | Refused => {
   const outcomes = closingRelations(model).flatMap((rel) => model.relations[rel]?.closes?.outcome ?? []);
-  const head = headOf(model, board.items, item.id);
-  const headItem = itemAt(board.items, head);
+  const head = headOf(model, board, item.id);
+  const headItem = itemAt(board, head);
 
   return classOf(event.by) !== model.person ||
     item.response === undefined ||
@@ -597,10 +614,6 @@ const redirected = (model: L, board: LBoard, rule: EventRule, event: LEvent, ite
         : headItem;
 };
 
-/** The ids of the items `after` holds that aren't the same as in `before`: an event keeps each item in its place and adds after them. */
-const changedIds = (before: readonly LItem[], after: readonly LItem[]): readonly number[] =>
-  after.filter((item, n) => before[n] !== item).map((item) => item.id);
-
 /** The sorted ids of every item among the lists, once. */
 const idsOf = (...lists: readonly (readonly number[])[]): readonly number[] =>
   [...new Set(lists.flat())].toSorted((a, b) => a - b);
@@ -609,9 +622,10 @@ const idsOf = (...lists: readonly (readonly number[])[]): readonly number[] =>
  * An event's effects worked on its draft, its state moved and held to its
  * category, the links it added checked and the items they close closed,
  * the open items it could leave short of their preset's `requires` still
- * meeting it, and no cycle: the verdict,
- * or why it's refused. A raise's own links field counts among the links
- * it adds.
+ * meeting it, and no cycle through the links it added, to its item or to
+ * others: the verdict, or why it's refused. A raise's own links field
+ * counts among the links it adds. The items it names are every item it
+ * changed: its own, those its arguments name and those its links target.
  */
 const concluded = (
   model: L,
@@ -621,28 +635,32 @@ const concluded = (
   draft: Draft,
   isNew: boolean,
 ): Verdict => {
-  const count = board.items.length;
-  const done = worked(model, rule, event, count, { draft, items: board.items, added: isNew ? draft.links : [] });
+  const count = itemCount(board);
+  const done = worked(model, rule, event, count, { draft, board, added: isNew ? draft.links : [], others: [] });
   const item = typeof done === "string" ? undefined : settled(model, moved(rule, done.draft));
   const closed =
     typeof done === "string" || item === undefined
       ? undefined
-      : closedBy(model, replaced(done.items, item), item, done.added, event);
+      : closedBy(model, withItem(done.board, item), item, done.added, event);
+  const added =
+    typeof done === "string" || item === undefined
+      ? []
+      : [...done.added.map((link) => ({ from: item.id, link })), ...done.others.filter(({ from }) => from !== item.id)];
 
   return typeof done === "string"
     ? refusal(done)
     : item === undefined || closed === undefined
       ? refusal("state")
-      : "reason" in closed
+      : isRefused(closed)
         ? closed
-        : !keepsPresets(model, board.items, closed, item)
+        : !keepsPresets(model, board, closed, item)
           ? refusal("payload")
-          : closesCycle(model, board.items, closed)
+          : closesCycle(model, closed, added)
             ? refusal("cycle")
             : {
-                items: closed,
+                board: closed,
                 item: item.id,
-                names: idsOf([item.id], argIds(rule, event), linkIds(done.added), changedIds(board.items, closed)),
+                names: idsOf([item.id], argIds(rule, event), linkIds(done.added)),
               };
 };
 
@@ -667,8 +685,8 @@ const factsOf = (rule: EventRule, event: LEvent, draft: Draft) => {
 
 /** A creating event's verdict: its item, if it can be raised, guarded by the roles its actor holds on it. */
 const judgeRaise = (model: L, board: LBoard, rule: EventRule, event: LEvent): Verdict => {
-  const draft = raised(model, rule, event, board.items.length + 1);
-  const args = argsRefusal(model, rule, event, board.items.length, Object.keys(model.fields));
+  const draft = raised(model, rule, event, itemCount(board) + 1);
+  const args = argsRefusal(model, rule, event, itemCount(board), Object.keys(model.fields));
   const roles = typeof draft === "string" ? [] : rolesOf(model, draft, event.by);
 
   return args !== undefined
@@ -712,7 +730,7 @@ const itemRefusal = (
 
   return guard === "state"
     ? guard
-    : (argsRefusal(model, rule, event, board.items.length, []) ??
+    : (argsRefusal(model, rule, event, itemCount(board), []) ??
         (closingArg(rule) !== undefined && facts.outcome === undefined
           ? "payload"
           : (guard ??
@@ -730,7 +748,7 @@ const itemRefusal = (
  * target a report is on, whose observer may fire it.
  */
 const judgeItem = (model: L, board: LBoard, rule: EventRule, event: LEvent, watched?: string): Verdict => {
-  const found = itemAt(board.items, event.item);
+  const found = itemAt(board, event.item);
   const target = found === undefined ? refusal("item") : redirected(model, board, rule, event, found);
   const reason = "reason" in target ? undefined : itemRefusal(model, board, rule, event, target, watched);
   const head = "reason" in target || target.id === event.item ? undefined : target.id;
@@ -742,7 +760,7 @@ const judgeItem = (model: L, board: LBoard, rule: EventRule, event: LEvent, watc
 /** A session event's verdict: the person's, by its roles and condition, naming the items its `covers` holds of as it lands. */
 const judgeSession = (model: L, board: LBoard, rule: EventRule, event: LEvent, context: Context): Verdict => {
   const roles = sessionRolesOf(model, event.by);
-  const args = argsRefusal(model, rule, event, board.items.length, []);
+  const args = argsRefusal(model, rule, event, itemCount(board), []);
   const covers = rule.covers;
 
   return args !== undefined
@@ -752,7 +770,7 @@ const judgeSession = (model: L, board: LBoard, rule: EventRule, event: LEvent, c
       : !allowedBy(rule, roles, { actor: classOf(event.by) })
         ? refusal("condition")
         : {
-            items: board.items,
+            board,
             names:
               covers === undefined
                 ? []
@@ -760,12 +778,11 @@ const judgeSession = (model: L, board: LBoard, rule: EventRule, event: LEvent, c
           };
 };
 
-/** The items a session event's `covers` holds of, over the board read once. */
-const coveredBy = (model: L, board: LBoard, covers: Predicate, context: Context): readonly number[] => {
-  const index = boardIndex(board);
-
-  return board.items.filter((item) => holdsIn(model, index, item, covers, context)).map((item) => item.id);
-};
+/** The items a session event's `covers` holds of: each item asked once, each test read from the board's indexes. */
+const coveredBy = (model: L, board: LBoard, covers: Predicate, context: Context): readonly number[] =>
+  boardItems(board)
+    .filter((item) => holds(model, board, item, covers, context))
+    .map((item) => item.id);
 
 /** Whether a value names an actor of the model, as an event's `by` must. */
 const isActorOf = (model: L, by: string): boolean => isArg(model, ARG.actor, by);
@@ -789,27 +806,25 @@ const judged = (model: L, board: LBoard, event: LEvent, context: Context): Verdi
  * A turn's end: with a final response, each item a session event of the
  * turn covers, still open, with no event since with the `keep` effect, is
  * moved into the event's `to` and closed with its outcome, the event's
- * actor and record its resolution's. With none, nothing changes.
+ * actor and record its resolution's. With none, nothing changes. The
+ * turn's session events are read from the board's index of the events on
+ * no item, by turn, and only the items each names are looked at.
  */
-const ended = (model: L, board: LBoard, end: TurnEnd): LBoard => ({
-  ...board,
-  items: !end.answered
-    ? board.items
-    : board.accepted.reduce((items, accepted, at) => {
+const ended = (model: L, board: LBoard, end: TurnEnd): LBoard =>
+  !end.answered
+    ? board
+    : itemlessIn(board, end.ended).reduce((sofar, { accepted, at }) => {
         const rule = model.events[accepted.event.verb];
         const outcome = rule === undefined ? undefined : effectValues(rule, "close")[0];
         const to = rule?.to;
 
-        return rule === undefined ||
-          !isSession(rule) ||
-          accepted.event.in !== end.ended ||
-          outcome === undefined ||
-          to === undefined
-          ? items
-          : items.map((item) => {
-              const kind = model.kinds[item.kind];
+        return rule === undefined || !isSession(rule) || outcome === undefined || to === undefined
+          ? sofar
+          : [...new Set(accepted.names)].reduce((items, id) => {
+              const item = itemAt(items, id);
+              const kind = item === undefined ? undefined : model.kinds[item.kind];
               const closed =
-                accepted.names.includes(item.id) &&
+                item !== undefined &&
                 categoryOf(model, item.state) === OPEN &&
                 !touchedSince(model, board, item.id, at, KEEP) &&
                 kind !== undefined &&
@@ -822,25 +837,19 @@ const ended = (model: L, board: LBoard, end: TurnEnd): LBoard => ({
                     })
                   : undefined;
 
-              return closed ?? item;
-            });
-      }, board.items),
-});
+              return closed === undefined ? items : withItem(items, closed);
+            }, sofar);
+      }, board);
 
 /** The board with an event's verdict: its items and the event accepted, or the event listed as refused with why. */
 const recorded = (board: LBoard, event: LEvent, verdict: Verdict): LBoard =>
-  "reason" in verdict
-    ? { ...board, refused: [...board.refused, { event, ...verdict }] }
-    : {
-        items: verdict.items,
-        accepted: [
-          ...board.accepted,
-          { event, ...(verdict.item === undefined ? {} : { item: verdict.item }), names: verdict.names },
-        ],
-        refused: board.refused,
-        statuses: board.statuses,
-        acted: board.acted,
-      };
+  isRefused(verdict)
+    ? withRefused(board, { event, ...verdict })
+    : withAccepted(verdict.board, {
+        event,
+        ...(verdict.item === undefined ? {} : { item: verdict.item }),
+        names: verdict.names,
+      });
 
 /**
  * The person's words about an item stepped onto the board: decided by the
@@ -854,12 +863,12 @@ const recorded = (board: LBoard, event: LEvent, verdict: Verdict): LBoard =>
  */
 const said = (model: L, board: LBoard, words: ItemWords, context: Context): LBoard => {
   const person = classOf(words.by) === model.person;
-  const item = itemAt(board.items, words.item);
+  const item = itemAt(board, words.item);
   const event = !person || item === undefined ? undefined : eventOfWords(model, item.kind, words, answerReadingOf(item.response));
   const reason: Reason = !person ? "role" : item === undefined ? "item" : "verb";
 
   return event === undefined
-    ? { ...board, refused: [...board.refused, { event: words, reason }] }
+    ? withRefused(board, { event: words, reason })
     : recorded(board, event, judged(model, board, event, context));
 };
 
@@ -946,7 +955,7 @@ const resolvedBy = (
 ): LBoard => {
   const status = reportedStatus(rule, event);
   const resolves = status === undefined || !report.isNew ? undefined : statusRule(model, target, status)?.resolves;
-  const item = itemAt(board.items, id);
+  const item = itemAt(board, id);
   const resolver = resolves === undefined ? undefined : resolveRuleOf(model, resolves.outcome, resolves.preset);
   const resolverRule = resolver === undefined ? undefined : model.events[resolver.verb];
   const resolve: LEvent | undefined =
@@ -966,7 +975,7 @@ const resolvedBy = (
     item !== undefined &&
     presetOf(model, item) === resolves.preset &&
     item.links.some((link) => link.rel === resolves.rel && link.to === target);
-  const marked = acts ? { ...board, acted: withEntry(board.acted, actedKey(id, target), true as const) } : board;
+  const marked = acts ? { ...board, acted: board.acted.add(actedKey(id, target)) } : board;
   const verdict =
     resolve === undefined ||
     resolves === undefined ||
@@ -977,7 +986,7 @@ const resolvedBy = (
       ? undefined
       : judgeItem(model, marked, resolverRule, resolve, target);
 
-  return resolve === undefined || verdict === undefined || "reason" in verdict ? marked : recorded(marked, resolve, verdict);
+  return resolve === undefined || verdict === undefined || isRefused(verdict) ? marked : recorded(marked, resolve, verdict);
 };
 
 /** A report on `target` judged on the item `id`, recorded as given, and its watch rule applied where it's accepted. */
@@ -993,7 +1002,7 @@ const reportedOn = (
   const verdict = judgeItem(model, board, rule, { ...event, item: id }, target);
   const after = recorded(board, event, verdict);
 
-  return "reason" in verdict ? after : resolvedBy(model, after, rule, event, id, target, report);
+  return isRefused(verdict) ? after : resolvedBy(model, after, rule, event, id, target, report);
 };
 
 /**
@@ -1007,7 +1016,7 @@ const reportRefusal = (model: L, board: LBoard, rule: EventRule, event: LEvent, 
 
   return !isActorOf(model, event.by)
     ? "payload"
-    : (argsRefusal(model, rule, event, board.items.length, []) ??
+    : (argsRefusal(model, rule, event, itemCount(board), []) ??
         (status !== undefined && statusRule(model, target, status) === undefined ? "payload" : undefined));
 };
 
@@ -1018,15 +1027,20 @@ const reportRefusal = (model: L, board: LBoard, rule: EventRule, event: LEvent, 
  * in order, each verdict recorded, the watch rule applied to each
  * accepted; with none, accepted naming no item, its record kept as
  * evidence, where its actor is of the observer class, and refused as
- * `role` where it isn't.
+ * `role` where it isn't. The items it may watch are read from the board's
+ * index of the items linking to the target.
  */
 const reported = (model: L, board: LBoard, rule: EventRule, event: LEvent, target: string, report: Reported): LBoard => {
-  const watched = board.items
-    .filter((item) => (rule.from ?? []).includes(item.state) && watches(model, item, target))
-    .map((item) => item.id);
+  const watched = [...new Set(Object.keys(model.relations).flatMap((rel) => linkersOf(board, target, rel)))]
+    .toSorted((one, other) => one - other)
+    .filter((id) => {
+      const item = itemAt(board, id);
+
+      return item !== undefined && (rule.from ?? []).includes(item.state) && watches(model, item, target);
+    });
 
   return watched.length === 0
-    ? recorded(board, event, classOf(event.by) === model.observer ? { items: board.items, names: [] } : refusal("role"))
+    ? recorded(board, event, classOf(event.by) === model.observer ? { board, names: [] } : refusal("role"))
     : watched.reduce((sofar, id) => reportedOn(model, sofar, rule, event, id, target, report), board);
 };
 
@@ -1036,9 +1050,9 @@ const reported = (model: L, board: LBoard, rule: EventRule, event: LEvent, targe
  * and target.
  */
 const linksAdded = (before: LBoard, after: LBoard): readonly Readonly<{ id: number; link: Link }>[] => {
-  const id = after.accepted.length > before.accepted.length ? after.accepted.at(-1)?.item : undefined;
-  const was = id === undefined ? undefined : itemAt(before.items, id);
-  const now = id === undefined ? undefined : itemAt(after.items, id);
+  const id = acceptedCount(after) > acceptedCount(before) ? after.accepted.last()?.item : undefined;
+  const was = itemAt(before, id);
+  const now = itemAt(after, id);
 
   return id === undefined || now === undefined
     ? []
@@ -1061,7 +1075,7 @@ const linksAdded = (before: LBoard, after: LBoard): readonly Readonly<{ id: numb
 const knownApplied = (model: L, board: LBoard, event: LEvent, added: readonly Readonly<{ id: number; link: Link }>[]): LBoard =>
   added.reduce((sofar, { id, link }) => {
     const status =
-      itemOfTarget(link.to) === undefined && entryIn(sofar.acted, actedKey(id, link.to)) === undefined
+      itemOfTarget(link.to) === undefined && !sofar.acted.has(actedKey(id, link.to))
         ? knownIn(sofar.statuses, link.to)
         : undefined;
     const known = status !== undefined && statusRule(model, link.to, status.status)?.resolves?.rel === link.rel ? status : undefined;
@@ -1106,7 +1120,7 @@ const eventStepped = (model: L, board: LBoard, event: LEvent, context: Context):
           ? reported(model, board, rule, event, target, report)
           : reportedOn(model, board, rule, event, event.item, target, report);
 
-  return target !== undefined && after.accepted.length > board.accepted.length ? { ...after, statuses } : after;
+  return target !== undefined && acceptedCount(after) > acceptedCount(board) ? { ...after, statuses } : after;
 };
 
 /** One entry stepped onto the board, on the loose shape. */
@@ -1248,11 +1262,7 @@ export const queued = <M extends ItemShape = SpecItem>(
   pending: readonly (EventOf<M> | ItemWords)[],
   context: Context = {},
 ): readonly number[] =>
-  idsOf(
-    ...project(model, board, pending, context)
-      .accepted.slice(board.accepted.length)
-      .map((accepted) => accepted.names),
-  );
+  idsOf(...boardAccepted(project(model, board, pending, context), acceptedCount(board)).map((accepted) => accepted.names));
 
 /**
  * A session's log: each turn's events in turn order, each turn closed by

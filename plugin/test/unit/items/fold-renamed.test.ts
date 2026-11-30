@@ -7,6 +7,7 @@ import { expect } from "expect";
 
 import { derived } from "../../../src/items/derived.ts";
 import { fold } from "../../../src/items/fold.ts";
+import { boardItems, boardRefused } from "../../../src/items/board.ts";
 import type { Entry } from "../../../src/items/board.ts";
 import { headOf } from "../../../src/items/links.ts";
 import type { EventOf, ItemShape, Json } from "../../../types/index.d.ts";
@@ -49,21 +50,21 @@ describe("the fixture model with other names", () => {
   test("folds a log in its own names to the items it gives", () => {
     const board = fold(MODEL, LOG);
 
-    expect(board.items.map((item) => [item.id, item.kind, item.state, item.resolution?.outcome])).toEqual([
+    expect(boardItems(board).map((item) => [item.id, item.kind, item.state, item.resolution?.outcome])).toEqual([
       [1, "chore", "finished", "completed"],
       [2, "query", "finished", "replaced"],
       [3, "alarm", "finished", "retracted"],
       [4, "query", "finished", "replied"],
     ]);
-    expect(board.items[0]?.links).toEqual([{ rel: "waits-on", to: "item:3" }]);
-    expect(board.items[1]?.resolution?.payload).toBe(4);
-    expect(board.items[3]?.resolution).toEqual({
+    expect(boardItems(board)[0]?.links).toEqual([{ rel: "waits-on", to: "item:3" }]);
+    expect(boardItems(board)[1]?.resolution?.payload).toBe(4);
+    expect(boardItems(board)[3]?.resolution).toEqual({
       outcome: "replied",
       payload: { letters: ["B"] },
       by: "human",
       in: SECOND,
     });
-    expect(board.refused.map(({ event, reason }) => ["verb" in event ? event.verb : undefined, reason])).toEqual([
+    expect(boardRefused(board).map(({ event, reason }) => ["verb" in event ? event.verb : undefined, reason])).toEqual([
       ["begin", "state"],
       ["park", "condition"],
     ]);
@@ -72,16 +73,16 @@ describe("the fixture model with other names", () => {
   test("gives an item its preset's defaults by its own preset field, and its preset's requires", () => {
     const board = fold(MODEL, LOG);
 
-    expect(board.items[1]).toMatchObject({ template: "choice", owner: "human" });
+    expect(boardItems(board)[1]).toMatchObject({ template: "choice", owner: "human" });
     expect(
-      fold(MODEL, [named("file", BOT, { args: { template: "check", summary: "Look it over" } })]).refused.map(
+      boardRefused(fold(MODEL, [named("file", BOT, { args: { template: "check", summary: "Look it over" } })])).map(
         (refusal) => refusal.reason,
       ),
     ).toEqual(["payload"]);
   });
 
   test("follows its own superseding relation to an item's head", () => {
-    expect(headOf(MODEL, fold(MODEL, LOG).items, 2)).toBe(4);
+    expect(headOf(MODEL, fold(MODEL, LOG), 2)).toBe(4);
   });
 
   test("derives its own fields by its own names", () => {

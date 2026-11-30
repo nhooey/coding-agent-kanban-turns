@@ -69,6 +69,7 @@ import { entriesOfLine, eventsIn, wordsOf } from "../protocol/references.ts";
 import type { PersonEntry } from "../protocol/references.ts";
 import { SPEC } from "../protocol/spec.ts";
 import { isObject, sameJson } from "../json/fields.ts";
+import { acceptedCount, boardAccepted, boardRefused, itemAt, refusedCount } from "./board.ts";
 import type { Board } from "./board.ts";
 import { project, step } from "./fold.ts";
 import { answerReadingOf } from "./shapes.ts";
@@ -101,7 +102,7 @@ type On = Readonly<{ item: number; kind: string; reading: AnswerReading; board: 
 /** The item a board holds by its ordinal, as the writer reads it. */
 const onOf = (board: Board<ItemShape>, item: number | undefined): On | undefined =>
   ((found) => (found === undefined ? undefined : { item: found.id, kind: found.kind, reading: answerReadingOf(found.response), board }))(
-    board.items.find((each) => each.id === item),
+    itemAt(board, item),
   );
 
 /** Whether an entry is the user's words about an item, rather than an event. */
@@ -714,8 +715,7 @@ const movingPlacements = (
  * press closes, costs the item what was typed after it.
  */
 const othersAccepted = (model: ItemShape, grammar: Grammar, on: On, press: Entry, draft: string): number =>
-  projectedOf(model, grammar, on.board, draft)
-    .accepted.slice(on.board.accepted.length)
+  boardAccepted(projectedOf(model, grammar, on.board, draft), acceptedCount(on.board))
     .filter((accepted) => accepted.item === on.item && !replaces(model, on, press, accepted.event as unknown as Entry)).length;
 
 /** An entry as the fold steps it. */
@@ -757,7 +757,7 @@ const notePlaced = (
       ? { item: on.item, accepted: false }
       : ((after) => ({
           item: targetOf(board, after, on.item),
-          accepted: after.accepted.length > board.accepted.length && sameJson(stated(after.accepted.at(-1)?.event), want),
+          accepted: acceptedCount(after) > acceptedCount(board) && sameJson(stated(boardAccepted(after, acceptedCount(board)).at(-1)?.event), want),
         }))(step(model, board, queuedOf(note)));
   // At each row's first reference, the row where the note lands on an item one of the row's references does, and the row where the fold accepts it at all.
   const scan = placed.reduce<Readonly<{ board: Board<ItemShape>; best: number | undefined; any: number | undefined; row: number }>>(
@@ -817,7 +817,7 @@ const projectedOf = (model: ItemShape, grammar: Grammar, board: Board<ItemShape>
 
 /** The events the fold accepted stepping a draft's entries onto the board, as references state them. */
 const acceptedOf = (board: Board<ItemShape>, after: Board<ItemShape>): readonly EventOf<ItemShape>[] =>
-  after.accepted.slice(board.accepted.length).map((accepted) => accepted.event);
+  boardAccepted(after, acceptedCount(board)).map((accepted) => accepted.event);
 
 /**
  * Whether the fold, stepping the draft's entries onto the board, accepts
@@ -834,7 +834,7 @@ const isAccepted = (model: ItemShape, grammar: Grammar, on: On, before: string, 
     .at(-1);
 
   return moves(model, on, wrote)
-    ? sameJson(stated(last), want) && is.items.find((item) => item.id === on.item)?.state === ruleOf(model, on, wrote)?.to
+    ? sameJson(stated(last), want) && itemAt(is, on.item)?.state === ruleOf(model, on, wrote)?.to
     : count(is) > count(projectedOf(model, grammar, on.board, before));
 };
 
@@ -968,11 +968,11 @@ const appliedTo = (model: ItemShape, board: Board<ItemShape>, placed: readonly P
 /** The item the fold applied one entry on `ordinal` to, as `appliedTo` finds it, from the board before the entry was stepped and after. */
 const targetOf = (before: Board<ItemShape>, after: Board<ItemShape>, ordinal: number): number =>
   ((refused) =>
-    after.accepted.length > before.accepted.length
-      ? (after.accepted.at(-1)?.item ?? ordinal)
+    acceptedCount(after) > acceptedCount(before)
+      ? (boardAccepted(after, acceptedCount(before)).at(-1)?.item ?? ordinal)
       : refused?.head !== undefined && refused.reason !== "superseded"
         ? refused.head
-        : ordinal)(after.refused.length > before.refused.length ? after.refused.at(-1) : undefined);
+        : ordinal)(boardRefused(after, refusedCount(before)).at(-1));
 
 /** Each reference on a draft that the fold applies to an item, as `appliedTo` finds it, in order: its own, and a superseded question's it applies to it. */
 const appliedPlaced = (model: ItemShape, grammar: Grammar, board: Board<ItemShape>, draft: string, item: number): readonly Placed[] =>

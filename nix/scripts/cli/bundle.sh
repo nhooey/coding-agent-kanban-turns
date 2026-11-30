@@ -1,8 +1,10 @@
 # Bundle the kanban CLI, plugin/cli/kanban.ts, with the core it imports and
-# vendor/'s YAML parser, into one ES module, $out/bin/kanban.js, that runs
-# under Node 20 or later with no node_modules: what the derived skill runs
-# where Node is on the path.
-# The YAML parser's licence goes beside it, in share/licenses/yaml/.
+# those of vendor/'s bundled libraries the core it reaches imports, into one
+# ES module, $out/bin/kanban.js, that runs under Node 20 or later with no
+# node_modules: what the derived skill runs where Node is on the path.
+# The licence of each library the bundle holds goes beside it, in
+# share/licenses/<library>/, read from esbuild's account of the files it
+# bundled, so a library only the plugin's hooks reach brings no licence.
 #
 # $src is plugin/'s cli/, src/, types/ and vendor/. The plugin's defaults
 # file goes in as BUNDLED_DEFAULTS, $bundledDefaults being its text as a
@@ -14,12 +16,19 @@
 # folder, so the bundle is built from inside $src, and no store path is
 # written into it; the derivation's empty allowedReferences holds it to
 # that.
-mkdir -p "$out/bin" "$out/share/licenses/yaml"
+mkdir -p "$out/bin"
 cd "$src"
 
 esbuild cli/kanban.ts \
   --bundle --format=esm --platform=node --target=node20 --log-level=warning \
   --define:BUNDLED_DEFAULTS="$bundledDefaults" \
+  --metafile="$TMPDIR/kanban.meta.json" \
   --outfile="$out/bin/kanban.js"
 chmod +x "$out/bin/kanban.js"
-cp vendor/yaml/LICENSE "$out/share/licenses/yaml/LICENSE"
+
+jq --raw-output '.inputs | keys[] | select(startswith("vendor/")) | split("/")[1]' "$TMPDIR/kanban.meta.json" |
+  sort --unique |
+  while IFS= read -r library; do
+    mkdir -p "$out/share/licenses/$library"
+    cp "vendor/$library/LICENSE" "$out/share/licenses/$library/LICENSE"
+  done

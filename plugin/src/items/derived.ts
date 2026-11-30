@@ -8,9 +8,10 @@
 import { NOTE, hasEffect } from "../protocol/item-model.ts";
 import type { SpecItem } from "../protocol/item-model.ts";
 import type { EventOf, ItemShape, ItemWords, Note, Settings } from "../../types/index.d.ts";
+import { boardItems, touchesOf } from "./board.ts";
 import type { Board, Context } from "./board.ts";
 import { queued } from "./fold.ts";
-import { boardIndex, holdsIn } from "./predicates.ts";
+import { holds } from "./predicates.ts";
 import { ARG } from "./shapes.ts";
 
 /** A minute, in milliseconds. */
@@ -34,9 +35,9 @@ export type View<M extends ItemShape = SpecItem> = Context &
 
 /**
  * Each item's derived fields, by its id, each field by its name in the
- * model, whether it holds: the board read once, and the items an accepted
- * pending event names, `queued`, given as a set, so every item's costs no
- * scan of the others.
+ * model, whether it holds: each read from the board's indexes, and the
+ * items an accepted pending event names, `queued`, given as a set, so
+ * every item's costs no scan of the others.
  */
 export const derivedByItem = <M extends ItemShape = SpecItem>(
   model: M,
@@ -44,13 +45,12 @@ export const derivedByItem = <M extends ItemShape = SpecItem>(
   view: Omit<View<M>, "pending"> & Readonly<{ queued: ReadonlySet<number> }>,
 ): ReadonlyMap<number, Readonly<Record<string, boolean>>> => {
   const loose = board as unknown as Board<ItemShape>;
-  const index = boardIndex(loose);
 
   return new Map(
-    loose.items.map((item) => [
+    boardItems(loose).map((item) => [
       item.id,
       Object.fromEntries(
-        Object.entries(model.derived).map(([name, predicate]) => [name, holdsIn(model, index, item, predicate, view)]),
+        Object.entries(model.derived).map(([name, predicate]) => [name, holds(model, loose, item, predicate, view)]),
       ),
     ]),
   );
@@ -75,11 +75,12 @@ export const silenceOf = (settings: Settings): number | undefined => {
 /**
  * The notes on the item `id`, oldest first: the words each accepted event
  * on it with the `note` effect gives in its argument of words, with who
- * wrote them and in which turn. An event redirected to a superseded
- * question's head notes the head.
+ * wrote them and in which turn, read from the board's index of the events
+ * on each item. An event redirected to a superseded question's head notes
+ * the head.
  */
 export const notesOf = <M extends ItemShape = SpecItem>(model: M, board: Board<M>, id: number): readonly Note[] =>
-  board.accepted.flatMap((accepted) => {
+  touchesOf(board, id).flatMap(({ accepted }) => {
     const rule = model.events[accepted.event.verb];
     const name = Object.entries(rule?.args ?? {}).find(([, type]) => type === ARG.words)?.[0];
     const words = name === undefined ? undefined : accepted.event.args?.[name];

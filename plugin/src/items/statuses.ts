@@ -7,7 +7,7 @@
 
 import { isFinal, statusRank, statusRule } from "../protocol/targets.ts";
 import type { EventOf, ItemShape, StatusRead } from "../../types/index.d.ts";
-import type { Board, Index, KnownStatus, StatusIndex } from "./board.ts";
+import type { Board, KnownStatus, StatusIndex } from "./board.ts";
 
 /** A status a reader read, with the word its source gave. */
 export type Known = Extract<StatusRead, { status: string }>;
@@ -18,24 +18,11 @@ export type Unread = Readonly<{ target: string; why: readonly string[] }>;
 /** The statuses read live: the one each target's reads give, by target, and the targets none could read. */
 export type Statuses = Readonly<{ known: ReadonlyMap<string, Known>; unread: readonly Unread[] }>;
 
-/** A key's value in an index: the newest level's that holds it; none where none does. */
-export const entryIn = <V>(index: Index<V>, key: string): V | undefined => index.findLast((level) => level.has(key))?.get(key);
+/** A target's status in the index, with the report that gave it; none where it holds none. */
+export const knownIn = (index: StatusIndex, target: string): KnownStatus | undefined => index.get(target);
 
-/** A target's status in the index, with the report that gave it: the newest level's that holds it; none where none does. */
-export const knownIn = (index: StatusIndex, target: string): KnownStatus | undefined => entryIn(index, target);
-
-/** A target's status in the index: the newest level's that holds it; none where none does. */
+/** A target's status in the index; none where it holds none. */
 export const statusIn = (index: StatusIndex, target: string): string | undefined => knownIn(index, target)?.status;
-
-/** The index with a level added, each level no larger than it merged into it, the newer's values over the older's. */
-const pushed = <V>(index: Index<V>, level: ReadonlyMap<string, V>): Index<V> => {
-  const last = index.at(-1);
-
-  return last !== undefined && last.size <= level.size ? pushed(index.slice(0, -1), new Map([...last, ...level])) : [...index, level];
-};
-
-/** The index with `key` holding `value`. */
-export const withEntry = <V>(index: Index<V>, key: string, value: V): Index<V> => pushed(index, new Map([[key, value]]));
 
 /**
  * The index after `report`, of `status` on `target`: the target's the
@@ -54,7 +41,7 @@ export const withReport = (
 
   return statusRule(model, target, status) === undefined || now === status || isFinal(model, target, now ?? "")
     ? index
-    : withEntry(index, target, { status, report });
+    : index.set(target, { status, report });
 };
 
 /**
@@ -75,25 +62,22 @@ export const statusOf = (
 };
 
 /**
- * The latest status of each link target, by target: the board's, as its
- * accepted observations left them, joined by those `given` knows from
- * elsewhere, as `statusOf` gives each.
+ * The latest status of each link target, by target, sorted: the board's,
+ * as its accepted observations left them, joined by those `given` knows
+ * from elsewhere, as `statusOf` gives each.
  */
 export const latestStatuses = (
   model: ItemShape,
   board: Board<ItemShape>,
   given?: ReadonlyMap<string, string>,
-): ReadonlyMap<string, string> => {
-  const own = new Map(board.statuses.flatMap((level) => [...level].map(([target, known]) => [target, known.status] as const)));
-
-  return new Map(
-    [...new Set([...own.keys(), ...(given?.keys() ?? [])])].flatMap((target) => {
+): ReadonlyMap<string, string> =>
+  new Map(
+    [...new Set([...board.statuses.toArray().map(([target]) => target), ...(given?.keys() ?? [])])].toSorted(byText).flatMap((target) => {
       const status = statusOf(model, board.statuses, target, given);
 
       return status === undefined ? [] : [[target, status] as const];
     }),
   );
-};
 
 /** Text compared by code point, the same in every locale. */
 const byText = (one: string, other: string): number => (one < other ? -1 : one > other ? 1 : 0);

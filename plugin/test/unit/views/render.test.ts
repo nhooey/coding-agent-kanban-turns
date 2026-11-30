@@ -6,6 +6,7 @@
 import { describe, test } from "node:test";
 import { expect } from "expect";
 
+import { acceptedCount, boardItems, itemAt } from "../../../src/items/board.ts";
 import type { Entry } from "../../../src/items/board.ts";
 import { pressedIn, withoutAnswerWordsIn, withoutEventIn, withoutLetterIn } from "../../../src/items/draft-references.ts";
 import type { TakenBack } from "../../../src/items/draft-references.ts";
@@ -41,7 +42,7 @@ const viewOf = (log: readonly Entry<ItemShape>[], more: Partial<RenderView<ItemS
 
 /** Item `id` of a view's board. */
 const itemIn = (view: RenderView<ItemShape>, id: number) => {
-  const item = view.board.items.find((each) => each.id === id);
+  const item = itemAt(view.board, id);
 
   if (item === undefined) {
     throw new Error(`no item ${id}`);
@@ -511,7 +512,7 @@ describe("a press that asks for words", () => {
       const asked = press !== undefined && "ask" in press ? askedWith(press.ask, "for now") : undefined;
       const after = asked === undefined ? board : step(MODEL, board, { ...asked, in: FIRST });
 
-      expect(after.accepted.length).toBe(board.accepted.length + 1);
+      expect(acceptedCount(after)).toBe(acceptedCount(board) + 1);
     }
   });
 
@@ -1044,7 +1045,7 @@ describe("drawing every item of a board", () => {
       (view: RenderView<ItemShape>) => {
         const scene = sceneOf(view);
 
-        return view.board.items.map((item) => render(item, "card", scene));
+        return boardItems(view.board).map((item) => render(item, "card", scene));
       },
       sized,
       300,

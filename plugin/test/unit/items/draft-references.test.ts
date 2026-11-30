@@ -790,6 +790,35 @@ describe("the take-backs' growth with the draft", () => {
     expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
     expect(grew).toBeLessThan(LINEAR_GROWTH.most);
   });
+
+  // The same draft of 50 lines, on boards whose log holds 1,000 entries
+  // after items 1 to 14, then 4,000. Taking a letter back, or pressing
+  // one, steps the draft's entries onto the board one by one and reads
+  // what each step accepted or refused. The cost this catches is one per
+  // step that grows with the log: the board's items and accepted events
+  // copied into a new array at each step, an item found by a scan of
+  // them, or the accepted events read from the first rather than from
+  // the step's own place. Any of these gives a ratio over 2 beside the
+  // draft's own reading, which the bound of 2 refuses; a step on the
+  // persistent board, logarithmic in it, stays near 1.
+  test("withoutLetter's and withEvent's are not linear in the board's log", () => {
+    const logged = (padding: number): Writing => ({
+      board: fold(MODEL, [
+        ...Array.from({ length: 11 }, () => task("user")),
+        decision({ response: options("any") }),
+        task("user"),
+        decision({ response: options("one") }),
+        ...Array.from({ length: padding }, (_, n) =>
+          n % 2 === 0 ? task("user") : event("note", "user", { item: 13, args: { words: `note ${n}` } }),
+        ),
+      ]),
+    });
+    const draft = lines(50);
+    const grewLetter = growth((writing: Writing) => withoutLetter(draft, 12, "A", writing), logged, 1000, { repeats: 4, rounds: 5 });
+    const grewPress = growth((writing: Writing) => withEvent(draft, pickA, writing), logged, 1000, { repeats: 4, rounds: 5 });
+
+    expect([grewLetter, grewPress].filter((grew) => grew >= LINEAR_GROWTH.least)).toEqual([]);
+  });
 });
 
 describe("withoutItem", () => {

@@ -1,13 +1,14 @@
 import { describe, test } from "node:test";
 import { expect } from "expect";
 
-import { emptyBoard } from "../../../src/items/board.ts";
+import { boardAccepted, boardItems, boardRefused, emptyBoard } from "../../../src/items/board.ts";
 import type { Entry } from "../../../src/items/board.ts";
 import { fold, foldOnto, logOf, project, queued, step } from "../../../src/items/fold.ts";
 import { notesOf } from "../../../src/items/derived.ts";
 import { headOf } from "../../../src/items/links.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import type { EventOf, ItemShape, ItemWords, Json, Turn } from "../../../types/index.d.ts";
+import { plainBoard } from "../../fixtures/boards.ts";
 import { AGENT, TURNS, decision, event, task } from "../../fixtures/events.ts";
 
 const MODEL = SPEC.item;
@@ -16,16 +17,16 @@ const folded = (log: readonly Entry[]) => fold(MODEL, log);
 
 /** The reasons the fold refused a log's events with, in order. */
 const reasons = (log: readonly Entry[]): readonly string[] =>
-  folded(log).refused.map((refusal) => refusal.reason);
+  boardRefused(folded(log)).map((refusal) => refusal.reason);
 
 const itemOf = (log: readonly Entry[], id: number) =>
-  folded(log).items.find((item) => item.id === id);
+  boardItems(folded(log)).find((item) => item.id === id);
 
 const [FIRST, SECOND, THIRD] = TURNS;
 
 describe("step", () => {
   test("takes a raise's item, as the next ordinal, with its fields, open, raised by its actor in its turn", () => {
-    expect(step(MODEL, emptyBoard(), task()).items).toEqual([
+    expect(boardItems(step(MODEL, emptyBoard(), task()))).toEqual([
       {
         id: 1,
         kind: "task",
@@ -40,18 +41,18 @@ describe("step", () => {
   });
 
   test("gives a preset's item its kind and its defaults, under the fields the raise gives", () => {
-    const [item] = step(MODEL, emptyBoard(), decision()).items;
+    const [item] = boardItems(step(MODEL, emptyBoard(), decision()));
 
     expect(item).toMatchObject({ kind: "question", preset: "decision", owner: "user", state: "open" });
-    expect(step(MODEL, emptyBoard(), decision({ owner: AGENT })).items[0]?.owner).toBe(AGENT);
+    expect(boardItems(step(MODEL, emptyBoard(), decision({ owner: AGENT })))[0]?.owner).toBe(AGENT);
   });
 
   test("leaves the items as they were on a refusal, and lists the event with why", () => {
     const shout = event("shout", AGENT);
     const board = step(MODEL, folded([task()]), shout);
 
-    expect(board.items).toEqual(folded([task()]).items);
-    expect(board.refused).toEqual([{ event: shout, reason: "verb" }]);
+    expect(boardItems(board)).toEqual(boardItems(folded([task()])));
+    expect(boardRefused(board)).toEqual([{ event: shout, reason: "verb" }]);
   });
 });
 
@@ -137,8 +138,8 @@ describe("ids", () => {
   test("a refused raise takes none, and each accepted one the next ordinal", () => {
     const board = folded([event("raise", AGENT, { args: {} }), task(), decision()]);
 
-    expect(board.items.map((item) => item.id)).toEqual([1, 2]);
-    expect(board.refused).toHaveLength(1);
+    expect(boardItems(board).map((item) => item.id)).toEqual([1, 2]);
+    expect(boardRefused(board)).toHaveLength(1);
   });
 });
 
@@ -151,11 +152,11 @@ describe("supersedes", () => {
   test("closes each item it names as superseded, its payload the newer item", () => {
     const board = folded([decision(), changed]);
 
-    expect(board.items[0]).toMatchObject({
+    expect(boardItems(board)[0]).toMatchObject({
       state: "closed",
       resolution: { outcome: "superseded", payload: 2, by: AGENT, in: FIRST },
     });
-    expect(board.items[1]?.links).toEqual([{ rel: "supersedes", to: "item:1" }]);
+    expect(boardItems(board)[1]?.links).toEqual([{ rel: "supersedes", to: "item:1" }]);
   });
 
   test("names only an earlier item that's still open", () => {
@@ -171,8 +172,8 @@ describe("supersedes", () => {
     });
     const board = folded([decision(), changed, answer]);
 
-    expect(board.refused).toEqual([{ event: answer, reason: "superseded", head: 2 }]);
-    expect(board.items[1]?.state).toBe("open");
+    expect(boardRefused(board)).toEqual([{ event: answer, reason: "superseded", head: 2 }]);
+    expect(boardItems(board)[1]?.state).toBe("open");
   });
 
   test("the person's note on a superseded question goes on to its head by the same redirect, where the two hold the same options, and is refused as superseded with the head's id where they differ", () => {
@@ -180,20 +181,20 @@ describe("supersedes", () => {
     const same = folded([decision(), decision({ supersedes: [1] }), note]);
     const differing = folded([decision(), changed, note]);
 
-    expect([same.refused, same.accepted.at(-1)?.item, notesOf(MODEL, same, 2), same.items[1]?.state]).toEqual([
+    expect([boardRefused(same), boardAccepted(same).at(-1)?.item, notesOf(MODEL, same, 2), boardItems(same)[1]?.state]).toEqual([
       [],
       2,
       [{ words: "how would B work?", by: "user", in: SECOND }],
       "open",
     ]);
-    expect([differing.refused, differing.items[1]?.state]).toEqual([[{ event: note, reason: "superseded", head: 2 }], "open"]);
+    expect([boardRefused(differing), boardItems(differing)[1]?.state]).toEqual([[{ event: note, reason: "superseded", head: 2 }], "open"]);
   });
 
   test("an answer to a superseded question the head can't take is refused naming the head, as option or picks, the head left open", () => {
     const answered = (letters: readonly string[]) => event("resolve", "user", { item: 1, in: SECOND, args: { outcome: "answered", payload: { letters } } });
     const board = folded([decision(), decision({ supersedes: [1] }), answered(["C"]), answered(["A", "B"])]);
 
-    expect([board.refused.map(({ reason, head }) => ({ reason, head })), board.items[1]?.state]).toEqual([
+    expect([boardRefused(board).map(({ reason, head }) => ({ reason, head })), boardItems(board)[1]?.state]).toEqual([
       [
         { reason: "option", head: 2 },
         { reason: "picks", head: 2 },
@@ -206,7 +207,7 @@ describe("supersedes", () => {
     const answer = event("resolve", "user", { item: 1, in: SECOND, args: { outcome: "answered", payload: { letters: ["C"] } } });
     const board = folded([decision(), decision({ supersedes: [1] }), decision({ supersedes: [2] }), answer]);
 
-    expect([board.refused, board.items[2]?.state]).toEqual([[{ event: answer, reason: "option", head: 3 }], "open"]);
+    expect([boardRefused(board), boardItems(board)[2]?.state]).toEqual([[{ event: answer, reason: "option", head: 3 }], "open"]);
   });
 
   test("an answer to a superseded question applies to its head, where the options are letter for letter the same", () => {
@@ -217,8 +218,8 @@ describe("supersedes", () => {
     });
     const board = folded([decision(), decision({ supersedes: [1] }), answer]);
 
-    expect(board.refused).toEqual([]);
-    expect(board.items[1]).toMatchObject({
+    expect(boardRefused(board)).toEqual([]);
+    expect(boardItems(board)[1]).toMatchObject({
       state: "closed",
       resolution: { outcome: "answered", payload: { letters: ["B"] }, by: "user", in: SECOND },
     });
@@ -231,7 +232,7 @@ describe("supersedes", () => {
       event("note", AGENT, { item: 1, args: { words: "thinking" } }),
     ]);
 
-    expect(board.items[0]?.response).toEqual(folded([decision()]).items[0]?.response);
+    expect(boardItems(board)[0]?.response).toEqual(boardItems(folded([decision()]))[0]?.response);
   });
 });
 
@@ -252,9 +253,9 @@ describe("who may supersede", () => {
         const board = folded(log);
 
         return [
-          board.refused.map(({ reason, target }) => [reason, target]),
-          board.items[0]?.state,
-          board.items[0]?.resolution,
+          boardRefused(board).map(({ reason, target }) => [reason, target]),
+          boardItems(board)[0]?.state,
+          boardItems(board)[0]?.resolution,
         ];
       }),
     ).toEqual(Array.from({ length: 3 }, () => [[["role", 1]], "open", undefined]));
@@ -264,13 +265,13 @@ describe("who may supersede", () => {
     const byUser = event("raise", "user", { args: { kind: "task", owner: "user", summary: "Do it my way", supersedes: [1] } });
 
     expect([reasons([task(), task(AGENT, { supersedes: [1] })]), reasons([task(), byUser])]).toEqual([[], []]);
-    expect(folded([task(), byUser]).items[0]).toMatchObject({ state: "closed", resolution: { outcome: "superseded", payload: 2 } });
+    expect(boardItems(folded([task(), byUser]))[0]).toMatchObject({ state: "closed", resolution: { outcome: "superseded", payload: 2 } });
   });
 
   test("the raiser is the actor that raised the item and no other: an item a bare class raised is superseded by no actor of it", () => {
     const bare = event("raise", "agent", { args: { kind: "task", owner: "agent", summary: "Run the migration" } });
 
-    expect(folded([bare, theirs({ supersedes: [1] })]).refused.map(({ reason, target }) => [reason, target])).toEqual([
+    expect(boardRefused(folded([bare, theirs({ supersedes: [1] })])).map(({ reason, target }) => [reason, target])).toEqual([
       ["role", 1],
     ]);
   });
@@ -284,9 +285,9 @@ describe("who may supersede", () => {
     ]);
 
     expect([
-      board.refused.map(({ event: refused, reason }) => ["verb" in refused ? refused.verb : undefined, reason]),
-      board.items[1]?.links,
-      headOf(MODEL, board.items, 1),
+      boardRefused(board).map(({ event: refused, reason }) => ["verb" in refused ? refused.verb : undefined, reason]),
+      boardItems(board)[1]?.links,
+      headOf(MODEL, board, 1),
     ]).toEqual([[["link", "payload"]], [{ rel: "supersedes", to: "item:1" }], 2]);
   });
 });
@@ -303,7 +304,7 @@ describe("the person's words about an item", () => {
   test("answer a question, closing it as answered with the words, accepted as the resolve they decide", () => {
     const board = folded([decision(), words(1)]);
 
-    expect([board.refused, board.accepted[1]?.event.verb, board.items[0]]).toEqual([
+    expect([boardRefused(board), boardAccepted(board)[1]?.event.verb, boardItems(board)[0]]).toEqual([
       [],
       "resolve",
       expect.objectContaining({
@@ -322,8 +323,8 @@ describe("the person's words about an item", () => {
   test("answer a question with options by the letters of words exactly a pick, refused as option for a letter it doesn't offer and as picks for more than it picks, the question left open", () => {
     const answered = (text: string) => folded([decision(), words(1, text)]);
 
-    expect(answered("B").items[0]?.resolution?.payload).toEqual({ letters: ["B"] });
-    expect([answered("C"), answered("A, B")].map((board) => [board.refused.map((refusal) => refusal.reason), board.items[0]?.state])).toEqual([
+    expect(boardItems(answered("B"))[0]?.resolution?.payload).toEqual({ letters: ["B"] });
+    expect([answered("C"), answered("A, B")].map((board) => [boardRefused(board).map((refusal) => refusal.reason), boardItems(board)[0]?.state])).toEqual([
       [["option"], "open"],
       [["picks"], "open"],
     ]);
@@ -332,8 +333,8 @@ describe("the person's words about an item", () => {
   test("answer a question with options by words exactly a pick in lower case as its letters upper-cased, refused as the same pick in capitals is", () => {
     const answered = (text: string) => folded([decision(), words(1, text)]);
 
-    expect(answered("b").items[0]?.resolution?.payload).toEqual({ letters: ["B"] });
-    expect([answered("d"), answered("a, b")].map((board) => [board.refused.map((refusal) => refusal.reason), board.items[0]?.state])).toEqual([
+    expect(boardItems(answered("b"))[0]?.resolution?.payload).toEqual({ letters: ["B"] });
+    expect([answered("d"), answered("a, b")].map((board) => [boardRefused(board).map((refusal) => refusal.reason), boardItems(board)[0]?.state])).toEqual([
       [["option"], "open"],
       [["picks"], "open"],
     ]);
@@ -342,8 +343,10 @@ describe("the person's words about an item", () => {
   test("answer a question with no options by words exactly a pick as words, as it has no letters to miss", () => {
     const board = folded([event("raise", AGENT, { args: { kind: "question", owner: "user", summary: "Which day to ship" } }), words(1, "A")]);
 
-    expect([board.refused, board.items[0]?.resolution?.payload]).toEqual([[], { words: "A" }]);
-    expect(folded([event("raise", AGENT, { args: { kind: "question", owner: "user", summary: "Which day to ship" } }), words(1, "b")]).items[0]?.resolution?.payload).toEqual({
+    expect([boardRefused(board), boardItems(board)[0]?.resolution?.payload]).toEqual([[], { words: "A" }]);
+    expect(
+      boardItems(folded([event("raise", AGENT, { args: { kind: "question", owner: "user", summary: "Which day to ship" } }), words(1, "b")]))[0]?.resolution?.payload,
+    ).toEqual({
       words: "b",
     });
   });
@@ -352,13 +355,13 @@ describe("the person's words about an item", () => {
     const note = event("note", "user", { item: 1, args: { words: "how would B work?" } });
     const board = folded([decision(), note]);
 
-    expect([board.refused, board.items[0]?.state, notesOf(MODEL, board, 1)]).toEqual([[], "open", [{ words: "how would B work?", by: "user", in: FIRST }]]);
+    expect([boardRefused(board), boardItems(board)[0]?.state, notesOf(MODEL, board, 1)]).toEqual([[], "open", [{ words: "how would B work?", by: "user", in: FIRST }]]);
   });
 
   test("are a note on a task, which stays open", () => {
     const board = folded([task(), words(1)]);
 
-    expect([board.refused, board.accepted[1]?.event.verb, board.items[0]?.state, notesOf(MODEL, board, 1)]).toEqual([
+    expect([boardRefused(board), boardAccepted(board)[1]?.event.verb, boardItems(board)[0]?.state, notesOf(MODEL, board, 1)]).toEqual([
       [],
       "note",
       "open",
@@ -367,13 +370,13 @@ describe("the person's words about an item", () => {
   });
 
   test("on an item the log hasn't raised are refused as item, kept as given", () => {
-    expect(folded([task(), words(2)]).refused).toEqual([{ event: words(2), reason: "item" }]);
+    expect(boardRefused(folded([task(), words(2)]))).toEqual([{ event: words(2), reason: "item" }]);
   });
 
   test("on a closed item are judged as the event they decide, and refused as state", () => {
     const board = folded([decision(), words(1), task(), event("resolve", "user", { item: 2, args: { outcome: "done" } }), words(1, "Again"), words(2)]);
 
-    expect(board.refused.map(({ event: refused, reason }) => [refused.item, "verb" in refused ? refused.verb : undefined, reason])).toEqual([
+    expect(boardRefused(board).map(({ event: refused, reason }) => [refused.item, "verb" in refused ? refused.verb : undefined, reason])).toEqual([
       [1, "resolve", "state"],
       [2, "note", "state"],
     ]);
@@ -382,28 +385,28 @@ describe("the person's words about an item", () => {
   test("pending, are decided and judged the same way, and queue their item", () => {
     const board = folded([task(), decision()]);
 
-    expect([queued(MODEL, board, [words(2)]), project(MODEL, board, [words(2), words(5)]).items[1]?.state]).toEqual([[2], "closed"]);
-    expect(project(MODEL, board, [words(5)]).refused).toEqual([{ event: words(5), reason: "item" }]);
+    expect([queued(MODEL, board, [words(2)]), boardItems(project(MODEL, board, [words(2), words(5)]))[1]?.state]).toEqual([[2], "closed"]);
+    expect(boardRefused(project(MODEL, board, [words(5)]))).toEqual([{ event: words(5), reason: "item" }]);
   });
 
   test("from an actor who isn't the person are refused as role, kept as given, on an item the actor owns too", () => {
     const agents: ItemWords = { ...words(1), by: AGENT };
     const board = folded([decision({ owner: AGENT }), agents]);
 
-    expect([board.refused, board.items[0]?.state]).toEqual([[{ event: agents, reason: "role" }], "open"]);
+    expect([boardRefused(board), boardItems(board)[0]?.state]).toEqual([[{ event: agents, reason: "role" }], "open"]);
   });
 
   test("on a superseded question answer it at its head, where the two hold the same options", () => {
     const board = folded([decision(), decision({ supersedes: [1] }), words(1)]);
 
-    expect([board.refused, board.items.map((item) => [item.state, item.resolution?.outcome])]).toEqual([
+    expect([boardRefused(board), boardItems(board).map((item) => [item.state, item.resolution?.outcome])]).toEqual([
       [],
       [
         ["closed", "superseded"],
         ["closed", "answered"],
       ],
     ]);
-    expect(board.items[1]?.resolution?.payload).toEqual({ words: "Keep it simple" });
+    expect(boardItems(board)[1]?.resolution?.payload).toEqual({ words: "Keep it simple" });
   });
 });
 
@@ -419,9 +422,9 @@ describe("a raise's links field", () => {
     const superseding = decision({ links: [{ rel: "supersedes", to: "item:1" }] });
     const board = folded([decision(), superseding]);
 
-    expect(board.items[0]).toMatchObject({ state: "closed", resolution: { outcome: "superseded", payload: 2 } });
-    expect(headOf(MODEL, board.items, 1)).toBe(2);
-    expect(board.accepted[1]?.names).toEqual([1, 2]);
+    expect(boardItems(board)[0]).toMatchObject({ state: "closed", resolution: { outcome: "superseded", payload: 2 } });
+    expect(headOf(MODEL, board, 1)).toBe(2);
+    expect(boardAccepted(board)[1]?.names).toEqual([1, 2]);
     expect(reasons([superseding])).toEqual(["item"]);
     expect(reasons([decision(), decision({ supersedes: [1] }), superseding])).toEqual(["state"]);
   });
@@ -436,8 +439,8 @@ describe("a raise's links field", () => {
       task(AGENT, { links: [{ rel: "supersedes", to: "item:3" }], supersedes: [3] }),
     ]);
 
-    expect(board.refused).toEqual([]);
-    expect(board.items.map((item) => item.links)).toEqual([
+    expect(boardRefused(board)).toEqual([]);
+    expect(boardItems(board).map((item) => item.links)).toEqual([
       [blocked],
       [supersedes],
       [],
@@ -467,7 +470,7 @@ describe("an answer", () => {
   test("an assume closes the agent's question with its default", () => {
     const board = folded([decision({ owner: "user" }, true), event("assume", AGENT, { item: 1 })]);
 
-    expect(board.items[0]).toMatchObject({
+    expect(boardItems(board)[0]).toMatchObject({
       state: "closed",
       resolution: { outcome: "assumed", payload: { letters: ["A"] }, by: AGENT },
     });
@@ -492,7 +495,7 @@ describe("an answer", () => {
     const answer = (letters: readonly string[]) => event("resolve", "user", { item: 1, args: { outcome: "answered", payload: { letters } } });
     const board = folded([decision({ response: { picks: "one", options } }), answer(["C"]), answer(["A", "C"]), answer(["A", "B"])]);
 
-    expect([board.refused.map((refusal) => refusal.reason), board.items[0]?.state]).toEqual([["option", "option", "picks"], "open"]);
+    expect([boardRefused(board).map((refusal) => refusal.reason), boardItems(board)[0]?.state]).toEqual([["option", "option", "picks"], "open"]);
   });
 
   test("to a superseded question is refused where the head's options share its letters but not its names", () => {
@@ -512,7 +515,7 @@ describe("an answer", () => {
       },
     });
 
-    expect(folded([decision(), renamed, answer]).refused).toEqual([{ event: answer, reason: "superseded", head: 2 }]);
+    expect(boardRefused(folded([decision(), renamed, answer]))).toEqual([{ event: answer, reason: "superseded", head: 2 }]);
   });
 
   test("to a superseded question is refused with its head's id where the head picks otherwise, or is closed", () => {
@@ -520,8 +523,8 @@ describe("an answer", () => {
     const anyOf = decision({ supersedes: [1], response: { picks: "any", options } });
     const answeredHead = event("resolve", "user", { item: 2, args: { outcome: "answered", payload: { letters: ["B"] } } });
 
-    expect(folded([decision(), anyOf, answer]).refused).toEqual([{ event: answer, reason: "superseded", head: 2 }]);
-    expect(folded([decision(), decision({ supersedes: [1] }), answeredHead, answer]).refused).toEqual([
+    expect(boardRefused(folded([decision(), anyOf, answer]))).toEqual([{ event: answer, reason: "superseded", head: 2 }]);
+    expect(boardRefused(folded([decision(), decision({ supersedes: [1] }), answeredHead, answer]))).toEqual([
       { event: answer, reason: "state", head: 2 },
     ]);
   });
@@ -581,7 +584,7 @@ describe("a preset's requires", () => {
       event("reopen", "user", { item: 2 }),
     ]);
 
-    expect([board.refused.map(({ event: refused, reason }) => [refused.item, reason]), board.items[1]?.state]).toEqual([
+    expect([boardRefused(board).map(({ event: refused, reason }) => [refused.item, reason]), boardItems(board)[1]?.state]).toEqual([
       [[2, "payload"]],
       "closed",
     ]);
@@ -595,8 +598,8 @@ describe("a preset's requires", () => {
       event("link", AGENT, { item: 1, args: { link: { rel: "blocked-by", to: "item:2", remove: true } } }),
     ]);
 
-    expect(board.refused).toEqual([]);
-    expect(board.items[0]?.links).toEqual([{ rel: "blocked-by", to: "item:3" }]);
+    expect(boardRefused(board)).toEqual([]);
+    expect(boardItems(board)[0]?.links).toEqual([{ rel: "blocked-by", to: "item:3" }]);
   });
 });
 
@@ -615,7 +618,7 @@ describe("a withdraw", () => {
   test("closes the agent's own item as withdrawn, and the person's question", () => {
     const board = folded([task(), decision(), event("withdraw", AGENT, { item: 1 }), event("withdraw", "user", { item: 2 })]);
 
-    expect(board.items.map((item) => item.resolution?.outcome)).toEqual(["withdrawn", "withdrawn"]);
+    expect(boardItems(board).map((item) => item.resolution?.outcome)).toEqual(["withdrawn", "withdrawn"]);
   });
 
   test("by the person, of a task, is refused", () => {
@@ -641,22 +644,22 @@ describe("a withdraw", () => {
     ];
 
     expect(
-      fold(model, log).refused.map(({ event: refused, reason }) => ["verb" in refused ? refused.verb : undefined, reason]),
+      boardRefused(fold(model, log)).map(({ event: refused, reason }) => ["verb" in refused ? refused.verb : undefined, reason]),
     ).toEqual([["assume", "condition"]]);
   });
 });
 
 describe("headOf", () => {
   test("follows a chain to the item that stands for it", () => {
-    const { items } = folded([decision(), decision({ supersedes: [1] }), decision({ supersedes: [2] })]);
+    const board = folded([decision(), decision({ supersedes: [1] }), decision({ supersedes: [2] })]);
 
-    expect([1, 2, 3].map((id) => headOf(MODEL, items, id))).toEqual([3, 3, 3]);
+    expect([1, 2, 3].map((id) => headOf(MODEL, board, id))).toEqual([3, 3, 3]);
   });
 
   test("follows each branch of a fork to the one item that superseded them both", () => {
-    const { items } = folded([decision(), decision(), decision({ supersedes: [1, 2] }), decision()]);
+    const board = folded([decision(), decision(), decision({ supersedes: [1, 2] }), decision()]);
 
-    expect([1, 2, 3, 4].map((id) => headOf(MODEL, items, id))).toEqual([3, 3, 3, 4]);
+    expect([1, 2, 3, 4].map((id) => headOf(MODEL, board, id))).toEqual([3, 3, 3, 4]);
   });
 });
 
@@ -672,7 +675,7 @@ describe("a task whose command has run, or whose target is already in place", ()
       }),
     ]);
 
-    expect(board.items[0]).toMatchObject({
+    expect(boardItems(board)[0]).toMatchObject({
       state: "closed",
       resolution: { outcome: "done", by: AGENT, in: SECOND, evidence: "bash-output-7" },
     });
@@ -694,12 +697,12 @@ describe("a task whose command has run, or whose target is already in place", ()
       event("note", "user", { item: 1, in: SECOND, args: { words: "did it" } }),
     ]);
 
-    expect(board.items[0]).toMatchObject({ state: "open" });
+    expect(boardItems(board)[0]).toMatchObject({ state: "open" });
     expect(notesOf(MODEL, board, 1)).toEqual([
       { words: "ran it", by: AGENT, in: FIRST },
       { words: "did it", by: "user", in: SECOND },
     ]);
-    expect(board.items[0]?.resolution).toBeUndefined();
+    expect(boardItems(board)[0]?.resolution).toBeUndefined();
   });
 
   test("a note with no words, or a link with no link, changes nothing and is refused", () => {
@@ -742,12 +745,12 @@ describe("a resolve by the user that the agent records", () => {
     });
     const closed = folded([decision(), answered]);
 
-    expect(closed.items[0]).toMatchObject({
+    expect(boardItems(closed)[0]).toMatchObject({
       state: "closed",
       resolution: { outcome: "answered", by: "user", evidence: "prompt:a0000002" },
     });
     expect(
-      foldOnto(MODEL, closed, [event("reopen", "user", { item: 1, in: THIRD })]).items[0],
+      boardItems(foldOnto(MODEL, closed, [event("reopen", "user", { item: 1, in: THIRD })]))[0],
     ).toMatchObject({ state: "open" });
   });
 });
@@ -774,7 +777,7 @@ describe("a reassess", () => {
   test("withdraws, at its turn's final response, each item it covers that the turn neither kept, raised again nor resolved", () => {
     const board = folded([...raised, ...during, { ended: SECOND, answered: true }]);
 
-    expect(board.items.map((item) => [item.id, item.state, item.resolution?.outcome])).toEqual([
+    expect(boardItems(board).map((item) => [item.id, item.state, item.resolution?.outcome])).toEqual([
       [1, "open", undefined],
       [2, "closed", "superseded"],
       [3, "closed", "withdrawn"],
@@ -782,7 +785,7 @@ describe("a reassess", () => {
       [5, "open", undefined],
       [6, "open", undefined],
     ]);
-    expect(board.items[2]?.resolution).toEqual({
+    expect(boardItems(board)[2]?.resolution).toEqual({
       outcome: "withdrawn",
       by: "user",
       in: SECOND,
@@ -793,11 +796,11 @@ describe("a reassess", () => {
   test("withdraws nothing when its turn ends with no final response", () => {
     const board = folded([...raised, ...during, { ended: SECOND, answered: false }]);
 
-    expect(board.items[2]?.state).toBe("open");
+    expect(boardItems(board)[2]?.state).toBe("open");
   });
 
   test("withdraws nothing at another turn's end", () => {
-    expect(folded([...raised, ...during, { ended: THIRD, answered: true }]).items[2]?.state).toBe("open");
+    expect(boardItems(folded([...raised, ...during, { ended: THIRD, answered: true }]))[2]?.state).toBe("open");
   });
 });
 
@@ -810,15 +813,15 @@ describe("project", () => {
   });
 
   test("steps the pending events onto the folded items, as the fold would", () => {
-    expect(project(MODEL, board, [pick])).toEqual(folded([decision(), task(), pick]));
-    expect(project(MODEL, board, [])).toEqual(board);
+    expect(plainBoard(project(MODEL, board, [pick]))).toEqual(plainBoard(folded([decision(), task(), pick])));
+    expect(project(MODEL, board, [])).toBe(board);
   });
 
   test("lists a pending event the table refuses, and changes nothing for it", () => {
     const wrong = event("resolve", "user", { item: 2, args: { outcome: "answered" } });
 
-    expect(project(MODEL, board, [wrong]).items).toEqual(board.items);
-    expect(project(MODEL, board, [wrong]).refused).toEqual([{ event: wrong, reason: "outcome" }]);
+    expect(boardItems(project(MODEL, board, [wrong]))).toEqual(boardItems(board));
+    expect(boardRefused(project(MODEL, board, [wrong]))).toEqual([{ event: wrong, reason: "outcome" }]);
   });
 });
 

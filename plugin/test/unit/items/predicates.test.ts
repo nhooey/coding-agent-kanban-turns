@@ -1,6 +1,7 @@
 import { describe, test } from "node:test";
 import { expect } from "expect";
 
+import { itemAt } from "../../../src/items/board.ts";
 import type { Board, Entry } from "../../../src/items/board.ts";
 import { fold } from "../../../src/items/fold.ts";
 import { categoryOf, holds, touchedSince } from "../../../src/items/predicates.ts";
@@ -23,7 +24,7 @@ const BOARD: Board<ItemShape> = fold(MODEL, LOG);
 
 /** Whether the predicate holds of item `id` on the board, in the reading. */
 const of = (id: number, predicate: Predicate, reading: Reading = {}, board: Board<ItemShape> = BOARD): boolean => {
-  const item = board.items.find((each) => each.id === id);
+  const item = itemAt(board, id);
 
   return item !== undefined && holds(MODEL, board, item, predicate, reading);
 };

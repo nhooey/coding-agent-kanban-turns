@@ -2,6 +2,7 @@ import { expect, test } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
 import type { On } from "claude-code";
 
+import { boardItems } from "../../src/items/board.ts";
 import { fold } from "../../src/items/fold.ts";
 import { pressed, withoutAnswerWords, withoutEvent, withoutLetter } from "../../src/items/draft-references.ts";
 import type { Kept, TakenBack } from "../../src/items/draft-references.ts";
@@ -132,7 +133,7 @@ type Written = Readonly<{ draft: string; kept: readonly KeptBack[] } | { refused
 const rowOn = (model: ItemShape, draft: string, key: string) => {
   const scene = sceneOf<ItemShape>({ site: SITE, model, board: BOARD, draft, settings: SETTINGS });
 
-  return BOARD.items.flatMap((item) => render(item, "card", scene).controls).find((target) => target.key === key);
+  return boardItems(BOARD).flatMap((item) => render(item, "card", scene).controls).find((target) => target.key === key);
 };
 
 /**
@@ -220,7 +221,7 @@ const drawsItems = (on: On, model: ItemShape = SPEC.item, settings: RenderSettin
 
     return (
       <Box flexDirection="column">
-        {BOARD.items.map((item) => itemDrawing(elements, COLORS, render(item, "card", scene), onPress))}
+        {boardItems(BOARD).map((item) => itemDrawing(elements, COLORS, render(item, "card", scene), onPress))}
       </Box>
     );
   });

@@ -16,9 +16,9 @@
       "to": { "path": "^(src/(artefacts|protocol|config|text|json)/|types/)" }
     },
     {
-      "comment": "items/: the draft's answers, the items raised and Done, what an item frees, the count line and what kanban_outstanding gives; imports protocol/, harness/ and artefacts/",
+      "comment": "items/: the draft's answers, the items raised and Done, what an item frees, the count line and what kanban_outstanding gives, the board held in the bundled persistent collections in vendor/immutable/; imports protocol/, harness/ and artefacts/, and of vendor/ the persistent collections alone",
       "from": { "path": "^src/items/" },
-      "to": { "path": "^(src/(items|harness|artefacts|protocol|config|text|json)/|types/)" }
+      "to": { "path": "^(src/(items|harness|artefacts|protocol|config|text|json)/|types/|vendor/immutable/)" }
     },
     {
       "comment": "views/: what the pane and a reply draw; imports every layer",
@@ -31,9 +31,9 @@
       "to": { "path": "^(src/(config|text|json)/|types/)" }
     },
     {
-      "comment": "config/: support, the settings, read by the bundled YAML parser in vendor/; imports text/ and json/, and no layer",
+      "comment": "config/: support, the settings, read by the bundled YAML parser in vendor/yaml/; imports text/ and json/, no layer, and of vendor/ the YAML parser alone",
       "from": { "path": "^src/config/" },
-      "to": { "path": "^(src/(config|text|json)/|types/|vendor/)" }
+      "to": { "path": "^(src/(config|text|json)/|types/|vendor/yaml/)" }
     },
     {
       "comment": "hooks/, cli/, tools/: the edges; import anything",

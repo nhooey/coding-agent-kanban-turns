@@ -6,6 +6,7 @@
 import { describe, test } from "node:test";
 import { expect } from "expect";
 
+import { itemAt } from "../../../src/items/board.ts";
 import { fold } from "../../../src/items/fold.ts";
 import { itemText } from "../../../src/views/render-text.ts";
 import { sceneOf } from "../../../src/views/render.ts";
@@ -49,7 +50,7 @@ const VIEW: RenderView<ItemShape> = {
 
 /** Item `id` drawn at every density, as text. */
 const drawn = (id: number, view: RenderView<ItemShape> = VIEW): readonly string[] => {
-  const item = view.board.items.find((each) => each.id === id);
+  const item = itemAt(view.board, id);
   const scene = sceneOf(view);
 
   return item === undefined ? [] : (["chip", "line", "card"] as const).map((density) => itemText(item, density, scene));

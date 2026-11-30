@@ -1,11 +1,16 @@
 // What the fold over a session's log gives, and what the log holds: the
 // items, each event it accepted with the items that event named, and each
-// it refused with why; and the log's entries, the events, the person's
-// words about an item and each turn's end. Pure, as every module of the
-// core is.
+// it refused with why, held in persistent collections with the indexes the
+// fold and the derived fields read them by; and the log's entries, the
+// events, the person's words about an item and each turn's end. A board
+// with an item or an event added is a new board that shares its structure
+// with the one it was made from, which is left as it was, so adding one
+// costs time logarithmic in the board, and copies none of its lists. Pure,
+// as every module of the core is.
 
+import { List, Map as PersistentMap, Set as PersistentSet } from "../../vendor/immutable/immutable.js";
 import type { SpecItem } from "../protocol/item-model.ts";
-import type { EventOf, ItemOf, ItemShape, ItemWords } from "../../types/index.d.ts";
+import type { EventOf, ItemOf, ItemShape, ItemWords, Link } from "../../types/index.d.ts";
 
 /**
  * Why the fold refused an event: `verb`, the table holds no such verb;
@@ -63,34 +68,41 @@ export type Refusal<M extends ItemShape = SpecItem> = Readonly<{
 /** A link target's latest status, with the accepted report that gave it. */
 export type KnownStatus = Readonly<{ status: string; report: EventOf<ItemShape> }>;
 
-/**
- * Values by key, as levels, the oldest first, each a newer one's values
- * over the older ones', no level as large as the one before it, as a
- * binary counter's digits: adding a value adds a level of one and merges
- * each level no larger than it into it, so adding costs time logarithmic
- * in the keys, amortized, and so does a lookup, which reads the newest
- * level that holds the key.
- */
-export type Index<V> = readonly ReadonlyMap<string, V>[];
-
 /** The latest status of each link target, by target. */
-export type StatusIndex = Index<KnownStatus>;
+export type StatusIndex = PersistentMap<string, KnownStatus>;
+
+/** The items that link to each link target, by the target and then by the link's relation, each by id. */
+export type Linkers = PersistentMap<string, PersistentMap<string, PersistentSet<number>>>;
+
+/** The places among the accepted events of those each key holds, in order. */
+type Places<K> = PersistentMap<K, List<number>>;
 
 /**
- * What the fold gives: the items, oldest first, and the events it accepted
- * and refused, in log order; the latest status of each link target the
- * accepted observations reported, a final one kept once given, as the fold
- * steps them, so no predicate reads the log again for it; and each item
- * and link target whose status has acted on the item, its watch rule
- * judged on it, which it does once, keyed as `actedKey` writes them.
+ * What the fold gives: the items, by id, the first at 0, and the events it
+ * accepted and refused, in log order; the latest status of each link
+ * target the accepted observations reported, a final one kept once given,
+ * as the fold steps them, so no predicate reads the log again for it; and
+ * each item and link target whose status has acted on the item, its watch
+ * rule judged on it, which it does once, keyed as `actedKey` writes them.
+ * Its indexes, kept as each item and accepted event is added: `linkers`,
+ * the items that link to each link target; `touched`, the places of the
+ * accepted events on each item; `named`, of those that name it; and
+ * `itemless`, of those on no item, by their turn.
  */
 export type Board<M extends ItemShape = SpecItem> = Readonly<{
-  items: readonly ItemOf<M>[];
-  accepted: readonly Accepted<M>[];
-  refused: readonly Refusal<M>[];
+  items: List<ItemOf<M>>;
+  accepted: List<Accepted<M>>;
+  refused: List<Refusal<M>>;
   statuses: StatusIndex;
-  acted: Index<true>;
+  acted: PersistentSet<string>;
+  linkers: Linkers;
+  touched: Places<number>;
+  named: Places<number>;
+  itemless: Places<string>;
 }>;
+
+/** An accepted event, with its place among the accepted. */
+export type Touch<M extends ItemShape = SpecItem> = Readonly<{ at: number; accepted: Accepted<M> }>;
 
 /** The key of an item and a link target among the board's `acted`. */
 export const actedKey = (id: number, target: string): string => JSON.stringify([id, target]);
@@ -109,13 +121,17 @@ export type Entry<M extends ItemShape = SpecItem> = EventOf<M> | ItemWords | Tur
  */
 export type Context = Readonly<{ statuses?: ReadonlyMap<string, string> }>;
 
-/** The board before any event: no items, nothing accepted or refused, no status reported, and none acted. */
+/** The board before any event: no items, nothing accepted or refused, no status reported, none acted, and its indexes empty. */
 export const emptyBoard = <M extends ItemShape = SpecItem>(): Board<M> => ({
-  items: [],
-  accepted: [],
-  refused: [],
-  statuses: [],
-  acted: [],
+  items: List(),
+  accepted: List(),
+  refused: List(),
+  statuses: PersistentMap(),
+  acted: PersistentSet(),
+  linkers: PersistentMap(),
+  touched: PersistentMap(),
+  named: PersistentMap(),
+  itemless: PersistentMap(),
 });
 
 /** Whether a log's entry is a turn's end, rather than an event. */
@@ -124,3 +140,134 @@ export const isTurnEnd = <M extends ItemShape>(entry: Entry<M>): entry is TurnEn
 /** Whether a log's entry is the person's words about an item, with no verb, rather than an event or a turn's end. */
 export const isWords = <M extends ItemShape>(entry: Entry<M>): entry is ItemWords =>
   !("verb" in entry) && !("ended" in entry);
+
+/** The board's items, oldest first. */
+export const boardItems = <M extends ItemShape>(board: Board<M>): readonly ItemOf<M>[] => board.items.toArray();
+
+/** How many items the board holds: the last one's id. */
+export const itemCount = <M extends ItemShape>(board: Board<M>): number => board.items.size;
+
+/** The item with the id `id`; none where the board holds none, or for no whole id. */
+export const itemAt = <M extends ItemShape>(board: Board<M>, id: number | undefined): ItemOf<M> | undefined =>
+  id !== undefined && Number.isSafeInteger(id) && id >= 1 ? board.items.get(id - 1) : undefined;
+
+/** The events the board accepted, in log order, from the place `from` on. */
+export const boardAccepted = <M extends ItemShape>(board: Board<M>, from = 0): readonly Accepted<M>[] =>
+  board.accepted.slice(from).toArray();
+
+/** How many events the board accepted. */
+export const acceptedCount = <M extends ItemShape>(board: Board<M>): number => board.accepted.size;
+
+/** The events the board refused, in log order, from the place `from` on. */
+export const boardRefused = <M extends ItemShape>(board: Board<M>, from = 0): readonly Refusal<M>[] =>
+  board.refused.slice(from).toArray();
+
+/** How many events the board refused. */
+export const refusedCount = <M extends ItemShape>(board: Board<M>): number => board.refused.size;
+
+/** The ids of the items with a link of `rel` to the target `to`, oldest first. */
+export const linkersOf = <M extends ItemShape>(board: Board<M>, to: string, rel: string): readonly number[] =>
+  (board.linkers.get(to)?.get(rel)?.toArray() ?? []).toSorted((one, other) => one - other);
+
+/** Whether any item links to the target `to` by `rel`, read from the index's size, in time logarithmic in the board. */
+export const hasLinkers = <M extends ItemShape>(board: Board<M>, to: string, rel: string): boolean =>
+  (board.linkers.get(to)?.get(rel)?.size ?? 0) > 0;
+
+/** The latest status of each link target the board's accepted observations reported, by target. */
+export const boardStatuses = <M extends ItemShape>(board: Board<M>): StatusIndex => board.statuses;
+
+/** The accepted events at the places given, each with its place, in order. */
+const touchesAt = <M extends ItemShape>(board: Board<M>, places: List<number> | undefined): readonly Touch<M>[] =>
+  (places?.toArray() ?? []).flatMap((at) => {
+    const accepted = board.accepted.get(at);
+
+    return accepted === undefined ? [] : [{ at, accepted }];
+  });
+
+/** The accepted events on the item `id`, each with its place, in order. */
+export const touchesOf = <M extends ItemShape>(board: Board<M>, id: number): readonly Touch<M>[] =>
+  touchesAt(board, board.touched.get(id));
+
+/** The accepted events that name the item `id`, each with its place, in order. */
+export const namingOf = <M extends ItemShape>(board: Board<M>, id: number): readonly Touch<M>[] =>
+  touchesAt(board, board.named.get(id));
+
+/** The accepted events of the turn `turn` on no item, each with its place, in order. */
+export const itemlessIn = <M extends ItemShape>(board: Board<M>, turn: string): readonly Touch<M>[] =>
+  touchesAt(board, board.itemless.get(turn));
+
+/** A link as a key, its relation and target apart from any other's. */
+const linkKey = (link: Link<ItemShape>): string => JSON.stringify([link.rel, link.to]);
+
+/** Of `links`, those `others` doesn't hold, by relation and target. */
+const missingFrom = (links: readonly Link<ItemShape>[], others: readonly Link<ItemShape>[]): readonly Link<ItemShape>[] => {
+  const held = new Set(others.map(linkKey));
+
+  return links.filter((link) => !held.has(linkKey(link)));
+};
+
+/** The linkers with the item `id` among those linking to a link's target by its relation. */
+const withLinker = (linkers: Linkers, link: Link<ItemShape>, id: number): Linkers =>
+  linkers.update(link.to, PersistentMap(), (rels) => rels.update(link.rel, PersistentSet(), (ids) => ids.add(id)));
+
+/** The linkers without the item `id` among those linking to a link's target by its relation, an empty set or map left out. */
+const withoutLinker = (linkers: Linkers, link: Link<ItemShape>, id: number): Linkers => {
+  const rels = linkers.get(link.to);
+  const ids = rels?.get(link.rel)?.remove(id);
+  const left = rels === undefined || ids === undefined ? undefined : ids.size > 0 ? rels.set(link.rel, ids) : rels.remove(link.rel);
+
+  return left === undefined ? linkers : left.size > 0 ? linkers.set(link.to, left) : linkers.remove(link.to);
+};
+
+/** Whether `id` is the place of an item the board holds, or the place just after its last. */
+const placeable = <M extends ItemShape>(board: Board<M>, id: number): boolean =>
+  Number.isSafeInteger(id) && id >= 1 && id <= board.items.size + 1;
+
+/**
+ * The board with `item` in its id's place, after the others where it's
+ * new, and the linkers of each target it links to, and of those it
+ * dropped, changed to match: time logarithmic in the board for each link
+ * changed. A board is left as it is for an item whose id is neither one it
+ * holds nor the next, so its items hold every id from 1 up, with no gap.
+ */
+export const withItem = <M extends ItemShape>(board: Board<M>, item: ItemOf<M>): Board<M> =>
+  placeable(board, item.id) ? placed(board, item) : board;
+
+/** The board with `item` in its id's place, which `placeable` holds of. */
+const placed = <M extends ItemShape>(board: Board<M>, item: ItemOf<M>): Board<M> => {
+  const was = itemAt(board, item.id);
+  const before = (was?.links ?? []) as readonly Link<ItemShape>[];
+  const after = item.links as readonly Link<ItemShape>[];
+  const linkers =
+    was === item
+      ? board.linkers
+      : missingFrom(after, before).reduce(
+          (sofar, link) => withLinker(sofar, link, item.id),
+          missingFrom(before, after).reduce((sofar, link) => withoutLinker(sofar, link, item.id), board.linkers),
+        );
+
+  return { ...board, items: board.items.set(item.id - 1, item), linkers };
+};
+
+/** The places with `at` added after those `key` holds. */
+const withPlace = <K>(places: Places<K>, key: K, at: number): Places<K> =>
+  places.update(key, List(), (list) => list.push(at));
+
+/** The board with an event accepted after the others, and its place in the indexes: of the item it's on, of each item it names, and of its turn where it's on none. */
+export const withAccepted = <M extends ItemShape>(board: Board<M>, accepted: Accepted<M>): Board<M> => {
+  const at = board.accepted.size;
+
+  return {
+    ...board,
+    accepted: board.accepted.push(accepted),
+    touched: accepted.item === undefined ? board.touched : withPlace(board.touched, accepted.item, at),
+    named: [...new Set(accepted.names)].reduce((named, id) => withPlace(named, id, at), board.named),
+    itemless: accepted.item === undefined ? withPlace(board.itemless, accepted.event.in, at) : board.itemless,
+  };
+};
+
+/** The board with an event refused after the others. */
+export const withRefused = <M extends ItemShape>(board: Board<M>, refusal: Refusal<M>): Board<M> => ({
+  ...board,
+  refused: board.refused.push(refusal),
+});

@@ -15,14 +15,14 @@
 // alone, read once for every item a site draws, with the board, into a
 // scene. Pure.
 
-import type { Board } from "../items/board.ts";
+import { acceptedCount, boardAccepted, boardItems, boardStatuses, linkersOf } from "../items/board.ts";
+import type { Accepted, Board } from "../items/board.ts";
 import { classOf, rolesOf } from "../items/actors.ts";
 import { derivedByItem } from "../items/derived.ts";
 import type { View } from "../items/derived.ts";
 import { step } from "../items/fold.ts";
 import { groupedBy } from "../items/grouped.ts";
-import { itemOfTarget, linkersByTarget, linkersIn } from "../items/links.ts";
-import type { Linkers } from "../items/links.ts";
+import { itemOfTarget, itemTarget } from "../items/links.ts";
 import { categoryOf } from "../items/predicates.ts";
 import { FIELD_TYPE, fieldOfType } from "../items/shapes.ts";
 import { statusOf } from "../items/statuses.ts";
@@ -242,8 +242,9 @@ export type Queued<M extends ItemShape = SpecItem> = Readonly<{ entry: PersonEnt
 /**
  * A view read once for every item a site draws: the view; the board's
  * items by id; each item as the draft's entries leave it; the draft's
- * entries the fold accepts, by the item they're on; each item's derived
- * fields; and the items linking to each.
+ * entries the fold accepts, by the item they're on; and each item's
+ * derived fields. The items linking to each are read from the board's own
+ * index.
  */
 export type Scene<M extends ItemShape = SpecItem> = Readonly<{
   view: RenderView<M>;
@@ -251,11 +252,10 @@ export type Scene<M extends ItemShape = SpecItem> = Readonly<{
   drawn: ReadonlyMap<number, ItemOf<M>>;
   pending: ReadonlyMap<number, readonly Queued<M>[]>;
   derived: ReadonlyMap<number, Readonly<Record<string, boolean>>>;
-  linkers: Linkers<M>;
 }>;
 
 /** An accepted event of the draft's, beside the entry it came from. */
-type Walked = Readonly<{ entry: PersonEntry<L>; accepted: Board<L>["accepted"][number] }>;
+type Walked = Readonly<{ entry: PersonEntry<L>; accepted: Accepted<L> }>;
 
 /** The board after the draft's entries so far, and what each of them gave, a run per entry, in order. */
 type Walk = Readonly<{ board: Board<L>; runs: readonly (readonly Walked[])[] }>;
@@ -273,7 +273,7 @@ const walked = (view: RenderView<L>): Readonly<{ board: Board<L>; accepted: read
       (sofar, { entry }) =>
         ((after) => ({
           board: after,
-          runs: [...sofar.runs, after.accepted.slice(sofar.board.accepted.length).map((accepted) => ({ entry, accepted }))],
+          runs: [...sofar.runs, boardAccepted(after, acceptedCount(sofar.board)).map((accepted) => ({ entry, accepted }))],
         }))(step(view.model, sofar.board, { ...entry, in: view.running ?? "" } as LEvent | ItemWords, view)),
       { board: view.board, runs: [] },
     ),
@@ -285,8 +285,8 @@ export const sceneOf = <M extends ItemShape = SpecItem>(view: RenderView<M>): Sc
   const walk = walked(loose);
   const scene: Scene<L> = {
     view: loose,
-    items: new Map(loose.board.items.map((item) => [item.id, item] as const)),
-    drawn: new Map(walk.board.items.map((item) => [item.id, item] as const)),
+    items: new Map(boardItems(loose.board).map((item) => [item.id, item] as const)),
+    drawn: new Map(boardItems(walk.board).map((item) => [item.id, item] as const)),
     pending: groupedBy(
       walk.accepted.flatMap(({ entry, accepted }) =>
         accepted.item === undefined ? [] : [[accepted.item, { entry, event: accepted.event }] as const],
@@ -296,7 +296,6 @@ export const sceneOf = <M extends ItemShape = SpecItem>(view: RenderView<M>): Sc
       ...loose,
       queued: new Set(walk.accepted.flatMap(({ accepted }) => accepted.names)),
     }),
-    linkers: linkersByTarget(loose.board.items),
   };
 
   return scene as unknown as Scene<M>;
@@ -674,7 +673,7 @@ const isLive = (seen: Seen, rel: string, to: number): boolean =>
 
 /** A target's latest status, the board's joined by those the view knows from elsewhere, as the predicates read it. */
 const targetStatus = (seen: Seen, to: string): string | undefined =>
-  statusOf(seen.model, seen.view.board.statuses, to, seen.view.statuses);
+  statusOf(seen.model, boardStatuses(seen.view.board), to, seen.view.statuses);
 
 /**
  * How a link stands: `holds`, drawn by its relation's label; `released`,
@@ -772,9 +771,9 @@ const inverseClauses = (seen: Seen): readonly string[] =>
       : relationClause(
           seen,
           relation.inverse,
-          linkersIn(seen.scene.linkers, seen.item.id, rel)
-            .filter((linker) => isLive(seen, rel, linker.id))
-            .map((linker) => idText(seen, linker.id)),
+          linkersOf(seen.view.board, itemTarget(seen.item.id), rel)
+            .filter((linker) => isLive(seen, rel, linker))
+            .map((linker) => idText(seen, linker)),
         ),
   );
 

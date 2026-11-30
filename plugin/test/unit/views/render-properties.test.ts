@@ -15,6 +15,7 @@ import { isDeepStrictEqual } from "node:util";
 import { expect } from "expect";
 import fc from "fast-check";
 
+import { acceptedCount, boardAccepted, boardItems, boardRefused, itemAt, itemCount, refusedCount } from "../../../src/items/board.ts";
 import type { Board } from "../../../src/items/board.ts";
 import { derived } from "../../../src/items/derived.ts";
 import {
@@ -85,7 +86,7 @@ const pressed = (model: ItemShape, verb: string, item: number, args: Readonly<Re
 const accepts = (model: ItemShape, board: Board<ItemShape>, entry: PersonEvent, id: number): boolean => {
   const after = step(model, board, { ...entry, in: TURNS[0] } as EventOf<ItemShape>);
 
-  return after.accepted.length > board.accepted.length && after.accepted.at(-1)?.item === id;
+  return acceptedCount(after) > acceptedCount(board) && boardAccepted(after).at(-1)?.item === id;
 };
 
 /**
@@ -132,7 +133,7 @@ const queuedOn = (model: ItemShape, board: Board<ItemShape>, view: RenderView<It
   eventsIn(model, GRAMMAR, view.draft).reduce<Readonly<{ board: Board<ItemShape>; queued: readonly Queued[] }>>(
     (sofar, { entry }) => {
       const after = step(model, sofar.board, { ...entry, in: view.running ?? "" } as EventOf<ItemShape> | ItemWords, view);
-      const added = after.accepted.slice(sofar.board.accepted.length).filter((accepted) => accepted.item === id);
+      const added = boardAccepted(after, acceptedCount(sofar.board)).filter((accepted) => accepted.item === id);
 
       return { board: after, queued: [...sofar.queued, ...added.map((accepted) => ({ entry, event: accepted.event }))] };
     },
@@ -184,7 +185,7 @@ const typedLine = (model: ItemShape, board: Board<ItemShape>, item: Item, pick: 
   const rule = answerRuleOf(model);
   const wordsOn = (id: number, text: string) => referenceOf(model, GRAMMAR, { item: id, by: model.person, words: text }, { board });
   const words = (text: string) => wordsOn(item.id, text);
-  const other = board.items.find((each) => each.id !== item.id);
+  const other = boardItems(board).find((each) => each.id !== item.id);
   const between = (reference: string | undefined) =>
     ((opening) => (opening === undefined || reference === undefined ? undefined : `${opening}, ${reference}, ${AFTER}`))(
       other === undefined ? undefined : wordsOn(other.id, BEFORE),
@@ -233,7 +234,7 @@ const viewArb = (model: ItemShape, settings: RenderSettings): fc.Arbitrary<Rende
     )
     .map(([log, picks, typed, running]) => {
       const board = fold(model, log);
-      const itemOf = (pick: number) => board.items[pick % Math.max(1, board.items.length)];
+      const itemOf = (pick: number) => boardItems(board)[pick % Math.max(1, itemCount(board))];
       const written = picks.reduce((sofar, pick) => {
         const item = itemOf(pick);
         const choices = item === undefined ? [] : firable(model, board, item);
@@ -336,10 +337,8 @@ const appliedIn = (model: ItemShape, view: RenderView<ItemShape>, text: string):
   eventsIn(model, GRAMMAR, text).reduce<Readonly<{ board: Board<ItemShape>; applied: readonly Applied[] }>>(
     (sofar, { entry }) => {
       const after = step(model, sofar.board, { ...entry, in: view.running ?? "" } as EventOf<ItemShape> | ItemWords, view);
-      const accepted = after.accepted.slice(sofar.board.accepted.length).flatMap((each) => (each.item === undefined ? [] : [each.item]));
-      const heads = after.refused
-        .slice(sofar.board.refused.length)
-        .flatMap((each) => (each.reason === "state" && each.head !== undefined ? [each.head] : []));
+      const accepted = boardAccepted(after, acceptedCount(sofar.board)).flatMap((each) => (each.item === undefined ? [] : [each.item]));
+      const heads = boardRefused(after, refusedCount(sofar.board)).flatMap((each) => (each.reason === "state" && each.head !== undefined ? [each.head] : []));
       const named = entry.item === undefined ? [] : [entry.item];
 
       return {
@@ -375,7 +374,7 @@ const decidedOn = (model: ItemShape, board: Board<ItemShape>, entry: PersonEvent
   "verb" in entry
     ? (entry as EventOf)
     : ((item) => (item === undefined ? undefined : eventOfWords(model, item.kind, { ...entry, in: "" } as ItemWords, answerReadingOf(item.response ?? undefined))))(
-        board.items.find((each) => each.id === entry.item),
+        itemAt(board, entry.item),
       );
 
 /** The words an event gives, in its words argument or its payload's, where it gives some. */
@@ -419,15 +418,16 @@ const settledWith = (
     [view.board],
   );
   const after = boards.at(-1) ?? view.board;
-  const before = boards[at]?.accepted.length ?? 0;
-  const theirs = after.accepted.slice(view.board.accepted.length).filter((each) => each.item === id);
+  const countAt = (n: number): number => ((board) => (board === undefined ? 0 : acceptedCount(board)))(boards[n]);
+  const before = countAt(at);
+  const theirs = boardAccepted(after, acceptedCount(view.board)).filter((each) => each.item === id);
 
   return {
     takes:
       press !== undefined &&
-      (boards[at + 1]?.accepted.length ?? 0) > before &&
-      after.accepted.findLastIndex((each, n) => n >= view.board.accepted.length && each.item === id && movesOn(model, each.event)) === before &&
-      after.items.find((each) => each.id === id)?.state === model.events[press.verb]?.to,
+      countAt(at + 1) > before &&
+      boardAccepted(after).findLastIndex((each, n) => n >= acceptedCount(view.board) && each.item === id && movesOn(model, each.event)) === before &&
+      itemAt(after, id)?.state === model.events[press.verb]?.to,
     others: theirs.filter((each) => !replacesOn(model, press, each.event)).length,
   };
 };
@@ -533,12 +533,12 @@ describe("the renderer's invariants", () => {
         const drawn = views.map((view) => {
           const scene = sceneOf(view);
 
-          return view.board.items.map((item) => render(item, "card", scene));
+          return boardItems(view.board).map((item) => render(item, "card", scene));
         });
         const chosen = views.flatMap((view) => {
           const scene = sceneOf(view);
 
-          return view.board.items.flatMap((item) =>
+          return boardItems(view.board).flatMap((item) =>
             render(item, "card", scene)
               .controls.filter((target) => target.chosen)
               .map((target) => ({ item, part: partOf(target, item.id) })),
@@ -565,7 +565,7 @@ describe("the renderer's invariants", () => {
           fc.property(viewArb(model, settings), (view) => {
             const scene = sceneOf(view);
 
-            return view.board.items.every((item) => {
+            return boardItems(view.board).every((item) => {
               const parts = render(item, "card", scene).controls.map((target) => partOf(target, item.id));
               const expected = isHeld(model, view.board, view, item) ? [] : firable(model, view.board, item).map((each) => each.part);
 
@@ -581,7 +581,7 @@ describe("the renderer's invariants", () => {
           fc.property(viewArb(model, settings), (view) => {
             const scene = sceneOf(view);
 
-            return view.board.items.every((item) => {
+            return boardItems(view.board).every((item) => {
               const queued = queuedOn(model, view.board, view, item.id);
 
               return DENSITIES.every((density) =>
@@ -601,7 +601,7 @@ describe("the renderer's invariants", () => {
             const scene = sceneOf(view);
             const writing = { board: view.board };
 
-            return view.board.items.every((item) => {
+            return boardItems(view.board).every((item) => {
               const queued = queuedOn(model, view.board, view, item.id);
               const before = queued.map((each) => each.event);
               const letters = (item.response?.options ?? []).map((option) => `${OPTION}.${option.letter}`);
@@ -647,7 +647,7 @@ describe("the renderer's invariants", () => {
 
       test("the random views reach a press refused as `meetsStaying` excuses it, and one written in place of a reference between words", () => {
         const presses = fc.sample(viewArb(model, settings), { numRuns: 300, seed: 1 }).flatMap((view) =>
-          view.board.items.flatMap((item) =>
+          boardItems(view.board).flatMap((item) =>
             targetsOf(render(item, "card", sceneOf(view))).flatMap(({ press }) =>
               ((event) =>
                 event === undefined
@@ -680,7 +680,7 @@ describe("the renderer's invariants", () => {
           ])(range.find((letter) => !lettersOf(response).includes(letter)));
         const asked = fc.sample(viewArb(model, settings), { numRuns: 300, seed: 1 }).flatMap((drafted) =>
           ((view) =>
-            view.board.items.flatMap((item) =>
+            boardItems(view.board).flatMap((item) =>
               item.response === undefined || item.response.options.length === 0
                 ? []
                 : ((response) =>
@@ -706,7 +706,7 @@ describe("the renderer's invariants", () => {
             const view = { ...drafted, draft: "" };
             const scene = sceneOf(view);
 
-            return view.board.items.every((item) =>
+            return boardItems(view.board).every((item) =>
               render(item, "card", scene).controls.every((target) => {
                 const transition = firable(model, view.board, item).find((each) => each.part === partOf(target, item.id));
                 const press = target.press;
@@ -733,7 +733,7 @@ describe("the renderer's invariants", () => {
           fc.property(viewArb(model, settings), (view) => {
             const scene = sceneOf(view);
 
-            return view.board.items
+            return boardItems(view.board)
               .filter((item) => model.states[item.state]?.category === "closed")
               .every((item) =>
                 isDeepStrictEqual(
@@ -751,7 +751,7 @@ describe("the renderer's invariants", () => {
           fc.property(viewArb(model, settings), (view) => {
             const scene = sceneOf(view);
 
-            return view.board.items.every((item) => {
+            return boardItems(view.board).every((item) => {
               const card = render(item, "card", scene);
               const queued = queuedOn(model, view.board, view, item.id);
               const lines = layoutText(card).split("\n");
@@ -797,7 +797,7 @@ describe("the renderer's invariants", () => {
           fc.property(viewArb(model, settings), (view) => {
             const scene = sceneOf(view);
 
-            return view.board.items.every((item) => {
+            return boardItems(view.board).every((item) => {
               const queued = queuedOn(model, view.board, view, item.id).map((each) => each.event);
 
               return render(item, "card", scene).controls.every((target) => {
@@ -821,7 +821,7 @@ describe("the renderer's invariants", () => {
           fc.property(viewArb(model, settings), (view) => {
             const scene = sceneOf(view);
 
-            return view.board.items.every((item) =>
+            return boardItems(view.board).every((item) =>
               DENSITIES.every((density) => {
                 const layout = render(item, density, scene);
                 const lines = layoutText(layout).split("\n");
@@ -846,7 +846,7 @@ describe("the renderer's invariants", () => {
           fc.property(viewArb(model, settings), (view) => {
             const scene = sceneOf(view);
 
-            return view.board.items.every((item) => {
+            return boardItems(view.board).every((item) => {
               const [chip, line, card] = DENSITIES.map((density) => render(item, density, scene));
 
               return (
@@ -881,7 +881,7 @@ describe("the renderer's invariants", () => {
         args: { kind: "task", owner: "user", summary: "Ship it" },
       },
     ]);
-    const [item] = board.items;
+    const [item] = boardItems(board);
     const scene = sceneOf({ site: SITE, model: SPEC.item, board, draft: "", settings: SPEC_SETTINGS });
 
     expect(item).toBeDefined();
@@ -938,7 +938,7 @@ const comparedOf = (view: RenderView<ItemShape>) => {
   const scene = sceneOf(view);
   const unpicked = sceneOf({ ...view, draft: "" });
 
-  return view.board.items.map((item) => ({ item, card: render(item, "card", scene), plain: render(item, "card", unpicked) }));
+  return boardItems(view.board).map((item) => ({ item, card: render(item, "card", scene), plain: render(item, "card", unpicked) }));
 };
 
 /** Whether a card and the same card drawn with no draft hold the same rows, so the one can be laid over the other. */
@@ -955,7 +955,7 @@ describe("an empty emoji", () => {
         const cards = fc.sample(viewArb(model, settings), { numRuns: 300, seed: 1 }).flatMap((view) => {
           const scene = sceneOf(view);
 
-          return view.board.items.map((item) => render(item, "card", scene).controls);
+          return boardItems(view.board).map((item) => render(item, "card", scene).controls);
         });
         const withLeadless = cards.filter((controls) => controls.some((target) => leadOf(target).length === 0));
 

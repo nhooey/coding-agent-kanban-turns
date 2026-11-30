@@ -10,7 +10,8 @@ import { describe, test } from "node:test";
 import { expect } from "expect";
 import fc from "fast-check";
 
-import type { Entry } from "../../../src/items/board.ts";
+import { boardAccepted, boardItems, boardRefused, itemAt } from "../../../src/items/board.ts";
+import type { Board, Entry } from "../../../src/items/board.ts";
 import { derived, silenceOf } from "../../../src/items/derived.ts";
 import { fold, foldStatuses, logOf, whereLogStood } from "../../../src/items/fold.ts";
 import { latestStatuses, statusesOf, unreadText } from "../../../src/items/statuses.ts";
@@ -24,6 +25,7 @@ import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
 import { LINEAR_GROWTH, growth } from "../../fixtures/growth.ts";
 import { human, toolAnswer, toolCall } from "../../fixtures/records.ts";
 import { SETTINGS } from "../../fixtures/settings.ts";
+import { plainBoard } from "../../fixtures/boards.ts";
 
 const MODEL = SPEC.item;
 const [FIRST, SECOND, THIRD, FOURTH] = TURNS;
@@ -73,6 +75,9 @@ const read = (status: string, word: string, target = PULL, at?: string, turn: st
 /** What the pane keeps before any read. */
 const NOTHING_KEPT = { merged: [], closed: [] };
 
+/** The first item a board holds; none for no board. */
+const firstItem = <M extends ItemShape>(board: Board<M> | undefined) => (board === undefined ? undefined : itemAt(board, 1));
+
 /** The board a log folds to under any model, its entries the spec's events. */
 const foldIn = (model: ItemShape, log: readonly Entry[]) => fold<ItemShape>(model, log as readonly Entry<ItemShape>[]);
 
@@ -84,14 +89,14 @@ describe("a status read live", () => {
   test("a merged pull request closes the review about it as done, by the observer, in the turn it was read, citing the read", () => {
     const board = withLive([review()], [read("merged", "MERGED")]);
 
-    expect(board.items[0]).toMatchObject({
+    expect(boardItems(board)[0]).toMatchObject({
       state: "closed",
       resolution: { outcome: "done", by: GITHUB, in: SECOND, evidence: "gh api graphql" },
     });
   });
 
   test("a closed pull request closes the review about it as dropped", () => {
-    expect(withLive([review()], [read("closed", "CLOSED")]).items[0]).toMatchObject({
+    expect(firstItem(withLive([review()], [read("closed", "CLOSED")]))).toMatchObject({
       state: "closed",
       resolution: { outcome: "dropped", by: GITHUB },
     });
@@ -100,7 +105,7 @@ describe("a status read live", () => {
   test("an open pull request closes nothing, though the review is watched", () => {
     const board = withLive([review()], [read("open", "OPEN")]);
 
-    expect(board.items[0]?.state).toBe("open");
+    expect(boardItems(board)[0]?.state).toBe("open");
     expect(derived(MODEL, board, 1, {})["watched"]).toBe(true);
   });
 
@@ -110,7 +115,7 @@ describe("a status read live", () => {
 
     expect(statuses.known.size).toBe(0);
     expect(statuses.unread).toEqual([{ target: PULL, why: ["gh gave no answer"] }]);
-    expect(foldStatuses(MODEL, [review()], statuses.known)).toEqual(fold(MODEL, [review()]));
+    expect(plainBoard(foldStatuses(MODEL, [review()], statuses.known))).toEqual(plainBoard(fold(MODEL, [review()])));
     expect(unreadText(statuses.unread)).toBe("Couldn't read the status of github:o/r#1, so it closes nothing: gh gave no answer.");
     expect(unreadText([])).toBe("");
   });
@@ -118,8 +123,8 @@ describe("a status read live", () => {
   test("never answers a question: an approval about a merged pull request stays open", () => {
     const board = withLive([approval], [read("merged", "MERGED")]);
 
-    expect(board.items[0]?.state).toBe("open");
-    expect(board.refused).toEqual([]);
+    expect(boardItems(board)[0]?.state).toBe("open");
+    expect(boardRefused(board)).toEqual([]);
   });
 
   test("never answers a question, even where a status resolves the question's preset with an outcome the question holds", () => {
@@ -145,8 +150,8 @@ describe("a status read live", () => {
     const logged = foldIn(model, [choice, event("spot", "outsider:github", { args: { aim: "ticket:o/r#1", reading: "landed" }, in: SECOND })]);
 
     expect(model.kinds["query"]?.outcomes).toContain("retracted");
-    expect([live.items[0]?.state, logged.items[0]?.state]).toEqual(["todo", "todo"]);
-    expect([live.refused, logged.refused]).toEqual([[], []]);
+    expect([firstItem(live)?.state, firstItem(logged)?.state]).toEqual(["todo", "todo"]);
+    expect([boardRefused(live), boardRefused(logged)]).toEqual([[], []]);
   });
 
   test("watches only what links to its target by a relation its watch rules act through", () => {
@@ -154,8 +159,8 @@ describe("a status read live", () => {
     const about = task(AGENT, { links: [{ rel: "about", to: PULL }] });
     const board = withLive([blocked, about, review("github:o/r#2")], [read("merged", "MERGED")]);
 
-    expect(board.items.map((item) => item.state)).toEqual(["open", "open", "open"]);
-    expect(board.accepted.at(-1)?.item).toBe(1);
+    expect(boardItems(board).map((item) => item.state)).toEqual(["open", "open", "open"]);
+    expect(boardAccepted(board).at(-1)?.item).toBe(1);
     expect(derived(MODEL, board, 1, {})["blocked"]).toBe(false);
     expect([derived(MODEL, board, 2, {})["watched"], derived(MODEL, board, 3, {})["watched"]]).toEqual([false, false]);
   });
@@ -163,12 +168,12 @@ describe("a status read live", () => {
   test("an item about several targets resolves once every one resolves it the same way, and not where their outcomes differ", () => {
     const both = reviewOf([PULL, "github:o/r#2"]);
 
-    expect(withLive([both], [read("merged", "MERGED")]).items[0]?.state).toBe("open");
-    expect(withLive([both], [read("merged", "MERGED"), read("merged", "MERGED", "github:o/r#2")]).items[0]).toMatchObject({
+    expect(firstItem(withLive([both], [read("merged", "MERGED")]))?.state).toBe("open");
+    expect(firstItem(withLive([both], [read("merged", "MERGED"), read("merged", "MERGED", "github:o/r#2")]))).toMatchObject({
       state: "closed",
       resolution: { outcome: "done" },
     });
-    expect(withLive([both], [read("merged", "MERGED"), read("closed", "CLOSED", "github:o/r#2")]).items[0]?.state).toBe("open");
+    expect(firstItem(withLive([both], [read("merged", "MERGED"), read("closed", "CLOSED", "github:o/r#2")]))?.state).toBe("open");
   });
 
   test("a read a final status gave outranks an open one, whatever order the reads came in", () => {
@@ -198,12 +203,12 @@ describe("a status read live", () => {
     const log: readonly Entry[] = [...targets.map((target) => review(target)), reviewOf(targets), end(FIRST), end(SECOND)];
     const both = [read("closed", "CLOSED", PULL, "2026-11-28T10:01:00Z"), read("merged", "MERGED", PULL, "2026-11-28T10:01:00Z")];
 
-    expect(withLive(log, both).items).toEqual(withLive(log, both.toReversed()).items);
+    expect(boardItems(withLive(log, both))).toEqual(boardItems(withLive(log, both.toReversed())));
     fc.assert(
       fc.property(
         fc.array(readArb, { maxLength: 8 }).chain((reads) => fc.tuple(fc.constant(reads), fc.shuffledSubarray(reads, { minLength: reads.length }))),
         ([reads, shuffled]) => {
-          expect(withLive(log, shuffled).items).toEqual(withLive(log, reads).items);
+          expect(boardItems(withLive(log, shuffled))).toEqual(boardItems(withLive(log, reads)));
         },
       ),
     );
@@ -221,8 +226,8 @@ describe("a status read live", () => {
   test("a review about a pull request and a branch resolves by the pull request alone: a link whose target's status resolves nothing counts for nothing", () => {
     const board = withLive([reviewOf([PULL, "branch:fix-it"])], [read("merged", "MERGED")]);
 
-    expect(board.items[0]).toMatchObject({ state: "closed", resolution: { outcome: "done", by: GITHUB } });
-    expect(fold(MODEL, [reviewOf([PULL, "branch:fix-it"]), observe(PULL, "merged", { by: GITHUB })]).items[0]?.state).toBe("closed");
+    expect(boardItems(board)[0]).toMatchObject({ state: "closed", resolution: { outcome: "done", by: GITHUB } });
+    expect(firstItem(fold(MODEL, [reviewOf([PULL, "branch:fix-it"]), observe(PULL, "merged", { by: GITHUB })]))?.state).toBe("closed");
   });
 
   test("steps many statuses read live, spread over the turns, onto a log in time linear in them", () => {
@@ -242,7 +247,7 @@ describe("a status read live", () => {
     const run = ({ log, reads }: ReturnType<typeof sized>) => foldStatuses(MODEL, log, statusesOf(MODEL, reads).known);
     const grew = growth(run, sized, 400, { repeats: 4 });
 
-    expect(run(sized(4)).items.map((item) => item.state)).toEqual(["open", "closed", "open", "closed"]);
+    expect(boardItems(run(sized(4))).map((item) => item.state)).toEqual(["open", "closed", "open", "closed"]);
     expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
     expect(grew).toBeLessThan(LINEAR_GROWTH.most);
   });
@@ -264,9 +269,9 @@ describe("a status resolves an item once", () => {
     ];
     const board = fold(MODEL, log);
 
-    expect(fold(MODEL, log.slice(0, 4)).items[0]?.state).toBe("closed");
-    expect(board.items[0]?.state).toBe("open");
-    expect(board.refused).toEqual([]);
+    expect(firstItem(fold(MODEL, log.slice(0, 4)))?.state).toBe("closed");
+    expect(boardItems(board)[0]?.state).toBe("open");
+    expect(boardRefused(board)).toEqual([]);
   });
 
   test("read live: a read stepped in after the turn it was first read in, before the user's reopen, which holds at a later fold and a reload", () => {
@@ -276,9 +281,9 @@ describe("a status resolves an item once", () => {
     const kept = withKept(withKept(NOTHING_KEPT, [first], TURNS), [again], TURNS).merged;
 
     expect(kept).toEqual([first]);
-    expect(withLive(log, kept).items[0]?.state).toBe("open");
-    expect(withLive(log, kept)).toEqual(withLive(log, JSON.parse(JSON.stringify(kept)) as readonly StatusRead[]));
-    expect(withLive(log.slice(0, 3), kept).items[0]?.state).toBe("closed");
+    expect(firstItem(withLive(log, kept))?.state).toBe("open");
+    expect(plainBoard(withLive(log, kept))).toEqual(plainBoard(withLive(log, JSON.parse(JSON.stringify(kept)) as readonly StatusRead[])));
+    expect(firstItem(withLive(log.slice(0, 3), kept))?.state).toBe("closed");
   });
 
   test("read live in the turn the user reopens in: stepped in where the log stood, so a reopen sent after the read holds, and one before it doesn't", () => {
@@ -286,19 +291,19 @@ describe("a status resolves an item once", () => {
     const reopenBefore: readonly Entry[] = [review(), end(FIRST), reopen(SECOND), observe("shell:b1", "running", { in: SECOND })];
     const stood = (held: number): StatusRead => ({ ...read("merged", "MERGED"), stood: { in: SECOND, held } });
 
-    expect(withLive(reopenAfter, [stood(1)]).items[0]?.state).toBe("open");
-    expect(withLive(reopenAfter, [stood(1)]).refused).toEqual([]);
-    expect(withLive(reopenBefore, [stood(2)]).items[0]?.state).toBe("closed");
-    expect(withLive(reopenBefore, [stood(2)]).refused.map((refusal) => refusal.reason)).not.toEqual([]);
-    expect(withLive(reopenAfter, [read("merged", "MERGED")]).items[0]?.state).toBe("closed");
-    expect(withLive(reopenAfter, [stood(9)]).items[0]?.state).toBe("closed");
+    expect(firstItem(withLive(reopenAfter, [stood(1)]))?.state).toBe("open");
+    expect(boardRefused(withLive(reopenAfter, [stood(1)]))).toEqual([]);
+    expect(firstItem(withLive(reopenBefore, [stood(2)]))?.state).toBe("closed");
+    expect(boardRefused(withLive(reopenBefore, [stood(2)])).map((refusal) => refusal.reason)).not.toEqual([]);
+    expect(firstItem(withLive(reopenAfter, [read("merged", "MERGED")]))?.state).toBe("closed");
+    expect(firstItem(withLive(reopenAfter, [stood(9)]))?.state).toBe("closed");
   });
 
   test("read live while a turn runs that holds no entry yet: stepped in after the turn before's end, the reopen the turn sends later holding", () => {
     const read2 = { ...read("merged", "MERGED"), stood: { in: FIRST, held: 2 } };
 
-    expect(withLive([review(), end(FIRST)], [read2]).items[0]).toMatchObject({ state: "closed", resolution: { in: SECOND } });
-    expect(withLive([review(), end(FIRST), reopen(SECOND)], [read2]).items[0]?.state).toBe("open");
+    expect(firstItem(withLive([review(), end(FIRST)], [read2]))).toMatchObject({ state: "closed", resolution: { in: SECOND } });
+    expect(firstItem(withLive([review(), end(FIRST), reopen(SECOND)], [read2]))?.state).toBe("open");
   });
 
   test("read live, kept by the pane with where the log stood, folds the same after a reload, the reopen sent after it holding", () => {
@@ -307,7 +312,7 @@ describe("a status resolves an item once", () => {
     const kept = withKept(NOTHING_KEPT, [stamped], TURNS).merged;
 
     expect(kept).toEqual([stamped]);
-    expect(withLive(log, JSON.parse(JSON.stringify(kept)) as readonly StatusRead[]).items[0]?.state).toBe("open");
+    expect(firstItem(withLive(log, JSON.parse(JSON.stringify(kept)) as readonly StatusRead[]))?.state).toBe("open");
   });
 
   test("read live in another conversation, kept by the pane after a clear or a resume, is dropped: the log holds no turn its stamp names", () => {
@@ -315,8 +320,8 @@ describe("a status resolves an item once", () => {
     const old: StatusRead = { ...read("merged", "MERGED", PULL, undefined, "zzzz9999"), stood: { in: "zzzz9998", held: 3 } };
     const kept = withKept(NOTHING_KEPT, [old], ["zzzz9998", "zzzz9999"]).merged;
 
-    expect(withLive(log, kept)).toEqual(fold(MODEL, log));
-    expect(withLive([review(), end(FIRST)], kept)).toEqual(fold(MODEL, [review(), end(FIRST)]));
+    expect(plainBoard(withLive(log, kept))).toEqual(plainBoard(fold(MODEL, log)));
+    expect(plainBoard(withLive([review(), end(FIRST)], kept))).toEqual(plainBoard(fold(MODEL, [review(), end(FIRST)])));
   });
 
   test("read live in another conversation, its pull request asked about again in this one: the list path and the fold settle the review alike once it's read here", () => {
@@ -328,7 +333,7 @@ describe("a status resolves an item once", () => {
     const elsewhere: PaneState = { ...INITIAL_PANE, merged: [old] };
     const here: StatusRead = { ...read("merged", "MERGED", PULL, undefined, SECOND), stood: { in: FIRST, held: 2 } };
     const now = step(elsewhere, { type: "statuses-found", reads: [here], over: [FIRST, SECOND] }).state;
-    const settled = (state: PaneState) => [mergedOf(state, turns).has("o/r#1"), withLive(log, foldedReads(state, [], [FIRST, SECOND])).items[0]?.state];
+    const settled = (state: PaneState) => [mergedOf(state, turns).has("o/r#1"), firstItem(withLive(log, foldedReads(state, [], [FIRST, SECOND])))?.state];
 
     expect(settled(elsewhere)).toEqual([false, "open"]);
     expect(now.merged).toEqual([old, here]);
@@ -362,13 +367,13 @@ describe("a status resolves an item once", () => {
     const merged = observe(PULL, "merged", { by: GITHUB, in: FIRST, evidence: "record-7" });
     const log: readonly Entry[] = [merged, end(FIRST), later, end(SECOND), reopen(THIRD), end(THIRD), observe(PULL, "merged", { by: GITHUB, in: FOURTH })];
 
-    expect(fold(MODEL, log.slice(0, 3)).items[0]).toMatchObject({
+    expect(firstItem(fold(MODEL, log.slice(0, 3)))).toMatchObject({
       state: "closed",
       resolution: { outcome: "done", by: GITHUB, in: SECOND, evidence: "record-7" },
     });
-    expect(fold(MODEL, log).items[0]?.state).toBe("open");
-    expect(fold(MODEL, log).refused).toEqual([]);
-    expect(withLive([end(FIRST), later], [read("merged", "MERGED", PULL, undefined, FIRST)]).items[0]?.state).toBe("closed");
+    expect(firstItem(fold(MODEL, log))?.state).toBe("open");
+    expect(boardRefused(fold(MODEL, log))).toEqual([]);
+    expect(firstItem(withLive([end(FIRST), later], [read("merged", "MERGED", PULL, undefined, FIRST)]))?.state).toBe("closed");
   });
 
   test("a status known before an item's link to its target is added resolves the item when the link is added", () => {
@@ -376,10 +381,10 @@ describe("a status resolves an item once", () => {
     const linked = event("link", AGENT, { item: 1, in: SECOND, args: { link: { rel: "about", to: PULL } } });
     const log: readonly Entry[] = [plain, observe(PULL, "merged", { by: GITHUB, in: FIRST }), observe("github:o/r#2", "merged", { by: GITHUB, in: FIRST })];
 
-    expect(fold(MODEL, log).items[0]?.state).toBe("closed");
-    expect(fold(MODEL, [plain, observe(PULL, "merged", { by: GITHUB, in: FIRST })]).items[0]?.state).toBe("open");
-    expect(fold(MODEL, [plain, observe(PULL, "merged", { by: GITHUB, in: FIRST }), linked]).items[0]?.state).toBe("open");
-    expect(fold(MODEL, [plain, observe(PULL, "merged", { by: GITHUB, in: FIRST }), linked, observe("github:o/r#2", "merged", { by: GITHUB, in: SECOND })]).items[0]?.state).toBe(
+    expect(firstItem(fold(MODEL, log))?.state).toBe("closed");
+    expect(firstItem(fold(MODEL, [plain, observe(PULL, "merged", { by: GITHUB, in: FIRST })]))?.state).toBe("open");
+    expect(firstItem(fold(MODEL, [plain, observe(PULL, "merged", { by: GITHUB, in: FIRST }), linked]))?.state).toBe("open");
+    expect(firstItem(fold(MODEL, [plain, observe(PULL, "merged", { by: GITHUB, in: FIRST }), linked, observe("github:o/r#2", "merged", { by: GITHUB, in: SECOND })]))?.state).toBe(
       "closed",
     );
   });
@@ -389,10 +394,10 @@ describe("a status resolves an item once", () => {
     const log: readonly Entry[] = [review(), end(FIRST), observe(PULL, "merged", { by: GITHUB, in: SECOND }), end(SECOND), reopen(THIRD), end(THIRD), blockedBy];
     const board = fold(MODEL, log);
 
-    expect(fold(MODEL, log.slice(0, 3)).items[0]?.state).toBe("closed");
-    expect(board.items[0]?.state).toBe("open");
-    expect(board.items[0]?.links).toContainEqual({ rel: "blocked-by", to: PULL });
-    expect(board.refused).toEqual([]);
+    expect(firstItem(fold(MODEL, log.slice(0, 3)))?.state).toBe("closed");
+    expect(boardItems(board)[0]?.state).toBe("open");
+    expect(boardItems(board)[0]?.links).toContainEqual({ rel: "blocked-by", to: PULL });
+    expect(boardRefused(board)).toEqual([]);
   });
 
   test("a status that hasn't acted on an item, its target linked by another relation, acts once a link by its own relation is added", () => {
@@ -402,9 +407,9 @@ describe("a status resolves an item once", () => {
     const about = event("link", AGENT, { item: 1, in: SECOND, args: { link: { rel: "about", to: PULL } } });
     const log: readonly Entry[] = [blocked, observe(PULL, "merged", { by: GITHUB, in: FIRST }), end(FIRST), about];
 
-    expect(fold(MODEL, log.slice(0, 3)).items[0]?.state).toBe("open");
-    expect(fold(MODEL, log).items[0]).toMatchObject({ state: "closed", resolution: { outcome: "done", by: GITHUB, in: SECOND } });
-    expect(fold(MODEL, log).refused).toEqual([]);
+    expect(firstItem(fold(MODEL, log.slice(0, 3)))?.state).toBe("open");
+    expect(firstItem(fold(MODEL, log))).toMatchObject({ state: "closed", resolution: { outcome: "done", by: GITHUB, in: SECOND } });
+    expect(boardRefused(fold(MODEL, log))).toEqual([]);
   });
 
   test("a status that acted on an item acts on it no more when a link to its target is removed and added back", () => {
@@ -423,10 +428,10 @@ describe("a status resolves an item once", () => {
     ];
     const board = fold(MODEL, log);
 
-    expect(fold(MODEL, log.slice(0, 4)).items[0]?.state).toBe("closed");
-    expect(board.items[0]?.state).toBe("open");
-    expect(board.items[0]?.links).toContainEqual({ rel: "about", to: "github:o/r#2" });
-    expect(board.refused).toEqual([]);
+    expect(firstItem(fold(MODEL, log.slice(0, 4)))?.state).toBe("closed");
+    expect(boardItems(board)[0]?.state).toBe("open");
+    expect(boardItems(board)[0]?.links).toContainEqual({ rel: "about", to: "github:o/r#2" });
+    expect(boardRefused(board)).toEqual([]);
   });
 
   test("a status in the log and the same status read live fold to the same items", () => {
@@ -434,7 +439,7 @@ describe("a status resolves an item once", () => {
     const logged = fold(MODEL, [review(), end(FIRST), observe(PULL, "merged", { by: GITHUB, in: SECOND, at, evidence: "gh api graphql" })]);
     const live = withLive([review(), end(FIRST)], [read("merged", "MERGED", PULL, at, SECOND)]);
 
-    expect(live.items).toEqual(logged.items);
+    expect(boardItems(live)).toEqual(boardItems(logged));
     expect(latestStatuses(MODEL, live)).toEqual(latestStatuses(MODEL, logged));
   });
 
@@ -444,7 +449,7 @@ describe("a status resolves an item once", () => {
     const kept = withKept(NOTHING_KEPT, reads, TURNS);
 
     expect(kept).toEqual({ merged: [reads[0]], closed: [reads[1]] });
-    expect(withLive(log, [...kept.merged, ...kept.closed]).items).toEqual(withLive(log, reads.slice(0, 2)).items);
+    expect(boardItems(withLive(log, [...kept.merged, ...kept.closed]))).toEqual(boardItems(withLive(log, reads.slice(0, 2))));
   });
 });
 
@@ -472,28 +477,28 @@ describe("a closed pull request the pane keeps for the fold", () => {
       refreshed("closed", "CLOSED", FOURTH, 0),
     ]);
 
-    expect(withLive(log.slice(0, 3), foldedReads(steps[0]?.state ?? INITIAL_PANE, [], ALL)).items[0]).toMatchObject({
+    expect(firstItem(withLive(log.slice(0, 3), foldedReads(steps[0]?.state ?? INITIAL_PANE, [], ALL)))).toMatchObject({
       state: "closed",
       resolution: { outcome: "dropped", in: SECOND },
     });
-    expect(steps.map(({ board }) => board.items[0]?.state)).toEqual(["open", "open", "open"]);
+    expect(steps.map(({ board }) => boardItems(board)[0]?.state)).toEqual(["open", "open", "open"]);
     expect(steps.map(({ state }) => state.closed)).toEqual(Array.from({ length: 3 }, () => [refreshed("closed", "CLOSED", SECOND, 0)]));
-    expect(steps.map(({ board }) => board.refused)).toEqual([[], [], []]);
+    expect(steps.map(({ board }) => boardRefused(board))).toEqual([[], [], []]);
   });
 
   test("read closed, then open, then closed again, drops the review a second time, after the reopen", () => {
     const steps = refreshes(log, [refreshed("closed", "CLOSED", SECOND, 0), refreshed("open", "OPEN", THIRD, 1), refreshed("closed", "CLOSED", FOURTH, 0)]);
 
     expect(steps.map(({ state }) => state.closed.length)).toEqual([1, 0, 1]);
-    expect(steps.map(({ board }) => board.items[0]?.state)).toEqual(["open", "open", "closed"]);
-    expect(steps.at(-1)?.board.items[0]?.resolution).toMatchObject({ outcome: "dropped", in: FOURTH });
+    expect(steps.map(({ board }) => boardItems(board)[0]?.state)).toEqual(["open", "open", "closed"]);
+    expect(firstItem(steps.at(-1)?.board)?.resolution).toMatchObject({ outcome: "dropped", in: FOURTH });
   });
 
   test("read closed, then merged, becomes the merge, which resolves the reopened review as done", () => {
     const steps = refreshes(log, [refreshed("closed", "CLOSED", SECOND, 0), refreshed("merged", "MERGED", FOURTH, 0)]);
 
     expect(steps.at(-1)?.state).toMatchObject({ closed: [], merged: [refreshed("merged", "MERGED", FOURTH, 0)] });
-    expect(steps.at(-1)?.board.items[0]).toMatchObject({ state: "closed", resolution: { outcome: "done", in: FOURTH } });
+    expect(firstItem(steps.at(-1)?.board)).toMatchObject({ state: "closed", resolution: { outcome: "done", in: FOURTH } });
   });
 
   test("is kept by its status's category alone: where no watch rule resolves a closed pull request, it closes nothing", () => {
@@ -505,8 +510,8 @@ describe("a closed pull request the pane keeps for the fold", () => {
     const steps = refreshes(log, [refreshed("closed", "CLOSED", SECOND, 0), refreshed("closed", "CLOSED", FOURTH, 0)], model);
 
     expect(steps.map(({ state }) => state.closed.length)).toEqual([1, 1]);
-    expect(steps.map(({ board }) => board.items[0]?.state)).toEqual(["open", "open"]);
-    expect(withLive(log.slice(0, 3), foldedReads(steps[0]?.state ?? INITIAL_PANE, [], ALL), model).items[0]?.state).toBe("open");
+    expect(steps.map(({ board }) => boardItems(board)[0]?.state)).toEqual(["open", "open"]);
+    expect(firstItem(withLive(log.slice(0, 3), foldedReads(steps[0]?.state ?? INITIAL_PANE, [], ALL), model))?.state).toBe("open");
   });
 
   test("an open read asked before the closed one was kept, answering after it, lets go of nothing, so the reopen holds", () => {
@@ -517,7 +522,7 @@ describe("a closed pull request the pane keeps for the fold", () => {
     ]);
 
     expect(steps.map(({ state }) => state.closed)).toEqual(Array.from({ length: 3 }, () => [refreshed("closed", "CLOSED", SECOND, 0)]));
-    expect(steps.map(({ board }) => board.items[0]?.state)).toEqual(["open", "open", "open"]);
+    expect(steps.map(({ board }) => boardItems(board)[0]?.state)).toEqual(["open", "open", "open"]);
   });
 });
 
@@ -550,11 +555,11 @@ describe("the reads the pane keeps across conversations", () => {
       const backInA = found(inB, [stamped(status, word, A[2], 1)], turnsA);
       const kept = [...backInA.merged, ...backInA.closed];
 
-      expect(boardOf(inA, turnsA).items[0]?.state).toBe("open");
-      expect(boardOf(inB, turnsB).items[0]?.state).toBe("closed");
+      expect(firstItem(boardOf(inA, turnsA))?.state).toBe("open");
+      expect(firstItem(boardOf(inB, turnsB))?.state).toBe("closed");
       expect(kept).toEqual([stamped(status, word, B[1], 0), stamped(status, word, A[1], 0)]);
-      expect(boardOf(backInA, turnsA, [stamped(status, word, A[2], 1)]).items[0]?.state).toBe("open");
-      expect(boardOf(backInA, turnsB).items[0]?.state).toBe("closed");
+      expect(firstItem(boardOf(backInA, turnsA, [stamped(status, word, A[2], 1)]))?.state).toBe("open");
+      expect(firstItem(boardOf(backInA, turnsB))?.state).toBe("closed");
       expect([mergedOf(backInA, turnsA).has("o/r#1"), mergedOf(backInA, turnsB).has("o/r#1")]).toEqual([status === "merged", status === "merged"]);
     });
   }
@@ -566,7 +571,7 @@ describe("the reads the pane keeps across conversations", () => {
 
     expect(late.closed).toEqual([stamped("closed", "CLOSED", B[1], 0)]);
     expect(lateClosed.closed).toEqual([stamped("closed", "CLOSED", B[1], 0), stamped("closed", "CLOSED", A[1], 0)]);
-    expect([boardOf(lateClosed, turnsB).items[0]?.state, boardOf(lateClosed, turnsA).items[0]?.state]).toEqual(["closed", "open"]);
+    expect([firstItem(boardOf(lateClosed, turnsB))?.state, firstItem(boardOf(lateClosed, turnsA))?.state]).toEqual(["closed", "open"]);
   });
 });
 
@@ -580,7 +585,7 @@ describe("an observation in the log", () => {
     expect(blockedOf([blocked, observe(SHELL, "completed")])).toBe(false);
     expect(blockedOf([blocked, observe(SHELL, "failed")])).toBe(false);
     expect(blockedOf([blocked, observe(SHELL, "killed")])).toBe(false);
-    expect(fold(MODEL, [blocked, observe(SHELL, "completed")]).items[0]?.state).toBe("open");
+    expect(firstItem(fold(MODEL, [blocked, observe(SHELL, "completed")]))?.state).toBe("open");
   });
 
   test("an expired or fired monitor and a fired wakeup unblock; a stopped one doesn't", () => {
@@ -603,39 +608,39 @@ describe("an observation in the log", () => {
     const blocked = task(AGENT, { links: [{ rel: "blocked-by", to: SHELL }] });
     const board = fold(MODEL, [blocked, blocked, task(), observe(SHELL, "completed")]);
 
-    expect(board.accepted.slice(3).map((accepted) => accepted.item)).toEqual([1, 2]);
-    expect(board.refused).toEqual([]);
+    expect(boardAccepted(board).slice(3).map((accepted) => accepted.item)).toEqual([1, 2]);
+    expect(boardRefused(board)).toEqual([]);
   });
 
   test("of a shell an item is only about, which no watch rule acts through, watches nothing, and is evidence alone", () => {
     const board = fold(MODEL, [task(AGENT, { links: [{ rel: "about", to: SHELL }] }), observe(SHELL, "completed")]);
 
-    expect(board.accepted.at(-1)).toEqual({ event: observe(SHELL, "completed"), names: [] });
+    expect(boardAccepted(board).at(-1)).toEqual({ event: observe(SHELL, "completed"), names: [] });
     expect(derived(MODEL, board, 1, {})["watched"]).toBe(false);
   });
 
   test("a merged pull request in the log closes its review, as a read one does", () => {
     const board = fold(MODEL, [review(), observe(PULL, "merged", { by: GITHUB })]);
 
-    expect(board.items[0]).toMatchObject({ state: "closed", resolution: { outcome: "done", by: GITHUB, in: SECOND, evidence: "record-1" } });
+    expect(boardItems(board)[0]).toMatchObject({ state: "closed", resolution: { outcome: "done", by: GITHUB, in: SECOND, evidence: "record-1" } });
   });
 
   test("one no item links to records its evidence and changes nothing", () => {
     const before = fold(MODEL, [task()]);
     const board = fold(MODEL, [task(), observe("session:github-config")]);
 
-    expect(board.items).toEqual(before.items);
-    expect(board.accepted.at(-1)).toEqual({ event: observe("session:github-config"), names: [] });
-    expect(board.refused).toEqual([]);
+    expect(boardItems(board)).toEqual(boardItems(before));
+    expect(boardAccepted(board).at(-1)).toEqual({ event: observe("session:github-config"), names: [] });
+    expect(boardRefused(board)).toEqual([]);
   });
 
   test("a task-list call is evidence alone, which no item may link to", () => {
     const board = fold(MODEL, [observe("task:t1", "pending")]);
     const linked = fold(MODEL, [task(AGENT, { links: [{ rel: "blocked-by", to: "task:t1" }] })]);
 
-    expect(board.items).toEqual([]);
-    expect(board.accepted.map((accepted) => accepted.names)).toEqual([[]]);
-    expect(linked.refused.map((refusal) => refusal.reason)).toEqual(["payload"]);
+    expect(boardItems(board)).toEqual([]);
+    expect(boardAccepted(board).map((accepted) => accepted.names)).toEqual([[]]);
+    expect(boardRefused(linked).map((refusal) => refusal.reason)).toEqual(["payload"]);
   });
 
   test("raises no item: no target type's observation gives the harness's shell, agent or pull request a row", () => {
@@ -646,13 +651,13 @@ describe("an observation in the log", () => {
     );
     const board = fold(MODEL, log);
 
-    expect(board.items).toEqual([]);
-    expect(board.refused).toEqual([]);
+    expect(boardItems(board)).toEqual([]);
+    expect(boardRefused(board)).toEqual([]);
   });
 
   test("is refused from an actor outside the observer class, and for a status its target's type doesn't hold", () => {
     const blocked = task(AGENT, { links: [{ rel: "blocked-by", to: SHELL }] });
-    const reasons = (entry: Entry) => fold(MODEL, [blocked, entry]).refused.map((refusal) => refusal.reason);
+    const reasons = (entry: Entry) => boardRefused(fold(MODEL, [blocked, entry])).map((refusal) => refusal.reason);
 
     expect(reasons(observe(SHELL, "completed", { by: AGENT }))).toEqual(["role"]);
     expect(reasons(observe(SHELL, "completed", { by: "user" }))).toEqual(["role"]);
@@ -665,8 +670,8 @@ describe("an observation in the log", () => {
   test("on one item names it, and is refused on an item that doesn't link to its target, whose observer the actor isn't", () => {
     const blocked = task(AGENT, { links: [{ rel: "blocked-by", to: SHELL }] });
 
-    expect(fold(MODEL, [blocked, observe(SHELL, "completed", { item: 1 })]).accepted.at(-1)?.names).toEqual([1]);
-    expect(fold(MODEL, [task(), observe(SHELL, "completed", { item: 1 })]).refused.map((refusal) => refusal.reason)).toEqual(["role"]);
+    expect(boardAccepted(fold(MODEL, [blocked, observe(SHELL, "completed", { item: 1 })])).at(-1)?.names).toEqual([1]);
+    expect(boardRefused(fold(MODEL, [task(), observe(SHELL, "completed", { item: 1 })])).map((refusal) => refusal.reason)).toEqual(["role"]);
   });
 
   test("a closed status never reopens: the latest status of a target stays the final one once given", () => {
@@ -685,10 +690,17 @@ describe("an observation in the log", () => {
     expect(latestStatuses(MODEL, board, given)).toEqual(new Map([[SHELL, "completed"], ["shell:b2", "completed"]]));
   });
 
+  test("the latest statuses come sorted by target, whatever order the board took its reports and the given ones came in", () => {
+    const board = fold(MODEL, [review(), observe("shell:c", "completed"), observe(PULL, "merged", { by: GITHUB }), observe("shell:a", "running")]);
+    const given = new Map([["shell:d", "completed"], ["shell:b", "running"]]);
+
+    expect([...latestStatuses(MODEL, board, given).keys()]).toEqual([PULL, "shell:a", "shell:b", "shell:c", "shell:d"]);
+  });
+
   test("never answers a question, whoever it reports from", () => {
     const board = fold(MODEL, [approval, observe(PULL, "merged", { by: GITHUB })]);
 
-    expect(board.items[0]?.state).toBe("open");
+    expect(boardItems(board)[0]?.state).toBe("open");
   });
 
   // What this growth catches, and what it can't: the observations and
@@ -697,9 +709,9 @@ describe("an observation in the log", () => {
   // looked up by scanning them, makes the run quadratic, a ratio near 16
   // at a step of 4, which the bound of 8 refuses. A report judged by
   // scanning every item costs n times the square root of n, a ratio near
-  // 8, at the bound itself, so this can't tell it from a linear run: the
-  // fold scans the items for each report, and no test here holds it to
-  // fewer.
+  // 8, at the bound itself, so this can't tell it from a linear run; the
+  // fold's growth test, whose session reports three statuses a turn as its
+  // items grow with n, refuses it, at a ratio near 10.
   test("folds a long log of them with no cost per report that grows with the log or its targets, each status looked up by its target", () => {
     const log = (n: number): readonly Entry[] => [
       ...Array.from({ length: Math.round(Math.sqrt(n)) }, (_, k) => task(AGENT, { links: [{ rel: "blocked-by", to: `shell:b${k}` }] })),
@@ -707,19 +719,19 @@ describe("an observation in the log", () => {
     ];
     const grew = growth((entries) => fold(MODEL, entries), log, 500, { repeats: 12 });
 
-    expect(fold(MODEL, log(4)).accepted).toHaveLength(6);
+    expect(boardAccepted(fold(MODEL, log(4)))).toHaveLength(6);
     expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
     expect(grew).toBeLessThan(LINEAR_GROWTH.most);
   });
 
-  test("reads an item's derived fields in time linear in the observations, its statuses from the board, the log read once", () => {
+  test("reads an item's derived fields in time at most linear in the observations, its statuses from the board, the log read once", () => {
     const blocked = task(AGENT, { links: [{ rel: "blocked-by", to: "shell:b0" }] });
     const log = (n: number): readonly Entry[] => [
       blocked,
       ...Array.from({ length: n }, (_, k) => observe(`shell:b${k}`, "completed")),
     ];
     const boards = new Map([125, 500].map((n) => [n, fold(MODEL, log(n))] as const));
-    const grew = growth((n: number) => derived(MODEL, boards.get(n) ?? fold(MODEL, []), 1, {}), (n) => n, 125, { repeats: 4000 });
+    const grew = growth((n: number) => derived(MODEL, boards.get(n) ?? fold(MODEL, []), 1, {}), (n) => n, 125, { repeats: 16_000 });
 
     expect(derived(MODEL, boards.get(125) ?? fold(MODEL, []), 1, {})["blocked"]).toBe(false);
     expect(grew).toBeLessThan(LINEAR_GROWTH.most);
@@ -748,23 +760,23 @@ describe("the record of a question already answered", () => {
   test("raises the question born closed, answered with the words the harness gave, owned by the user", () => {
     const board = fold(MODEL, [asked(HARNESS)]);
 
-    expect(board.items[0]).toMatchObject({
+    expect(boardItems(board)[0]).toMatchObject({
       kind: "question",
       owner: "user",
       state: "closed",
       response: { picks: "one", options: [{ letter: "A", name: "The first" }, { letter: "B", name: "The second" }] },
       resolution: { outcome: "answered", by: HARNESS, payload: { words: "The first" } },
     });
-    expect(board.refused).toEqual([]);
+    expect(boardRefused(board)).toEqual([]);
   });
 
   test("is refused from any actor but the observer, and never acts on an item already raised, only raising its own", () => {
-    const reasons = (log: readonly Entry[]) => fold(MODEL, log).refused.map((refusal) => refusal.reason);
+    const reasons = (log: readonly Entry[]) => boardRefused(fold(MODEL, log)).map((refusal) => refusal.reason);
     const board = fold(MODEL, [task(), asked(HARNESS, { item: 1 })]);
 
     expect(reasons([asked(AGENT)])).toEqual(["condition"]);
     expect(reasons([asked("user")])).toEqual(["condition"]);
-    expect(board.items.map((item) => [item.kind, item.state])).toEqual([
+    expect(boardItems(board).map((item) => [item.kind, item.state])).toEqual([
       ["task", "open"],
       ["question", "closed"],
     ]);
@@ -774,9 +786,9 @@ describe("the record of a question already answered", () => {
     const reopened = [asked(HARNESS), end(FIRST), event("reopen", "user", { item: 1, in: SECOND })];
     const answered = fold(MODEL, [...reopened, { item: 1, by: "user", in: SECOND, words: "B" }]);
 
-    expect(fold(MODEL, reopened).items[0]?.state).toBe("open");
-    expect(answered.items[0]).toMatchObject({ state: "closed", resolution: { outcome: "answered", by: "user", payload: { letters: ["B"] } } });
-    expect(answered.refused).toEqual([]);
+    expect(firstItem(fold(MODEL, reopened))?.state).toBe("open");
+    expect(firstItem(answered)).toMatchObject({ state: "closed", resolution: { outcome: "answered", by: "user", payload: { letters: ["B"] } } });
+    expect(boardRefused(answered)).toEqual([]);
   });
 
   test("of a preset is held to what the preset requires, as a raise is, so the user's reopen of any it records is taken", () => {
@@ -785,8 +797,8 @@ describe("the record of a question already answered", () => {
     const bare = fold(MODEL, [approval([])]);
     const about = fold(MODEL, [approval([{ rel: "about", to: "branch:x" }]), end(FIRST), event("reopen", "user", { item: 1, in: SECOND })]);
 
-    expect([bare.items, bare.refused.map((refusal) => refusal.reason)]).toEqual([[], ["payload"]]);
-    expect([about.items[0]?.state, about.refused]).toEqual(["open", []]);
+    expect([boardItems(bare), boardRefused(bare).map((refusal) => refusal.reason)]).toEqual([[], ["payload"]]);
+    expect([firstItem(about)?.state, boardRefused(about)]).toEqual(["open", []]);
   });
 
   test("is read from the harness's records and folded closed, never opening", () => {
@@ -797,7 +809,7 @@ describe("the record of a question already answered", () => {
     ];
     const board = fold<ItemShape>(MODEL, logOf(turnsOf(records), undefined));
 
-    expect(board.items.map((item) => [item.kind, item.state, item.resolution?.outcome])).toEqual([["question", "closed", "answered"]]);
+    expect(boardItems(board).map((item) => [item.kind, item.state, item.resolution?.outcome])).toEqual([["question", "closed", "answered"]]);
   });
 });
 
@@ -826,16 +838,16 @@ describe("a target type added to the fixture spec, with a watch rule", () => {
     const logged = foldIn(MODEL_ADDED, [alarm("clock:c1"), spot("clock:c1", "rang")]);
     const live = withLive([alarm("clock:c1")], [{ target: "clock:c1", by: "outsider:clock", status: "rang", word: "rang", in: SECOND }], MODEL_ADDED);
 
-    expect(logged.items[0]).toMatchObject({ state: "finished", resolution: { outcome: "rung", by: "outsider:clock" } });
-    expect(live.items[0]).toMatchObject({ state: "finished", resolution: { outcome: "rung", by: "outsider:clock" } });
-    expect(foldIn(MODEL_ADDED, [alarm("clock:c1"), spot("clock:c1", "ticking")]).items[0]?.state).toBe("todo");
+    expect(firstItem(logged)).toMatchObject({ state: "finished", resolution: { outcome: "rung", by: "outsider:clock" } });
+    expect(firstItem(live)).toMatchObject({ state: "finished", resolution: { outcome: "rung", by: "outsider:clock" } });
+    expect(firstItem(foldIn(MODEL_ADDED, [alarm("clock:c1"), spot("clock:c1", "ticking")]))?.state).toBe("todo");
   });
 
   test("the fixture's own types close and unblock by their names", () => {
     const check = event("file", "bot:main", { args: { template: "check", summary: "Check it", links: [{ rel: "concerns", to: "ticket:o/r#1" }] } });
     const chore = event("file", "bot:main", { args: { kind: "chore", owner: "human", summary: "Then this", links: [{ rel: "waits-on", to: "job:j1" }] } });
 
-    expect(foldIn(MODEL_ADDED, [check, spot("ticket:o/r#1", "landed")]).items[0]).toMatchObject({
+    expect(firstItem(foldIn(MODEL_ADDED, [check, spot("ticket:o/r#1", "landed")]))).toMatchObject({
       state: "finished",
       resolution: { outcome: "completed" },
     });
@@ -904,9 +916,9 @@ describe("only the person's text answers", () => {
     const words = { item: 1, by: HARNESS, in: FIRST, words: "B" };
     const board = fold(MODEL, [approval, words]);
 
-    expect(board.items[0]?.state).toBe("open");
-    expect(board.refused.map((refusal) => refusal.reason)).toEqual(["role"]);
-    expect(fold(MODEL, [approval, event("reassess", HARNESS, { args: {} as Readonly<Record<string, Json>> })]).refused.map((refusal) => refusal.reason)).toEqual([
+    expect(boardItems(board)[0]?.state).toBe("open");
+    expect(boardRefused(board).map((refusal) => refusal.reason)).toEqual(["role"]);
+    expect(boardRefused(fold(MODEL, [approval, event("reassess", HARNESS, { args: {} as Readonly<Record<string, Json>> })])).map((refusal) => refusal.reason)).toEqual([
       "role",
     ]);
   });

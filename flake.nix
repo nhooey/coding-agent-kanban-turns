@@ -84,7 +84,8 @@
           # skill's wrapper runs kanban.js with.
           nodejsSlim = pkgs."nodejs-slim_${lib.versions.major nodejs.version}";
 
-          # plugin/'s npm dependencies (the YAML parser, and for
+          # plugin/'s npm dependencies (the YAML parser and the
+          # persistent collections the fold holds its board in, and for
           # development TypeScript, Node's types, Jest's expect, fast-check,
           # for the property tests, ajv, which checks the protocol's
           # spec against its schema, and dependency-cruiser, with swc as
@@ -100,16 +101,16 @@
             inherit nodejs;
           };
 
-          # The library the plugin runs, the YAML parser, bundled into
-          # one ES module file with its licence beside it, for
-          # plugin/vendor/<library>/: the engine loads a hooks module's `claude-code`
-          # import and the plugin's own files, as plugin-authoring's
-          # reference says, so the library goes in as a file of the
-          # plugin's. plugin/vendor/ commits it, for the marketplace
-          # install, the build and the checks alike, and checks.vendor holds
-          # the committed files to these. A bundle that names node_modules'
-          # store path fails to build: it would keep node_modules in the
-          # plugin's closure.
+          # The libraries the plugin runs, the YAML parser and the
+          # persistent collections, each bundled into one ES module file
+          # with its licence beside it, for plugin/vendor/<library>/: the
+          # engine loads a hooks module's `claude-code` import and the
+          # plugin's own files, as plugin-authoring's reference says, so
+          # each library goes in as a file of the plugin's. plugin/vendor/
+          # commits them, for the marketplace install, the build and the
+          # checks alike, and checks.vendor holds the committed files to
+          # these. A bundle that names node_modules' store path fails to
+          # build: it would keep node_modules in the plugin's closure.
           pluginVendor = pkgs.runCommand "coding-agent-kanban-turns-vendor" {
             nativeBuildInputs = [ pkgs.esbuild ];
             nodeModules = "${pluginNodeModules}/node_modules";
@@ -128,10 +129,14 @@
           # with no node_modules: the derived skill's script where Node is
           # on the path. Built from cli/, src/, types/ and vendor/ alone,
           # with the defaults file inlined, since it runs with no plugin
-          # folder beside it, and the YAML parser's licence in
-          # share/licenses/. It names no store path, so it runs anywhere.
+          # folder beside it, and the licence of each library it bundles in
+          # share/licenses/, read from esbuild's metafile by jq. It names no
+          # store path, so it runs anywhere.
           kanbanJs = pkgs.runCommand "coding-agent-kanban-turns-kanban-js" {
-            nativeBuildInputs = [ pkgs.esbuild ];
+            nativeBuildInputs = [
+              pkgs.esbuild
+              pkgs.jq
+            ];
             allowedReferences = [ ];
             src = lib.fileset.toSource {
               root = ./plugin;
@@ -153,8 +158,8 @@
           # The skill derived from the plugin, as plugin/skills/ commits it
           # for a git install: SKILL.md and its worked examples, built by
           # tools/skill/build.ts from the prose fragments, the spec and the
-          # golden cases, and scripts/kanban.js with the YAML parser's
-          # licence.
+          # golden cases, and scripts/kanban.js with the licences of the
+          # libraries it bundles.
           skillFiles = pkgs.runCommand "coding-agent-kanban-turns-skill-files" {
             nativeBuildInputs = [ nodejs ];
             src = lib.fileset.toSource {
@@ -248,7 +253,7 @@
 
           # The plugin as Claude Code loads it: plugin/ with only what runs,
           # its manifest, hooks, pure core, shipped defaults, the types the
-          # manifest names and vendor/'s bundled YAML parser and its types. The
+          # manifest names and vendor/'s bundled libraries and their types. The
           # tests, the engine-driven tests, the tools and the npm files stay
           # out: every other npm dependency is for development. The derived
           # skill goes in skills/, copied from its build rather than from
@@ -356,7 +361,7 @@
               {
                 category = "build";
                 name = "refresh-vendor";
-                help = "lay the flake's bundled YAML parser in plugin/vendor/, as the dev shell does on entry, for a commit when nix flake check says they differ";
+                help = "lay the flake's bundled libraries in plugin/vendor/, as the dev shell does on entry, for a commit when nix flake check says they differ";
                 command = builtins.readFile ./nix/scripts/vendor/lay.sh;
               }
               {

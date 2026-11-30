@@ -37,6 +37,7 @@ import type { Rule } from "../../src/harness/reply-lint.ts";
 import { isOptionLetter as isLetter, isTurnId } from "../../src/protocol/rules.ts";
 import { SPEC } from "../../src/protocol/spec.ts";
 import { commandOf, isOwn, withPersonEvents } from "../../src/harness/turns.ts";
+import { boardItems, boardRefused } from "../../src/items/board.ts";
 import type { Reason } from "../../src/items/board.ts";
 import { notesOf } from "../../src/items/derived.ts";
 import { fold, logOf } from "../../src/items/fold.ts";
@@ -368,14 +369,15 @@ const differsDeeply = (where: string, expected: unknown, got: unknown): readonly
  */
 export const foldFailures = (golden: GoldenCase, turns: readonly Turn[]): readonly string[] => {
   const board = fold<ItemShape>(SPEC.item, logOf(turns, undefined));
+  const items = boardItems(board);
   const notes = Object.fromEntries(
-    board.items.flatMap((item) => {
+    items.flatMap((item) => {
       const kept = notesOf<ItemShape>(SPEC.item, board, item.id);
 
       return kept.length === 0 ? [] : [[String(item.id), kept] as const];
     }),
   );
-  const refused = board.refused.map(
+  const refused = boardRefused(board).map(
     ({ event, reason, head, target }): CaseRefusal => ({
       in: event.in,
       ...("verb" in event ? { verb: event.verb } : {}),
@@ -387,7 +389,7 @@ export const foldFailures = (golden: GoldenCase, turns: readonly Turn[]): readon
   );
 
   return [
-    ...differsDeeply("expect.items", golden.expect.items ?? [], board.items),
+    ...differsDeeply("expect.items", golden.expect.items ?? [], items),
     ...differsDeeply("expect.notes", golden.expect.notes ?? {}, notes),
     ...differsDeeply("expect.refused", golden.expect.refused ?? [], refused),
   ];
