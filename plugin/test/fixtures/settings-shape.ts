@@ -15,7 +15,7 @@ export const SETTINGS_SHAPE: Shape = {
     reassess: "key",
     help: "key",
   },
-  pane: { "close-when-all-submitted": "boolean" },
+  pane: { "close-when-all-submitted": "boolean", facets: "names", folded: "filters" },
   notes: { rows: "number" },
   actions: {
     note: { emoji: "string", label: "string" },

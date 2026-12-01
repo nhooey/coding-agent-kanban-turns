@@ -53,7 +53,9 @@ This node moves them in, in the shape the item model gives them.
   No item is marked sent and no ref is held: the projection is the same `step`, over a longer list.
 - **The order is the person's.**
   It starts from `pane.facets` in `plugin/defaults/config.yaml`, is changed from the pane itself with no reload, and is kept in the plugin's `$.store` across sessions on the machine.
-  The folds each node starts with are a setting beside it, `pane.folded`, a list of filters.
+  The folds each node starts with are a setting beside it, `pane.folded`, a list of filters: a node starts folded when its filter, each facet on its path from the root with its value there, equals one of them, the same facets with the same values.
+  By default the person's open items are open, and the agent's, the external actors' and every owner's closed ones are folded, five filters under the default facets, owner, state and turn, since an equal filter names one node: `{ owner: agent }`, `{ owner: external }`, and `{ owner: <class>, state: closed }` for each class.
+  A facet `pane.facets` names that the spec doesn't is left out of the tree, and a filter that names one, or a value a facet that lists its values doesn't take, folds no node; the pane says each among the settings' warnings.
 - **Every change is an event.**
   A toggle, a facet moved up or down, added or taken out, the ring moving, the keys panel, a control's press and the prompt's change are each an `Event` of the one union, and `plugin/hooks/state.ts`, where the atoms and their writes are, has no `update` of the pane's state but the one `dispatch` makes.
   The atoms `folds`, `focused`, `held`, `isKeysOpen`, `noting` and `draft` are gone.

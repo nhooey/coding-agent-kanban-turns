@@ -4,9 +4,9 @@
 //
 // The defaults file holds every setting and its value, and gives the shape
 // the user's file must have: each setting the type of its default, unless
-// KINDS names its section's. Sections merge key by key, a scalar or a list
-// replaces, and a key the defaults file doesn't hold, or a value of the
-// wrong type, refuses the user's file whole.
+// KINDS names its section's, or LISTS its own, for a list. Sections merge
+// key by key, a scalar or a list replaces, and a key the defaults file
+// doesn't hold, or a value of the wrong type, refuses the user's file whole.
 //
 // The files are YAML, read by the `yaml` package. The engine loads only the
 // plugin's own files, so the flake bundles the library into vendor/ as one ES
@@ -19,10 +19,12 @@ import type { Json, Loaded, Settings } from "../../types/index.d.ts";
 
 /**
  * The type a setting must have: a scalar's; a `key`, a string the engine
- * takes as a Button's hotkey; or a `mark`, a string the pane draws as it is
- * on one line.
+ * takes as a Button's hotkey; a `mark`, a string the pane draws as it is
+ * on one line; `names`, a list of names, each a string that isn't empty,
+ * none twice; or `filters`, a list of filters, each a map of one name or
+ * more to a string.
  */
-export type Kind = "string" | "number" | "boolean" | "key" | "mark";
+export type Kind = "string" | "number" | "boolean" | "key" | "mark" | "names" | "filters";
 
 /** The type each setting must have: a section is a map of its keys. */
 export type Shape = Kind | { readonly [key: string]: Shape };
@@ -40,6 +42,17 @@ export const UNDRAWABLE = /[\p{Cc}\u{2028}\u{2029}]/u;
  */
 const KINDS: Readonly<Record<string, Kind>> = { keys: "key", marks: "mark" };
 
+/**
+ * The type of each setting whose default is a list, by its dotted key: a
+ * list gives its items no type by being one. The pane checks the facets
+ * `pane.facets` names, and those `pane.folded`'s filters name, against
+ * the spec's facets.
+ */
+const LISTS: Readonly<Record<string, Kind>> = { "pane.facets": "names", "pane.folded": "filters" };
+
+/** The types LISTS names: a setting of one of them is a list. */
+const LIST_KINDS: ReadonlySet<Shape> = new Set(Object.values(LISTS));
+
 /** The types a default gives its setting by being one. */
 const SCALARS = ["string", "number", "boolean"] as const;
 
@@ -49,6 +62,10 @@ export type Derived = Readonly<{ shape: Shape } | { problems: readonly string[] 
 /** The type KINDS names for every setting in the section at `path`, if it names one. */
 const kindNamed = (path: readonly string[]): Kind | undefined =>
   Object.hasOwn(KINDS, path.join(".")) ? KINDS[path.join(".")] : undefined;
+
+/** The type LISTS names for the setting at `path`, if it names one. */
+const listNamed = (path: readonly string[]): Kind | undefined =>
+  Object.hasOwn(LISTS, path.join(".")) ? LISTS[path.join(".")] : undefined;
 
 /** A section's shape, each key's from its default, or every reason its defaults give none. */
 const sectionShape = (
@@ -76,8 +93,9 @@ const sectionShape = (
 };
 
 /**
- * The shape a default at `path` gives: a section's, the type KINDS names
- * for its section's settings, or its scalar's type.
+ * The shape a default at `path` gives: the type LISTS names for it, where
+ * it's a list; a section's; the type KINDS names for its section's
+ * settings; or its scalar's type.
  */
 const shapeAt = (
   value: Json,
@@ -85,19 +103,24 @@ const shapeAt = (
   kind: Kind | undefined,
 ): Derived => {
   const sectionKind = kindNamed(path);
+  const listKind = listNamed(path);
   const leaf = kind ?? SCALARS.find((scalar) => typeof value === scalar);
 
-  return isMap(value)
-    ? sectionShape(value, path, sectionKind ?? kind)
-    : sectionKind !== undefined
-      ? { problems: [`${named(path)} is ${typeName(value)}, not the section KINDS names`] }
-      : leaf !== undefined
-        ? { shape: leaf }
-        : {
-            problems: [
-              `${named(path)} is ${typeName(value)}, so its default gives it no type; write a string, a number, or true or false, or name its section's type in KINDS in src/config/config.ts`,
-            ],
-          };
+  return listKind !== undefined
+    ? Array.isArray(value)
+      ? { shape: listKind }
+      : { problems: [`${named(path)} is ${typeName(value)}, not the list LISTS names`] }
+    : isMap(value)
+      ? sectionShape(value, path, sectionKind ?? kind)
+      : sectionKind !== undefined
+        ? { problems: [`${named(path)} is ${typeName(value)}, not the section KINDS names`] }
+        : leaf !== undefined
+          ? { shape: leaf }
+          : {
+              problems: [
+                `${named(path)} is ${typeName(value)}, so its default gives it no type; write a string, a number, or true or false, or name its section's type in KINDS, or a list's in LISTS, in src/config/config.ts`,
+              ],
+            };
 };
 
 /**
@@ -260,8 +283,48 @@ const markProblems = (value: Json, path: readonly string[]): readonly string[] =
           ]
         : [];
 
-/** The value with each section the shape names that's null, as a section with every key commented out reads, empty. */
-export const nullSectionsEmptied = (shape: Shape, value: Json): Json =>
+/** What's wrong with a `names` setting's value: anything but a list; an item that isn't a string, or is empty; a name written twice. */
+const namesProblems = (value: Json, path: readonly string[]): readonly string[] =>
+  !Array.isArray(value)
+    ? [`${named(path)} is ${typeName(value)}, not a list of names`]
+    : [
+        ...value.flatMap((item: Json, n): readonly string[] =>
+          typeof item !== "string"
+            ? [`${named(path)}'s item ${n + 1} is ${typeName(item)}, not a name`]
+            : item === ""
+              ? [`${named(path)}'s item ${n + 1} is "", not a name`]
+              : [],
+        ),
+        ...[...new Set(value.filter((item: Json, n) => typeof item === "string" && item !== "" && value.indexOf(item) !== n))]
+          .map((item) => `${named(path)} names ${JSON.stringify(item)} twice`),
+      ];
+
+/** What's wrong with one filter of a `filters` setting, the `n`th: anything but a map, an empty map, or a name given anything but a string. */
+const filterProblems = (filter: Json, n: number, path: readonly string[]): readonly string[] =>
+  !isMap(filter)
+    ? [`${named(path)}'s filter ${n} is ${typeName(filter)}, not a map of names to strings`]
+    : Object.keys(filter).length === 0
+      ? [`${named(path)}'s filter ${n} is an empty map, which names nothing`]
+      : Object.entries(filter).flatMap(([name, given]) =>
+          typeof given === "string"
+            ? []
+            : [`${named(path)}'s filter ${n} gives ${name} ${typeName(given)}, not a string${quoting("string", given)}`],
+        );
+
+/** What's wrong with a `filters` setting's value: anything but a list, and what's wrong with each filter. */
+const filtersProblems = (value: Json, path: readonly string[]): readonly string[] =>
+  !Array.isArray(value)
+    ? [`${named(path)} is ${typeName(value)}, not a list of filters`]
+    : value.flatMap((filter: Json, n) => filterProblems(filter, n + 1, path));
+
+/**
+ * The value with each section the shape names that's null, as a section
+ * with every key commented out reads, an empty section, which merges, its
+ * keys keeping their defaults; and each list setting that's null, as one
+ * with every item commented out reads, an empty list, which replaces the
+ * default's list.
+ */
+export const nullSectionsAndListsEmptied = (shape: Shape, value: Json): Json =>
   typeof shape === "string" || !isMap(value)
     ? value
     : Object.fromEntries(
@@ -272,9 +335,11 @@ export const nullSectionsEmptied = (shape: Shape, value: Json): Json =>
             key,
             section !== undefined && typeof section !== "string" && inner === null
               ? {}
-              : section === undefined
-                ? inner
-                : nullSectionsEmptied(section, inner),
+              : section !== undefined && LIST_KINDS.has(section) && inner === null
+                ? []
+                : section === undefined
+                  ? inner
+                  : nullSectionsAndListsEmptied(section, inner),
           ];
         }),
       );
@@ -297,6 +362,10 @@ export const problemsIn = (
         ]
     : shape === "mark"
     ? markProblems(value, path)
+    : shape === "names"
+    ? namesProblems(value, path)
+    : shape === "filters"
+    ? filtersProblems(value, path)
     : typeof shape === "string"
     ? scalarProblems(shape, value, path)
     : !isMap(value)
@@ -371,7 +440,8 @@ const inFile = (path: string, lines: readonly string[]): readonly string[] =>
 
 /**
  * A file's value checked against `shape`, a null section read as an empty
- * one, or what's wrong with it, each problem naming the file.
+ * section and a null list setting as an empty list, or what's wrong with
+ * it, each problem naming the file.
  */
 const checked = (
   shape: Shape,
@@ -382,7 +452,7 @@ const checked = (
   value: Json | undefined;
   problems: readonly string[];
 }> => {
-  const value = "value" in parsed ? nullSectionsEmptied(shape, parsed.value) : undefined;
+  const value = "value" in parsed ? nullSectionsAndListsEmptied(shape, parsed.value) : undefined;
   const problems =
     "error" in parsed ? [parsed.error] : problemsIn(shape, value ?? null, isSparse);
 

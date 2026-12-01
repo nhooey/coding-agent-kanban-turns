@@ -2,7 +2,8 @@
 // sequences of settings reads, a refresh's and a tool's, answered in and
 // out of turn, the state and effects checked after each; then through
 // random sequences, reads answered in any order, repeated and stray among
-// them, its invariants checked after every step, over seeded runs.
+// them, its invariants checked after every step, over seeded runs. And
+// the pane's facet settings, checked against the spec's facets.
 
 import { describe, test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
@@ -10,10 +11,11 @@ import { expect } from "expect";
 import fc from "fast-check";
 
 import { problemsOf } from "../../../src/items/raised.ts";
+import { SPEC } from "../../../src/protocol/spec.ts";
 import type { Event, Found, Stepped } from "../../../src/views/pane-events.ts";
-import { loadedOf, settingsFrom, settingsOf } from "../../../src/views/pane-settings.ts";
+import { facetProblemsOf, loadedOf, paneFacetsOf, settingsFrom, settingsOf } from "../../../src/views/pane-settings.ts";
 import { INITIAL_PANE, step } from "../../../src/views/pane-state.ts";
-import type { Loaded, PaneState } from "../../../types/index.d.ts";
+import type { Loaded, PaneState, Settings } from "../../../types/index.d.ts";
 import { BOXES, START, startArb } from "../../fixtures/submit.ts";
 import { settledRefsOf } from "../../fixtures/raised.ts";
 import { GONE, TRANSCRIPTS, paneCommandsArb, walkPane } from "../../fixtures/refresh.ts";
@@ -76,6 +78,52 @@ describe("the settings", () => {
     expect(settingsFrom(BROKEN, 1, 1)).toEqual({ tag: "broken", asked: 1, read: 1, problems: [MISSING] });
     expect(loadedOf(settingsFrom(BROKEN, 1, 1))).toEqual(BROKEN);
     expect(settingsOf(settingsFrom(BROKEN, 1, 1))).toBeNull();
+  });
+});
+
+/** The defaults with the pane's facet settings `pane` in place of theirs. */
+const withPane = (pane: Partial<Pick<Settings["pane"], "facets" | "folded">>): Settings => ({
+  ...SETTINGS,
+  pane: { ...SETTINGS.pane, ...pane },
+});
+
+describe("the pane's facet settings, against the spec's facets", () => {
+  test("the defaults name only the spec's facets and their values, so nothing is wrong with them", () => {
+    expect(paneFacetsOf(SETTINGS)).toEqual(["owner", "state", "turn"]);
+    expect(facetProblemsOf(SETTINGS)).toEqual([]);
+  });
+
+  test("a facet the spec doesn't name is left out of the facets, and the pane says why", () => {
+    const settings = withPane({ facets: ["owner", "colour", "turn"] });
+
+    expect(paneFacetsOf(settings)).toEqual(["owner", "turn"]);
+    expect(facetProblemsOf(settings)).toEqual([
+      `pane.facets names "colour", which is no facet; the facets are ${Object.keys(SPEC.item.facets).join(", ")}`,
+    ]);
+  });
+
+  test("a folded filter that names no facet of the spec's, or a value its facet doesn't take, is said in the pane", () => {
+    const settings = withPane({ folded: [{ owner: "agent" }, { colour: "red" }, { owner: "robot", state: "closed" }] });
+
+    expect(settings.pane.folded).toHaveLength(3);
+    expect(facetProblemsOf(settings)).toEqual([
+      `pane.folded's filter 2 names "colour", which is no facet`,
+      `pane.folded's filter 3 gives owner "robot", which is none of its values, user, agent, external`,
+    ]);
+  });
+
+  test("empty lists name no facet and no node, so nothing is wrong with them", () => {
+    const settings = withPane({ facets: [], folded: [] });
+
+    expect(paneFacetsOf(settings)).toEqual([]);
+    expect(facetProblemsOf(settings)).toEqual([]);
+  });
+
+  test("a read's settings carry what's wrong with their facets among their warnings, after the files'", () => {
+    const loaded: Loaded = { ...WARNED, settings: withPane({ facets: ["colour"] }) };
+
+    expect(loadedOf(settingsFrom(loaded, 1, 1)).problems).toEqual([BAD_KEY, ...facetProblemsOf(withPane({ facets: ["colour"] }))]);
+    expect(loadedOf(settingsFrom(WARNED, 1, 1)).problems).toEqual([BAD_KEY]);
   });
 });
 

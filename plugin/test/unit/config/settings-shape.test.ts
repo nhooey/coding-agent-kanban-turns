@@ -14,7 +14,7 @@ import {
   clashesIn,
   leaves,
   loaded,
-  nullSectionsEmptied,
+  nullSectionsAndListsEmptied,
   parseYaml,
   shapeOf,
 } from "../../../src/config/config.ts";
@@ -33,7 +33,7 @@ const derived = shapeOf(shipped);
 const shape: Shape = "shape" in derived ? derived.shape : {};
 
 const NO_TYPE =
-  "so its default gives it no type; write a string, a number, or true or false, or name its section's type in KINDS in src/config/config.ts";
+  "so its default gives it no type; write a string, a number, or true or false, or name its section's type in KINDS, or a list's in LISTS, in src/config/config.ts";
 const NO_KEYS = "keys is missing, a section KINDS names";
 const NO_MARKS = "marks is missing, a section KINDS names";
 
@@ -88,6 +88,18 @@ describe("the shape a defaults file gives", () => {
     expect(shapeOf([])).toEqual({ problems: ["the file is a list, not a section"] });
   });
 
+  test("takes a list setting's type from LISTS, whatever its default holds", () => {
+    expect(shapeOf({ keys: { e: "q" }, marks: MARKS, pane: { facets: ["owner"], folded: [] } })).toEqual({
+      shape: { keys: { e: "key" }, marks: { m: "mark" }, pane: { facets: "names", folded: "filters" } },
+    });
+  });
+
+  test("is none where a setting LISTS names isn't a list", () => {
+    expect(shapeOf({ keys: { e: "q" }, marks: MARKS, pane: { facets: "owner", folded: { owner: "agent" } } })).toEqual({
+      problems: ["pane.facets is string, not the list LISTS names", "pane.folded is object, not the list LISTS names"],
+    });
+  });
+
   test("is none where a section KINDS names is missing, or is no section", () => {
     expect(shapeOf({ a: { b: 1 } })).toEqual({ problems: [NO_KEYS, NO_MARKS] });
     expect(shapeOf({ keys: { e: "q" }, a: { b: 1 } })).toEqual({ problems: [NO_MARKS] });
@@ -115,11 +127,18 @@ describe("a hotkey bound twice", () => {
   });
 });
 
-describe("a null section", () => {
-  test("reads as an empty one", () => {
-    expect(nullSectionsEmptied(shape, { keys: null, notes: { rows: 2 } })).toEqual({
+describe("a null section or list setting", () => {
+  test("a section reads as an empty one", () => {
+    expect(nullSectionsAndListsEmptied(shape, { keys: null, notes: { rows: 2 } })).toEqual({
       keys: {},
       notes: { rows: 2 },
+    });
+  });
+
+  test("a list setting reads as an empty list, and a null that's no section or list stays null", () => {
+    expect(nullSectionsAndListsEmptied(shape, { pane: { facets: null, folded: null }, notes: { rows: null } })).toEqual({
+      pane: { facets: [], folded: [] },
+      notes: { rows: null },
     });
   });
 });

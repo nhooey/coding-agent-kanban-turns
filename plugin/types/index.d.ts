@@ -697,11 +697,14 @@ export type ItemWords = Readonly<{
 /** A control's row, as the settings draw it: the emoji it opens on, and its label. */
 export type ControlLabel = Readonly<{ emoji: string; label: string }>;
 
+/** A node of the pane's tree, by its filter: each facet on its path from the root, by its name, with its value there. */
+export type FacetFilter = Readonly<Record<string, string>>;
+
 /**
  * The plugin's settings. defaults/config.yaml lists each with its default and
  * what it does, and gives the shape every file is checked against: each
  * setting the type of its default, unless `KINDS` in src/config/config.ts
- * names one.
+ * names one, or `LISTS` there names a list's.
  */
 export type Settings = Readonly<{
   counts: Readonly<{ turns: number; "gh-timeout-ms": number }>;
@@ -713,7 +716,8 @@ export type Settings = Readonly<{
     reassess: string;
     help: string;
   }>;
-  pane: Readonly<{ "close-when-all-submitted": boolean }>;
+  /** Whether Submit closes the pane once nothing is left open; the facets to group the pane's items by, outermost first; and the nodes to start folded, by their filters. */
+  pane: Readonly<{ "close-when-all-submitted": boolean; facets: readonly string[]; folded: readonly FacetFilter[] }>;
   notes: Readonly<{ rows: number }>;
   /**
    * The row each of the spec's controls is drawn as, by the control's name,

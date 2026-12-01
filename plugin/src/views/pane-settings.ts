@@ -2,9 +2,11 @@
 // of the files to answer found them, how a read's answer replaces them,
 // and a read asked for. A refresh waits on a settings read before it reads
 // the transcript, so the refresh's part steps a read's answer, by the
-// helpers here. No `$`, no I/O.
+// helpers here. And the pane's facet settings, checked against the spec's
+// facets, which the settings files can't name. No `$`, no I/O.
 
-import type { Loaded, PaneState, Settings, SettingsState } from "../../types/index.d.ts";
+import type { FacetFilter, ItemShape, Loaded, PaneState, Settings, SettingsState } from "../../types/index.d.ts";
+import { SPEC } from "../protocol/spec.ts";
 import type { SettingsEvent, Stepped, Steps } from "./pane-events.ts";
 import { stepBy } from "./pane-events.ts";
 
@@ -25,7 +27,48 @@ export const settingsProblemsOf = (settings: SettingsState): readonly string[] =
 const readOf = (settings: SettingsState): number =>
   settings.tag === "unread" ? 0 : settings.read;
 
-/** The settings read `read` found, as the files' merge gave them, `asked` reads having been asked for. */
+/** The spec's facets, by name, each with the values it takes where it lists them. */
+const FACETS: ItemShape["facets"] = SPEC.item.facets;
+
+/** Whether the spec names a facet `name`. */
+const isFacet = (name: string): boolean => Object.hasOwn(FACETS, name);
+
+/** The facets `pane.facets` names that the spec names too, outermost first. */
+export const paneFacetsOf = (settings: Settings): readonly string[] => settings.pane.facets.filter(isFacet);
+
+/**
+ * What's wrong with a filter of `pane.folded`, the `n`th, against the
+ * spec's facets: a facet it names that the spec doesn't, or a value a
+ * facet that lists its values doesn't take.
+ */
+const filterProblems = (filter: FacetFilter, n: number): readonly string[] =>
+  Object.entries(filter).flatMap(([name, value]): readonly string[] => {
+    const values = isFacet(name) ? FACETS[name]?.values : undefined;
+
+    return !isFacet(name)
+      ? [`pane.folded's filter ${n} names ${JSON.stringify(name)}, which is no facet`]
+      : values !== undefined && !values.includes(value)
+        ? [`pane.folded's filter ${n} gives ${name} ${JSON.stringify(value)}, which is none of its values, ${values.join(", ")}`]
+        : [];
+  });
+
+/**
+ * What's wrong with the pane's facet settings against the spec's facets,
+ * which the settings files can't check: a facet `pane.facets` names that
+ * the spec doesn't, and each filter of `pane.folded` that names one, or
+ * gives a facet a value it doesn't take.
+ */
+export const facetProblemsOf = (settings: Settings): readonly string[] => [
+  ...settings.pane.facets
+    .filter((name) => !isFacet(name))
+    .map(
+      (name) =>
+        `pane.facets names ${JSON.stringify(name)}, which is no facet; the facets are ${Object.keys(FACETS).join(", ")}`,
+    ),
+  ...settings.pane.folded.flatMap((filter, n) => filterProblems(filter, n + 1)),
+];
+
+/** The settings read `read` found, as the files' merge gave them, `asked` reads having been asked for, with what's wrong with their facets after the files' warnings. */
 export const settingsFrom = (loaded: Loaded, asked: number, read: number): SettingsState =>
   loaded.settings === null
     ? { tag: "broken", asked, read, problems: loaded.problems }
@@ -35,7 +78,7 @@ export const settingsFrom = (loaded: Loaded, asked: number, read: number): Setti
         read,
         settings: loaded.settings,
         effective: loaded.effective,
-        warnings: loaded.problems,
+        warnings: [...loaded.problems, ...facetProblemsOf(loaded.settings)],
       };
 
 /** The settings once read `read` answers with `loaded`: its answer when it's newer than the read they are, an older one's dropped. */

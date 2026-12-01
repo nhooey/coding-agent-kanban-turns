@@ -86,7 +86,17 @@ const DEFAULTS = JSON.stringify({
   counts: { turns: 20, "gh-timeout-ms": 20000 },
   watch: { "stale-after-minutes": 60 },
   keys: { next: "j", previous: "k", submit: "s", reassess: "r", help: "h" },
-  pane: { "close-when-all-submitted": true },
+  pane: {
+    "close-when-all-submitted": true,
+    facets: ["owner", "state", "turn"],
+    folded: [
+      { owner: "agent" },
+      { owner: "external" },
+      { owner: "user", state: "closed" },
+      { owner: "agent", state: "closed" },
+      { owner: "external", state: "closed" },
+    ],
+  },
   notes: { rows: 3 },
   actions: {
     note: { emoji: "💬", label: "Add a note" },

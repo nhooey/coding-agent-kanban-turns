@@ -71,6 +71,28 @@ pane:
   # sends, no item is left open. A Submit the engine refuses, or that
   # sends nothing, leaves it open; so does false.
   close-when-all-submitted: true
+  # The facets to group the pane's items by, outermost first, each by the
+  # protocol's name for it, a key of `item.facets` in the plugin's
+  # spec/kanban.yaml. The pane reads the list and says, among its
+  # warnings, each name that's no facet, listing the facets; it draws its
+  # branches, Open, Queued and Done, each by turn, whatever the list
+  # holds. `[]`, or the key with every item commented out, names none.
+  facets: [owner, state, turn]
+  # The nodes to start folded, each named by its filter: the facets on a
+  # node's path from the root, each with its value there, such as
+  # `{ owner: agent }` for the agent's items, or
+  # `{ owner: user, state: closed }` for your closed ones. A filter names
+  # a node when it holds the same facets with the same values, in any
+  # order. The pane says, among its warnings, a filter that names no
+  # facet, or gives a facet that lists its values one it doesn't list;
+  # its branches and turns fold as you toggle them, whatever the list
+  # holds. `[]`, or the key with every item commented out, names no node.
+  folded:
+    - { owner: agent }
+    - { owner: external }
+    - { owner: user, state: closed }
+    - { owner: agent, state: closed }
+    - { owner: external, state: closed }
 
 # The 💬 notes field under each open item in the pane.
 notes:

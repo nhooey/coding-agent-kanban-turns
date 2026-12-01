@@ -165,8 +165,73 @@ describe("the user's file over the defaults", () => {
     const got = loaded(defaults, user('{"pane": {"hints": false}, "keys": {"help": "o"}}'));
     expect(got.settings?.keys.help).toBe("h");
     expect(got.problems).toEqual([
-      "~/.config/x/config.yaml: pane.hints is no setting; the keys here are close-when-all-submitted",
+      "~/.config/x/config.yaml: pane.hints is no setting; the keys here are close-when-all-submitted, facets, folded",
     ]);
+  });
+
+  test("the pane's facets are a list of names, owner, state then turn by default, which a user's list replaces whole", () => {
+    const got = loaded(defaults, undefined);
+    expect(got.settings?.pane.facets).toEqual(["owner", "state", "turn"]);
+    expect(got.effective).toContain('pane.facets = ["owner","state","turn"]  # defaults: defaults/config.yaml');
+    const mine = loaded(defaults, user("pane:\n  facets: [kind, owner]\n"));
+    expect(mine.problems).toEqual([]);
+    expect(mine.settings?.pane.facets).toEqual(["kind", "owner"]);
+    expect(mine.effective).toContain('pane.facets = ["kind","owner"]  # user: ~/.config/x/config.yaml');
+    expect(loaded(defaults, user("pane:\n  facets: []\n")).settings?.pane.facets).toEqual([]);
+  });
+
+  test("a facets list that isn't a list of names, each a string once, refuses the file", () => {
+    const problems = (text: string) => loaded(defaults, user(text)).problems;
+    expect(problems("pane:\n  facets: owner\n")).toEqual([
+      "~/.config/x/config.yaml: pane.facets is string, not a list of names",
+    ]);
+    expect(problems("pane:\n  facets: [owner, 3, '']\n")).toEqual([
+      "~/.config/x/config.yaml: pane.facets's item 2 is number, not a name",
+      '~/.config/x/config.yaml: pane.facets\'s item 3 is "", not a name',
+    ]);
+    expect(problems("pane:\n  facets: [owner, state, owner]\n")).toEqual([
+      '~/.config/x/config.yaml: pane.facets names "owner" twice',
+    ]);
+  });
+
+  test("the folded nodes are a list of filters: by default the agent's and the external actors' items, and every owner's closed ones", () => {
+    expect(loaded(defaults, undefined).settings?.pane.folded).toEqual([
+      { owner: "agent" },
+      { owner: "external" },
+      { owner: "user", state: "closed" },
+      { owner: "agent", state: "closed" },
+      { owner: "external", state: "closed" },
+    ]);
+    const mine = loaded(defaults, user("pane:\n  folded:\n    - { kind: question }\n"));
+    expect(mine.problems).toEqual([]);
+    expect(mine.settings?.pane.folded).toEqual([{ kind: "question" }]);
+    expect(loaded(defaults, user("pane:\n  folded: []\n")).settings?.pane.folded).toEqual([]);
+  });
+
+  test("a folded list that isn't a list of filters, each of one facet or more to a string, refuses the file", () => {
+    const problems = (text: string) => loaded(defaults, user(text)).problems;
+    expect(problems("pane:\n  folded: { owner: agent }\n")).toEqual([
+      "~/.config/x/config.yaml: pane.folded is object, not a list of filters",
+    ]);
+    expect(problems("pane:\n  folded: [agent, {}, { turn: 12345678 }, { owner: [agent] }]\n")).toEqual([
+      "~/.config/x/config.yaml: pane.folded's filter 1 is string, not a map of names to strings",
+      "~/.config/x/config.yaml: pane.folded's filter 2 is an empty map, which names nothing",
+      "~/.config/x/config.yaml: pane.folded's filter 3 gives turn number, not a string; quote it",
+      "~/.config/x/config.yaml: pane.folded's filter 4 gives owner a list, not a string",
+    ]);
+    expect(problems("pane:\n  folded:\n    - { owner: }\n    - { owner: { agent: yes } }\n")).toEqual([
+      "~/.config/x/config.yaml: pane.folded's filter 1 gives owner null, not a string",
+      "~/.config/x/config.yaml: pane.folded's filter 2 gives owner object, not a string",
+    ]);
+  });
+
+  test("a list setting with every item under it commented out is an empty list, which replaces the default's list", () => {
+    const got = loaded(defaults, user("pane:\n  facets:\n    # - owner\n  folded:\n    # - { owner: agent }\nnotes:\n  rows: 5\n"));
+    expect(got.problems).toEqual([]);
+    expect(got.settings?.pane.facets).toEqual([]);
+    expect(got.settings?.pane.folded).toEqual([]);
+    expect(got.settings?.notes.rows).toBe(5);
+    expect(got.effective).toContain("pane.folded = []  # user: ~/.config/x/config.yaml");
   });
 
   test("a section or a key the defaults don't hold, at any depth, is an unknown key, the file refused whole", () => {
@@ -376,7 +441,7 @@ describe("the user's file over the defaults", () => {
     const got = loaded({ path: "d", text: '{"keys": {"help": "q"}, "marks": {"m": "x"}, "counts": {"turns": null}}' }, user('{"keys": {"x": "y"}}'));
     expect(got.settings).toBeNull();
     expect(got.problems).toEqual([
-      "d: counts.turns is null, so its default gives it no type; write a string, a number, or true or false, or name its section's type in KINDS in src/config/config.ts",
+      "d: counts.turns is null, so its default gives it no type; write a string, a number, or true or false, or name its section's type in KINDS, or a list's in LISTS, in src/config/config.ts",
     ]);
   });
 });
