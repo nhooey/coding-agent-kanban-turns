@@ -1,6 +1,6 @@
 ---
 title: The agent edits an item in place with an `edit` event, the item keeping its id and state, and a letter never naming two options
-state: proposed
+state: approved
 kind: implementation
 part-of: items-events-views
 needs: [item-tool-declares-events]

@@ -1,6 +1,6 @@
 ---
 title: The pane keeps each target's reads in the order their stamps place them, so the live fold and the log's agree on every story
-state: proposed
+state: approved
 kind: implementation
 part-of: items-events-views
 needs: [pane-view-state]
