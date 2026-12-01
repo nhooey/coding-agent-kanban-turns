@@ -30,6 +30,7 @@ export const INITIAL_PANE: PaneState = {
   sent: [],
   merged: [],
   closed: [],
+  opened: [],
   unread: "",
   counts: "",
   settings: { tag: "unread", asked: 0 },

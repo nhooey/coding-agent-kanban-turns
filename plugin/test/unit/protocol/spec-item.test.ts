@@ -729,11 +729,25 @@ describe("the build step's link targets", () => {
 
   test("refuses a watch rule on an open status, and a word two statuses read", () => {
     expect(withTargets({ shell: { ...shell, statuses: { ...shell.statuses, running: { category: "open", unblocks: true } } } })).toEqual([
-      inSpec("the target type shell's status running has a watch rule, yet is open: only a closed status, which never reopens, has one"),
+      inSpec("the target type shell's status running has a watch rule, yet is open: only a closed status, which stays until a status that undoes it comes, has one"),
     ]);
     expect(withTargets({ monitor: { ...monitor, statuses: { ...monitor.statuses, expired: { category: "closed", reads: ["killed"] } } } })).toEqual([
       inSpec("the target type monitor reads killed as more than one status"),
     ]);
+  });
+
+  test("refuses an undone-by on an open status, or naming the status itself or one its type doesn't hold", () => {
+    const closed = github.statuses.closed;
+    const undone = (status: string, rule: unknown) => withTargets({ github: { ...github, statuses: { ...github.statuses, [status]: rule } } });
+
+    expect(undone("open", { category: "open", reads: ["OPEN"], "undone-by": ["merged"] })).toEqual([
+      inSpec("the target type github's status open names the statuses that undo it, yet is open, which any status reported after it replaces"),
+    ]);
+    expect(undone("closed", { ...closed, "undone-by": ["closed", "reopened", "open"] })).toEqual([
+      inSpec("the target type github's status closed is undone by closed, which is no other status of its type"),
+      inSpec("the target type github's status closed is undone by reopened, which is no other status of its type"),
+    ]);
+    expect(undone("closed", { ...closed, "undone-by": [] })).toEqual([inSpec("/item/targets/github/statuses/closed/undone-by must NOT have fewer than 1 items")]);
   });
 
   test("refuses a resolve by a relation that takes no target of its type, or as an outcome no event lets the observer close an item of its preset with", () => {

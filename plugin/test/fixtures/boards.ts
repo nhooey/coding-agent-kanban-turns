@@ -96,12 +96,13 @@ export const scannedIndexes = <M extends ItemShape>(board: Board<M>): PlainIndex
   };
 };
 
-/** A board as plain data: its items and its accepted and refused events in order, its statuses and acted keys sorted, and its indexes. */
+/** A board as plain data: its items and its accepted and refused events in order, its statuses, the items each target's status acted on and the items closed by a watch rule sorted, and its indexes. */
 export const plainBoard = <M extends ItemShape>(board: Board<M>) => ({
   items: boardItems(board),
   accepted: boardAccepted(board),
   refused: boardRefused(board),
   statuses: byKey(board.statuses.toArray()),
-  acted: board.acted.toArray().toSorted(),
+  acted: byKey(board.acted.toArray().map(([target, ids]) => [target, ids.toArray().toSorted((a, b) => a - b)] as const)),
+  watchClosed: byKey(board.watchClosed.toArray()),
   ...keptIndexes(board),
 });

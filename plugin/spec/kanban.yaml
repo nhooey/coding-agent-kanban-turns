@@ -220,8 +220,14 @@ lists:
 #       `<id>`; `pull-request`, filling `<owner>`, `<repo>` and
 #       `<number>`; or `ci-run`, filling `<owner>`, `<repo>` and `<run>`;
 #     statuses: each status its source may report, with its category, a
-#       closed one final, so a closed status never reopens; `reads`, the
-#       words its source says it by, its own name where absent; and its
+#       closed one final but for the statuses its `undone-by` names;
+#       `reads`, the words its source says it by, its own name where
+#       absent; `undone-by`, on a closed status alone, the other statuses
+#       of its type that, reported after it, take its place, so it acts
+#       again once reported again, and open again, as they stood before,
+#       the items its `resolves` closed whose resolution it still is, an
+#       item the person opened or closed since left as it is; a closed
+#       status with no `undone-by` of its own stays once given; and its
 #       watch rule, on a closed status alone: `unblocks`, the target reads
 #       as closed to the items it blocks, which it does as open otherwise;
 #       `warns`, its status clause says so; and `resolves`, the outcome,
@@ -234,9 +240,11 @@ lists:
 #       resolves it with the same outcome. A status given again, one added
 #       by a link of another relation, and one that has acted on the item
 #       already, as when a removed link is added back, resolve nothing, so
-#       an item the user opens again stays open. A type with no
-#       statuses, or none with a watch rule, is watched for its reports
-#       alone, which change nothing and watch no item.
+#       an item the user opens again stays open, until a status that
+#       undoes it comes: then it may act again, reported again or by a
+#       link added later. A type with no statuses, or none with a watch
+#       rule, is watched for its reports alone, which change nothing and
+#       watch no item.
 #   derived: fields worked out from the items, never stored, each a
 #     predicate that holds where each of its tests does: `state`, the
 #     item's state is; `category`, its state's category is; `raised-by` or
@@ -531,6 +539,7 @@ item:
           reads: [CLOSED]
           warns: true
           resolves: { rel: about, outcome: dropped, preset: review }
+          undone-by: [open, merged]
     ci:
       of: artefact
       form: "ci:<owner>/<repo>/<run>"

@@ -7482,7 +7482,11 @@ var SPEC = {
               "rel": "about",
               "outcome": "dropped",
               "preset": "review"
-            }
+            },
+            "undone-by": [
+              "open",
+              "merged"
+            ]
           }
         }
       },

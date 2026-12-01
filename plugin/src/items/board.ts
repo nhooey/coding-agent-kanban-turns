@@ -10,7 +10,7 @@
 
 import { List, Map as PersistentMap, Set as PersistentSet } from "../../vendor/immutable/immutable.js";
 import type { SpecItem } from "../protocol/item-model.ts";
-import type { EventOf, ItemOf, ItemShape, ItemWords, Link } from "../../types/index.d.ts";
+import type { EventOf, ItemOf, ItemShape, ItemWords, Link, Resolution } from "../../types/index.d.ts";
 
 /**
  * Why the fold refused an event: `verb`, the table holds no such verb;
@@ -72,6 +72,9 @@ export type KnownStatus = Readonly<{ status: string; report: EventOf<ItemShape> 
 /** The latest status of each link target, by target. */
 export type StatusIndex = PersistentMap<string, KnownStatus>;
 
+/** How a watch rule closed an item: the state it closed it from, and the resolution it gave it. */
+export type WatchClosed<M extends ItemShape = SpecItem> = Readonly<{ from: string; resolution: Resolution<M> }>;
+
 /** The items that link to each link target, by the target and then by the link's relation, each by id. */
 export type Linkers = PersistentMap<string, PersistentMap<string, PersistentSet<number>>>;
 
@@ -81,10 +84,13 @@ type Places<K> = PersistentMap<K, List<number>>;
 /**
  * What the fold gives: the items, by id, the first at 0, and the events it
  * accepted and refused, in log order; the latest status of each link
- * target the accepted observations reported, a final one kept once given,
- * as the fold steps them, so no predicate reads the log again for it; and
- * each item and link target whose status has acted on the item, its watch
- * rule judged on it, which it does once, keyed as `actedKey` writes them.
+ * target the accepted observations reported, a final one kept once given
+ * but for a status that undoes it, as the fold steps them, so no
+ * predicate reads the log again for it; by link target, the items its
+ * status has acted on, its watch rule judged on each, which it does once
+ * until a status that undoes it comes; and, by id, how a watch rule last
+ * closed each item it closed, so a status that undoes the one that closed
+ * it opens it again as it stood.
  * Its indexes, kept as each item and accepted event is added: `linkers`,
  * the items that link to each link target; `touched`, the places of the
  * accepted events on each item; `named`, of those that name it; and
@@ -95,7 +101,8 @@ export type Board<M extends ItemShape = SpecItem> = Readonly<{
   accepted: List<Accepted<M>>;
   refused: List<Refusal<M>>;
   statuses: StatusIndex;
-  acted: PersistentSet<string>;
+  acted: PersistentMap<string, PersistentSet<number>>;
+  watchClosed: PersistentMap<number, WatchClosed<M>>;
   linkers: Linkers;
   touched: Places<number>;
   named: Places<number>;
@@ -104,9 +111,6 @@ export type Board<M extends ItemShape = SpecItem> = Readonly<{
 
 /** An accepted event, with its place among the accepted. */
 export type Touch<M extends ItemShape = SpecItem> = Readonly<{ at: number; accepted: Accepted<M> }>;
-
-/** The key of an item and a link target among the board's `acted`. */
-export const actedKey = (id: number, target: string): string => JSON.stringify([id, target]);
 
 /** A turn's end, in the log after the turn's events: whether the turn ended with a final response. */
 export type TurnEnd = Readonly<{ ended: string; answered: boolean }>;
@@ -117,18 +121,19 @@ export type Entry<M extends ItemShape = SpecItem> = EventOf<M> | ItemWords | Tur
 /**
  * What a predicate reads of the link targets that are no item besides the
  * board's own statuses: statuses known elsewhere, by target, which join
- * the board's, a final status of either kept; a target with none reads as
- * never closed.
+ * the board's, a final status of either kept but for a known one that
+ * undoes the board's; a target with none reads as never closed.
  */
 export type Context = Readonly<{ statuses?: ReadonlyMap<string, string> }>;
 
-/** The board before any event: no items, nothing accepted or refused, no status reported, none acted, and its indexes empty. */
+/** The board before any event: no items, nothing accepted or refused, no status reported, none acted or closed by a watch rule, and its indexes empty. */
 export const emptyBoard = <M extends ItemShape = SpecItem>(): Board<M> => ({
   items: List(),
   accepted: List(),
   refused: List(),
   statuses: PersistentMap(),
-  acted: PersistentSet(),
+  acted: PersistentMap(),
+  watchClosed: PersistentMap(),
   linkers: PersistentMap(),
   touched: PersistentMap(),
   named: PersistentMap(),
@@ -173,6 +178,29 @@ export const linkersOf = <M extends ItemShape>(board: Board<M>, to: string, rel:
 /** Whether any item links to the target `to` by `rel`, read from the index's size, in time logarithmic in the board. */
 export const hasLinkers = <M extends ItemShape>(board: Board<M>, to: string, rel: string): boolean =>
   (board.linkers.get(to)?.get(rel)?.size ?? 0) > 0;
+
+/** Whether the status of the link target `target` has acted on the item `id`. */
+export const hasActed = <M extends ItemShape>(board: Board<M>, id: number, target: string): boolean =>
+  board.acted.get(target)?.has(id) ?? false;
+
+/** The board with the status of `target` marked as having acted on the item `id`. */
+export const withActed = <M extends ItemShape>(board: Board<M>, id: number, target: string): Board<M> => ({
+  ...board,
+  acted: board.acted.update(target, PersistentSet(), (ids) => ids.add(id)),
+});
+
+/** The board with no item marked as acted on by the status of `target`, as once a status that undoes it comes; the board itself where none is. */
+export const withoutActed = <M extends ItemShape>(board: Board<M>, target: string): Board<M> =>
+  board.acted.get(target) === undefined ? board : { ...board, acted: board.acted.remove(target) };
+
+/** How a watch rule last closed the item `id`; none where none closed it. */
+export const watchClosedOf = <M extends ItemShape>(board: Board<M>, id: number): WatchClosed<M> | undefined => board.watchClosed.get(id);
+
+/** The board with how a watch rule closed the item `id`, in place of any earlier. */
+export const withWatchClosed = <M extends ItemShape>(board: Board<M>, id: number, closed: WatchClosed<M>): Board<M> => ({
+  ...board,
+  watchClosed: board.watchClosed.set(id, closed),
+});
 
 /** The latest status of each link target the board's accepted observations reported, by target. */
 export const boardStatuses = <M extends ItemShape>(board: Board<M>): StatusIndex => board.statuses;

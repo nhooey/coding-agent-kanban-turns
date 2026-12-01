@@ -53,10 +53,10 @@ import type {
 import { classOf, rolesOf, sessionRolesOf } from "./actors.ts";
 import {
   acceptedCount,
-  actedKey,
   boardAccepted,
   boardItems,
   emptyBoard,
+  hasActed,
   hasLinkers,
   isTurnEnd,
   isWords,
@@ -64,15 +64,20 @@ import {
   itemCount,
   itemlessIn,
   linkersOf,
+  watchClosedOf,
   withAccepted,
+  withActed,
   withItem,
   withRefused,
+  withWatchClosed,
+  withoutActed,
 } from "./board.ts";
 import type { Board, Context, Entry, Reason, StatusIndex, TurnEnd } from "./board.ts";
+import { sameJson } from "../json/fields.ts";
 import { closesCycle, closingRelations, headOf, itemOfTarget, itemTarget } from "./links.ts";
 import type { Added } from "./links.ts";
 import { categoryOf, holds, touchedSince } from "./predicates.ts";
-import { knownIn, statusIn, withReport } from "./statuses.ts";
+import { knownIn, statusIn, undoneIn, withReport } from "./statuses.ts";
 import {
   ARG,
   FIELD_TYPE,
@@ -937,12 +942,16 @@ type Resolves = NonNullable<TargetStatus["resolves"]>;
  * resolved with the rule's outcome by the event the observer may close it
  * with, by the same actor, in the same turn, citing the same record, and
  * judged as any event is. A status acts on an item once for each target,
- * the pair kept among the board's `acted` whether it resolves the item or
- * not: when it first reaches the target, or, known already, when a link
- * to the target by the rule's relation is added to the item; given again,
- * it resolves nothing, so an item the user opened again stays open. A resolve the
- * table refuses, such as one on a question, which only the person's text
- * answers, is dropped, and the report stands alone.
+ * the item marked among the target's on the board's `acted` whether it
+ * resolves the item or not: when it first reaches the target, or, known
+ * already, when a link to the target by the rule's relation is added to
+ * the item; given again, it resolves nothing, so an item the user opened
+ * again stays open, until a status that undoes it comes, which takes the
+ * target's marks off, so it acts again once reported again or once a link
+ * is added. A resolve the table refuses, such as one on a question, which
+ * only the person's text answers, is dropped, and the report stands
+ * alone. A resolve accepted keeps, on the board, the state the item was in
+ * and the resolution it gave, for a status that undoes this one.
  */
 const resolvedBy = (
   model: L,
@@ -975,7 +984,7 @@ const resolvedBy = (
     item !== undefined &&
     presetOf(model, item) === resolves.preset &&
     item.links.some((link) => link.rel === resolves.rel && link.to === target);
-  const marked = acts ? { ...board, acted: board.acted.add(actedKey(id, target)) } : board;
+  const marked = acts ? withActed(board, id, target) : board;
   const verdict =
     resolve === undefined ||
     resolves === undefined ||
@@ -986,7 +995,46 @@ const resolvedBy = (
       ? undefined
       : judgeItem(model, marked, resolverRule, resolve, target);
 
-  return resolve === undefined || verdict === undefined || isRefused(verdict) ? marked : recorded(marked, resolve, verdict);
+  return resolve === undefined || verdict === undefined || item === undefined || isRefused(verdict)
+    ? marked
+    : watchClosedFrom(recorded(marked, resolve, verdict), item);
+};
+
+/** The board with how a watch rule closed `before`: the state it was in, and the resolution the board's item now holds; as it was where that holds none. */
+const watchClosedFrom = (board: LBoard, before: LItem): LBoard => {
+  const resolution = itemAt(board, before.id)?.resolution;
+
+  return resolution === undefined ? board : withWatchClosed(board, before.id, { from: before.state, resolution });
+};
+
+/**
+ * The board once the status `undone` of `target` is undone: each item of
+ * its watch rule's preset that links to the target by the rule's relation,
+ * whose resolution is still the one a watch rule gave it, with the rule's
+ * outcome, opened again in the state the watch rule closed it from, with
+ * no resolution. An item opened or closed again since, as by the person's
+ * reopen or resolve, holds another resolution or none, and is left as it
+ * is; an undone status with no watch rule opens nothing.
+ */
+const reopenedBy = (model: L, board: LBoard, target: string, undone: string): LBoard => {
+  const resolves = statusRule(model, target, undone)?.resolves;
+
+  return resolves === undefined
+    ? board
+    : linkersOf(board, target, resolves.rel).reduce((sofar, id) => {
+        const item = itemAt(sofar, id);
+        const closed = watchClosedOf(sofar, id);
+        const opened =
+          item?.resolution === undefined ||
+          closed === undefined ||
+          presetOf(model, item) !== resolves.preset ||
+          item.resolution.outcome !== resolves.outcome ||
+          !sameJson(item.resolution, closed.resolution)
+            ? undefined
+            : settled(model, { ...without(item, "resolution"), state: closed.from });
+
+        return opened === undefined ? sofar : withItem(sofar, opened);
+      }, board);
 };
 
 /** A report on `target` judged on the item `id`, recorded as given, and its watch rule applied where it's accepted. */
@@ -1070,12 +1118,12 @@ const linksAdded = (before: LBoard, after: LBoard): readonly Readonly<{ id: numb
  * relation the status's watch rule resolves through applies it; a link to
  * an item, to a target with no status known, by another relation, or to a
  * target whose status has acted on the item already, as by a link since
- * removed, applies nothing.
+ * removed, with no status that undoes it come since, applies nothing.
  */
 const knownApplied = (model: L, board: LBoard, event: LEvent, added: readonly Readonly<{ id: number; link: Link }>[]): LBoard =>
   added.reduce((sofar, { id, link }) => {
     const status =
-      itemOfTarget(link.to) === undefined && !sofar.acted.has(actedKey(id, link.to))
+      itemOfTarget(link.to) === undefined && !hasActed(sofar, id, link.to)
         ? knownIn(sofar.statuses, link.to)
         : undefined;
     const known = status !== undefined && statusRule(model, link.to, status.status)?.resolves?.rel === link.rel ? status : undefined;
@@ -1101,7 +1149,12 @@ const linkedStep = (model: L, board: LBoard, event: LEvent, context: Context): L
  * says, else judged on the item it names, or on each it watches, and its
  * status, once accepted, the target's on the board; and any other event
  * as the table judges it, each link it adds applying its target's known
- * status.
+ * status. A report whose status undoes the target's is judged on the
+ * board with the items the undone status closed opened again, as
+ * `reopenedBy` gives, and no item marked as acted on by the target's
+ * status, of every item, so a later status acts again on each, by a report
+ * or by a link added later, where it's accepted there; refused there, it's
+ * judged on the board as it was, and undoes nothing.
  */
 const eventStepped = (model: L, board: LBoard, event: LEvent, context: Context): LBoard => {
   const rule = model.events[event.verb];
@@ -1111,14 +1164,19 @@ const eventStepped = (model: L, board: LBoard, event: LEvent, context: Context):
   const statuses =
     target === undefined || status === undefined ? board.statuses : withReport(model, board.statuses, target, status, event);
   const report = { statuses, isNew: statuses !== board.statuses };
-  const after =
+  const undone =
+    target === undefined || status === undefined || reason !== undefined ? undefined : undoneIn(model, board.statuses, target, status);
+  const judgedOn = (from: LBoard): LBoard =>
     rule === undefined || target === undefined
-      ? linkedStep(model, board, event, context)
+      ? linkedStep(model, from, event, context)
       : reason !== undefined
-        ? recorded(board, event, refusal(reason))
+        ? recorded(from, event, refusal(reason))
         : event.item === undefined
-          ? reported(model, board, rule, event, target, report)
-          : reportedOn(model, board, rule, event, event.item, target, report);
+          ? reported(model, from, rule, event, target, report)
+          : reportedOn(model, from, rule, event, event.item, target, report);
+  const opened = target === undefined || undone === undefined ? board : withoutActed(reopenedBy(model, board, target, undone), target);
+  const tried = judgedOn(opened);
+  const after = opened === board || acceptedCount(tried) > acceptedCount(board) ? tried : judgedOn(board);
 
   return target !== undefined && acceptedCount(after) > acceptedCount(board) ? { ...after, statuses } : after;
 };

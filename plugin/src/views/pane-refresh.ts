@@ -20,8 +20,8 @@ import { groupedBy } from "../items/grouped.ts";
 import { openTodoIn } from "../items/listed.ts";
 import { countLine, factsOf, openIn, pullRequestsToAsk } from "../items/outstanding.ts";
 import { forSession, refreshed, seen, unread, unseen, withItems, withoutRead } from "../items/raised.ts";
-import { statusesOf, unreadText } from "../items/statuses.ts";
-import { isFinal } from "../protocol/targets.ts";
+import { readPlace, statusesOf, unreadText } from "../items/statuses.ts";
+import { isFinal, undoes } from "../protocol/targets.ts";
 import { SPEC } from "../protocol/spec.ts";
 import type { Effect, RefreshEvent, Stepped, Steps } from "./pane-events.ts";
 import { stepBy } from "./pane-events.ts";
@@ -257,81 +257,96 @@ export const mergedOf = (state: PaneState, turns: readonly Turn[]): ReadonlySet<
 
 /**
  * The reads the pane keeps for the fold, of each target and conversation:
- * a merge's, and another final status's, each its first there.
+ * a merge's, another final status's, and an open status's, the latest an
+ * undone final read can't stand before.
  */
-export type Kept = Readonly<{ merged: readonly KnownRead[]; closed: readonly KnownRead[] }>;
+export type Kept = Readonly<{ merged: readonly KnownRead[]; closed: readonly KnownRead[]; opened: readonly KnownRead[] }>;
+
+/** The reads kept of one target in one conversation: at most one of each. */
+type KeptHere = Readonly<{ merged?: KnownRead; closed?: KnownRead; opened?: KnownRead }>;
 
 /** Whether a read found its pull request merged, by the word `gh` gave. */
 const isMerge = (read: KnownRead): boolean => mergedRefs(SPEC.item, [read]).length > 0;
 
-/** Where a read's stamp stood among the turns, by their places: its turn's place, then the entries it held; none where it has no turn among them. */
-const placeOf = (read: KnownRead, places: ReadonlyMap<string, number>): readonly [number, number] | undefined => {
-  const turn = read.stood?.in ?? read.in;
-  const place = turn === undefined ? undefined : places.get(turn);
-
-  return place === undefined ? undefined : [place, read.stood?.held ?? 0];
-};
-
-/** Whether `read` was read earlier than `kept`, as their stamps place them; not where either has no place. */
+/** Whether `read` was read earlier than `kept`, as their stamps place them; not where either has no place, nor at the same place, where the later answer is the later read. */
 const isEarlier = (read: KnownRead, kept: KnownRead, places: ReadonlyMap<string, number>): boolean => {
-  const one = placeOf(read, places);
-  const other = placeOf(kept, places);
+  const one = readPlace(read, places);
+  const other = readPlace(kept, places);
 
   return one !== undefined && other !== undefined && (one[0] < other[0] || (one[0] === other[0] && one[1] < other[1]));
 };
 
+/** Of a kept read and one found, the one stamped earlier, the kept one where neither is; the found one where none is kept. */
+const earlier = (kept: KnownRead | undefined, found: KnownRead, places: ReadonlyMap<string, number>): KnownRead =>
+  kept === undefined || isEarlier(found, kept, places) ? found : kept;
+
+/** The kept reads with only those given, each left out where undefined. */
+const keptOnly = (kept: KeptHere): KeptHere =>
+  Object.fromEntries(Object.entries(kept).filter(([, read]) => read !== undefined)) as KeptHere;
+
 /**
  * What the pane keeps of a target in the conversation of the turns
- * `over`, its turns' ids in order, once `found` is read of it there: a
- * kept merge that stands in them stays, as a merge never reopens; else a
- * merge found is kept as the merge; another final status found, such as a
- * closed pull request's, is kept as the target's closed read, the one kept
- * already where it read the same status, so a status read again keeps its
- * first read and its place; and an open status found lets go of the closed
- * read, so a second close is a status new to the target, unless it was
- * read earlier than the closed one, as a slow answer to an earlier ask is.
+ * `over`, its turns' ids in order, once `found` is read of it there, so
+ * the fold of the read it passes gives what the fold of every read in the
+ * order their stamps place them gives:
+ * - a kept merge stays, as a merge never reopens, the one stamped earlier
+ *   where a merge is read again;
+ * - else a merge found is kept as the merge;
+ * - another final status found, such as a closed pull request's, is kept
+ *   as the target's closed read, the earlier stamped where it reads the
+ *   status kept already, so a status read again keeps its first read and
+ *   its place; unless the open read kept is stamped after it and undoes it,
+ *   by the spec's `undone-by`, as a slow answer to an earlier ask is;
+ * - an open status found is kept where it's stamped no earlier than the
+ *   open one kept, and lets go of the closed read where it undoes it and is
+ *   stamped no earlier than it, so a second close is a status new to the
+ *   target; one stamped before the closed one, as a slow answer to an
+ *   earlier ask is, lets go of nothing.
  * Nothing found keeps what was kept.
  */
-const keptHere = (
-  merged: KnownRead | undefined,
-  closed: KnownRead | undefined,
-  found: KnownRead | undefined,
-  places: ReadonlyMap<string, number>,
-): Readonly<{ merged?: KnownRead; closed?: KnownRead }> =>
-  found === undefined
-    ? { ...(merged === undefined ? {} : { merged }), ...(closed === undefined ? {} : { closed }) }
+const keptHere = (kept: KeptHere, found: KnownRead | undefined, places: ReadonlyMap<string, number>): KeptHere => {
+  const { merged, closed, opened } = kept;
+
+  return found === undefined
+    ? kept
     : merged !== undefined
-      ? { merged }
+      ? { merged: isMerge(found) ? earlier(merged, found, places) : merged }
       : isMerge(found)
         ? { merged: found }
         : isFinal(SPEC.item, found.target, found.status)
-          ? { closed: closed !== undefined && closed.status === found.status ? closed : found }
-          : closed !== undefined && isEarlier(found, closed, places)
-            ? { closed }
-            : {};
+          ? opened !== undefined && isEarlier(found, opened, places) && undoes(SPEC.item, found.target, opened.status, found.status)
+            ? kept
+            : keptOnly({ closed: closed !== undefined && closed.status === found.status ? earlier(closed, found, places) : found, opened })
+          : keptOnly({
+              closed:
+                closed !== undefined && (isEarlier(found, closed, places) || !undoes(SPEC.item, found.target, found.status, closed.status))
+                  ? closed
+                  : undefined,
+              opened: opened !== undefined && isEarlier(found, opened, places) ? opened : found,
+            });
+};
 
 /**
  * The reads kept of a target, once `found` is read of it over the turns
  * `over`: those kept in another conversation, which stand in none of the
  * turns, as they were, beside what `keptHere` keeps of this one.
  */
-const keptOf = (
-  merged: readonly KnownRead[],
-  closed: readonly KnownRead[],
-  found: KnownRead | undefined,
-  turns: ReadonlySet<string>,
-  places: ReadonlyMap<string, number>,
-): Kept => {
+const keptOf = (kept: Kept, found: KnownRead | undefined, turns: ReadonlySet<string>, places: ReadonlyMap<string, number>): Kept => {
   const here = keptHere(
-    merged.find((read) => standsIn(read, turns)),
-    closed.find((read) => standsIn(read, turns)),
+    keptOnly({
+      merged: kept.merged.find((read) => standsIn(read, turns)),
+      closed: kept.closed.find((read) => standsIn(read, turns)),
+      opened: kept.opened.find((read) => standsIn(read, turns)),
+    }),
     found,
     places,
   );
+  const elsewhere = (reads: readonly KnownRead[]) => reads.filter((read) => !standsIn(read, turns));
 
   return {
-    merged: [...merged.filter((read) => !standsIn(read, turns)), ...(here.merged === undefined ? [] : [here.merged])],
-    closed: [...closed.filter((read) => !standsIn(read, turns)), ...(here.closed === undefined ? [] : [here.closed])],
+    merged: [...elsewhere(kept.merged), ...(here.merged === undefined ? [] : [here.merged])],
+    closed: [...elsewhere(kept.closed), ...(here.closed === undefined ? [] : [here.closed])],
+    opened: [...elsewhere(kept.opened), ...(here.opened === undefined ? [] : [here.opened])],
   };
 };
 
@@ -340,33 +355,40 @@ const keptOf = (
  * `keptOf` gives each target's: the kept targets' in the order they were
  * first kept, then those found. A read kept in a conversation stays while
  * the pane's state does, as that conversation may be resumed, so at most
- * one merge and one other final status are kept of each target for each
- * conversation that read it.
+ * one merge, one other final status and one open status are kept of each
+ * target for each conversation that read it.
  */
 export const withKept = (kept: Kept, reads: readonly StatusRead[], over: readonly string[]): Kept => {
   const turns = new Set(over);
   const places = new Map(over.map((id, place) => [id, place] as const));
-  const found = statusesOf(SPEC.item, reads).known;
+  const found = statusesOf(SPEC.item, reads, over).known;
   const merged = groupedBy(kept.merged.map((read) => [read.target, read] as const));
   const closed = groupedBy(kept.closed.map((read) => [read.target, read] as const));
-  const targets = [...new Set([...kept.merged, ...kept.closed].map((read) => read.target).concat([...found.keys()]))];
-  const each = targets.map((target) => keptOf(merged.get(target) ?? [], closed.get(target) ?? [], found.get(target), turns, places));
+  const opened = groupedBy(kept.opened.map((read) => [read.target, read] as const));
+  const targets = [...new Set([...kept.merged, ...kept.closed, ...kept.opened].map((read) => read.target).concat([...found.keys()]))];
+  const each = targets.map((target) =>
+    keptOf({ merged: merged.get(target) ?? [], closed: closed.get(target) ?? [], opened: opened.get(target) ?? [] }, found.get(target), turns, places),
+  );
 
-  return { merged: each.flatMap((one) => one.merged), closed: each.flatMap((one) => one.closed) };
+  return { merged: each.flatMap((one) => one.merged), closed: each.flatMap((one) => one.closed), opened: each.flatMap((one) => one.opened) };
 };
 
 /**
  * The reads the fold takes over the turns `over`, as the pane's facet
  * tree passes them to `foldStatuses` from the state after the refresh's
- * `statuses-found` step: each read kept in that conversation, with its
- * first stamp, and those of `reads` of a target it keeps none of, such as
- * an open pull request's. A read kept in another conversation, which the
- * fold would drop, its stamp naming no turn the log holds, isn't passed,
- * as the fold takes one read of each target.
+ * `statuses-found` step: of each target kept in that conversation, its
+ * merge, else its closed read, else its open read, each with its first
+ * stamp, a closed read being stamped no earlier than the open one kept;
+ * and those of `reads` of a target it keeps none of. A read kept in
+ * another conversation, which the fold would drop, its stamp naming no
+ * turn the log holds, isn't passed, as the fold takes one read of each
+ * target.
  */
 export const foldedReads = (state: PaneState, reads: readonly StatusRead[], over: readonly string[]): readonly StatusRead[] => {
   const turns = new Set(over);
-  const here = [...state.merged, ...state.closed].filter((read) => standsIn(read, turns));
+  const here = [...state.merged, ...state.closed, ...state.opened]
+    .filter((read) => standsIn(read, turns))
+    .filter((read, n, all) => all.findIndex((other) => other.target === read.target) === n);
   const kept = new Set(here.map((read) => read.target));
 
   return [...here, ...reads.filter((read) => !kept.has(read.target))];

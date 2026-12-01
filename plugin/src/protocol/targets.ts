@@ -206,9 +206,19 @@ export const statusRule = (model: ItemShape, target: string, status: string): Ta
   return Object.hasOwn(statuses, status) ? statuses[status] : undefined;
 };
 
-/** Whether a status of a target's type is final: closed, so it never reopens. */
+/** Whether a status of a target's type is final: closed, so it stays once given but for a status that undoes it. */
 export const isFinal = (model: ItemShape, target: string, status: string): boolean =>
   statusRule(model, target, status)?.category === CLOSED;
+
+/** Whether `status`, reported after `undone`, undoes it, by `undone`'s `undone-by`: another status of the target's type that it names. */
+export const undoes = (model: ItemShape, target: string, status: string, undone: string): boolean =>
+  status !== undone &&
+  statusRule(model, target, status) !== undefined &&
+  (statusRule(model, target, undone)?.["undone-by"] ?? []).includes(status);
+
+/** Whether a target that holds `now` keeps it once `status` is reported: `now` is final and `status` doesn't undo it. */
+export const keeps = (model: ItemShape, target: string, now: string, status: string): boolean =>
+  isFinal(model, target, now) && !undoes(model, target, status, now);
 
 /** Where a status stands among its type's statuses, in the model's order; past them all for one its type doesn't hold. */
 export const statusRank = (model: ItemShape, target: string, status: string): number => {

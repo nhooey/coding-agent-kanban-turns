@@ -3,12 +3,12 @@ import { expect } from "expect";
 
 import {
   acceptedCount,
-  actedKey,
   boardAccepted,
   boardItems,
   boardRefused,
   boardStatuses,
   emptyBoard,
+  hasActed,
   hasLinkers,
   isTurnEnd,
   itemAt,
@@ -18,9 +18,13 @@ import {
   namingOf,
   refusedCount,
   touchesOf,
+  watchClosedOf,
   withAccepted,
+  withActed,
   withItem,
   withRefused,
+  withWatchClosed,
+  withoutActed,
 } from "../../../src/items/board.ts";
 import type { Item } from "../../../src/protocol/item-model.ts";
 import { boardOf } from "../../fixtures/boards.ts";
@@ -40,7 +44,7 @@ const itemWith = (id: number, links: Item["links"] = []): Item => ({
 });
 
 describe("emptyBoard", () => {
-  test("holds no items, no accepted or refused events, no target's status, none acted, and empty indexes", () => {
+  test("holds no items, no accepted or refused events, no target's status, none acted or closed by a watch rule, and empty indexes", () => {
     const board = emptyBoard();
 
     expect([
@@ -49,11 +53,29 @@ describe("emptyBoard", () => {
       boardRefused(board),
       board.statuses.size,
       board.acted.size,
+      board.watchClosed.size,
       board.linkers.size,
       board.touched.size,
       board.named.size,
       board.itemless.size,
-    ]).toEqual([[], [], [], 0, 0, 0, 0, 0, 0]);
+    ]).toEqual([[], [], [], 0, 0, 0, 0, 0, 0, 0]);
+  });
+});
+
+describe("withWatchClosed", () => {
+  test("keeps how a watch rule last closed an item, in place of any earlier, read back by its id, and leaves the board it was given as it was", () => {
+    const dropped = { from: "active", resolution: { outcome: "dropped" as const, by: "external:github", in: FIRST } };
+    const done = { from: "open", resolution: { outcome: "done" as const, by: "external:github", in: SECOND } };
+    const once = withWatchClosed(emptyBoard(), 1, dropped);
+    const twice = withWatchClosed(once, 1, done);
+
+    expect([watchClosedOf(once, 1), watchClosedOf(twice, 1), watchClosedOf(twice, 2), watchClosedOf(emptyBoard(), 1)]).toEqual([
+      dropped,
+      done,
+      undefined,
+      undefined,
+    ]);
+    expect(twice.watchClosed.size).toBe(1);
   });
 });
 
@@ -171,16 +193,23 @@ describe("withAccepted and withRefused", () => {
   });
 });
 
-describe("actedKey", () => {
-  test("keys an item and a target apart from any other pair, whatever the target holds", () => {
+describe("withActed, hasActed and withoutActed", () => {
+  test("mark an item and a target apart from any other pair, whatever the target holds, and take a target's marks off for every item, the others' left", () => {
     const pairs = [
       [1, "github:o/r#1"],
       [11, "github:o/r#1"],
       [1, "1 github:o/r#1"],
       [1, '"],[2,"x'],
     ] as const;
+    const marked = pairs.reduce((board, [id, target]) => withActed(board, id, target), emptyBoard());
+    const unmarked = withoutActed(marked, "github:o/r#1");
+    const asked = (board: typeof marked) => [...pairs, [2, "github:o/r#1"] as const].map(([id, target]) => hasActed(board, id, target));
 
-    expect(new Set(pairs.map(([id, target]) => actedKey(id, target))).size).toBe(pairs.length);
+    expect(asked(emptyBoard())).toEqual([false, false, false, false, false]);
+    expect(asked(marked)).toEqual([true, true, true, true, false]);
+    expect(asked(unmarked)).toEqual([false, false, true, true, false]);
+    expect(withoutActed(unmarked, "github:o/r#1")).toBe(unmarked);
+    expect(asked(withActed(marked, 1, "github:o/r#1"))).toEqual(asked(marked));
   });
 });
 

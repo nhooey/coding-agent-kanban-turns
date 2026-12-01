@@ -1,0 +1,61 @@
+title: >-
+  An observation that a pull request closed drops the review about it, by
+  the github target's watch rule; a later observation that it's open again
+  undoes the close, by the closed status's undone-by, and opens the review
+  again as it stood before the drop, with no resolution, as the observer
+  dropped it and nothing has closed it since
+example: false
+turns:
+  - id: a0000001
+    prompt: Put up the pull request for me to look over.
+    events:
+      - verb: raise
+        by: agent:main
+        args:
+          preset: review
+          summary: Look over the loader's pull request
+          links: [{ rel: about, to: "github:example/kanban#21" }]
+        evidence: call-1
+    replies:
+      - text: "\
+          The pull request is up.\n"
+        lint: []
+        turn-end-lints: false
+  - id: a0000002
+    prompt: Carry on.
+    events:
+      - verb: observe
+        by: external:github
+        args: { target: "github:example/kanban#21", status: closed }
+        evidence: gh-read-1
+    replies:
+      - text: "\
+          GitHub says the pull request closed.\n"
+        lint: []
+        turn-end-lints: false
+  - id: a0000003
+    prompt: I reopened it.
+    events:
+      - verb: observe
+        by: external:github
+        args: { target: "github:example/kanban#21", status: open }
+        evidence: gh-read-2
+    replies:
+      - text: "\
+          GitHub says the pull request is open again.\n"
+        lint: []
+        turn-end-lints: false
+expect:
+  open: []
+  outstanding: []
+  counts: ""
+  items:
+    - id: 1
+      kind: task
+      preset: review
+      summary: Look over the loader's pull request
+      raised-by: agent:main
+      raised-in: a0000001
+      owner: user
+      state: open
+      links: [{ rel: about, to: "github:example/kanban#21" }]

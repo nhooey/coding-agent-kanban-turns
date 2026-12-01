@@ -18,6 +18,7 @@ import {
   formTokens,
   isFinal,
   isReport,
+  keeps,
   observation,
   observerOf,
   partsOf,
@@ -32,6 +33,7 @@ import {
   typeOf,
   typesOf,
   unblockedThrough,
+  undoes,
   watchRuleOf,
 } from "../../../src/protocol/targets.ts";
 import type { ItemShape } from "../../../types/index.d.ts";
@@ -152,6 +154,24 @@ describe("a target's statuses", () => {
     expect([statusRank(MODEL, "github:o/r#1", "open"), statusRank(MODEL, "github:o/r#1", "closed"), statusRank(MODEL, "github:o/r#1", "x")]).toEqual([
       0, 2, 3,
     ]);
+  });
+
+  test("a closed pull request is undone by an open or a merged one, which it gives way to; a merge and a finished shell by nothing", () => {
+    const PR = "github:o/r#1";
+    const pairs = [
+      ["open", "closed"],
+      ["merged", "closed"],
+      ["closed", "closed"],
+      ["running", "closed"],
+      ["open", "merged"],
+      ["closed", "merged"],
+      ["closed", "open"],
+    ] as const;
+
+    expect(pairs.map(([status, undone]) => undoes(MODEL, PR, status, undone))).toEqual([true, true, false, false, false, false, false]);
+    expect(undoes(MODEL, "shell:b", "running", "completed")).toBe(false);
+    expect(pairs.map(([status, now]) => keeps(MODEL, PR, now, status))).toEqual([false, false, true, true, true, true, false]);
+    expect([keeps(MODEL, "shell:b", "completed", "running"), keeps(MODEL, "shell:b", "running", "completed")]).toEqual([true, false]);
   });
 
   test("of the spec are the node's table: a merged pull request resolves a review as done, a closed one as dropped, a finished shell unblocks", () => {

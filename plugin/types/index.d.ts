@@ -319,16 +319,18 @@ export type SettingsState = Readonly<
  * said; the refresh; the raised items; the answers Submit holds Done; the
  * reads of the pull requests the github target's reader found merged, the
  * one state the count line settles on, as a merge never reopens, so none
- * is asked about again while its read stands in the turns read, each as
- * it was first read, with its turn and stamp, so it folds again as it did;
- * the reads it found in another final status, such as closed, each its
- * target's first of that status, which the fold alone takes, let go once
- * the target reads open again; each of these kept for each target and
- * conversation that read it; what the pane says of the pull requests
- * whose status couldn't be read, empty when every one asked was; the
- * skill's count line, empty when nothing is open; and the settings. A
- * pull request found closed, or open, is asked about again at each
- * refresh.
+ * is asked about again while its read stands in the turns read, each the
+ * earliest stamped of its target's merges, with its turn and stamp, so it
+ * folds again as it did; the reads it found in another final status, such
+ * as closed, each its target's earliest stamped of that status, which the
+ * fold alone takes, let go once the target reads open again, by a read
+ * stamped no earlier; the latest-stamped read it found open, which a final
+ * read stamped before it and undone by it can't stand against; each of
+ * these kept for each target and conversation that read it; what the pane
+ * says of the pull requests whose status couldn't be read, empty when
+ * every one asked was; the skill's count line, empty when nothing is open;
+ * and the settings. A pull request found closed, or open, is asked about
+ * again at each refresh.
  */
 export type PaneState = Readonly<{
   presses: number;
@@ -340,6 +342,7 @@ export type PaneState = Readonly<{
   sent: readonly Held[];
   merged: readonly KnownRead[];
   closed: readonly KnownRead[];
+  opened: readonly KnownRead[];
   unread: string;
   counts: string;
   settings: SettingsState;
@@ -404,10 +407,12 @@ export type EventRule = Readonly<{
 
 /**
  * A status a link target's source may report: its category, a closed one
- * final; the words its source says it by; and its watch rule: whether it
- * unblocks the items blocked by the target, whether the status clause
- * warns of it, and the outcome it resolves the items of `preset` that
- * link to the target by `rel` with.
+ * final but for the statuses `undone-by` names; the words its source says
+ * it by; and its watch rule: whether it unblocks the items blocked by the
+ * target, whether the status clause warns of it, and the outcome it
+ * resolves the items of `preset` that link to the target by `rel` with.
+ * A status `undone-by` names, reported after it, takes its place and
+ * opens again the items it resolved.
  */
 export type TargetStatus = Readonly<{
   category: string;
@@ -415,6 +420,7 @@ export type TargetStatus = Readonly<{
   unblocks?: boolean;
   warns?: boolean;
   resolves?: Readonly<{ rel: string; outcome: string; preset: string }>;
+  "undone-by"?: readonly string[];
 }>;
 
 /** A type of link target that's no item: its class, its form, what reports it, and its statuses. */

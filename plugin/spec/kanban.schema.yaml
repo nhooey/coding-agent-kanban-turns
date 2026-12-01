@@ -335,6 +335,13 @@ definitions:
           rel: { $ref: "#/definitions/item-name" }
           outcome: { $ref: "#/definitions/item-name" }
           preset: { $ref: "#/definitions/item-name" }
+      # The other statuses of its type that, reported after it, take its
+      # place and open again the items it resolved; only on a closed one.
+      undone-by:
+        type: array
+        items: { $ref: "#/definitions/item-name" }
+        minItems: 1
+        uniqueItems: true
   # A type of link target that's no item: what it is, its shape, what
   # reports it, and its statuses.
   target:

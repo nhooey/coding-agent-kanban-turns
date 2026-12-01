@@ -14,7 +14,7 @@ import { boardAccepted, boardItems, boardRefused, itemAt } from "../../../src/it
 import type { Board, Entry } from "../../../src/items/board.ts";
 import { derived, silenceOf } from "../../../src/items/derived.ts";
 import { fold, foldStatuses, logOf, whereLogStood } from "../../../src/items/fold.ts";
-import { latestStatuses, statusesOf, unreadText } from "../../../src/items/statuses.ts";
+import { latestStatuses, readPlace, statusesOf, undoneIn, unreadText } from "../../../src/items/statuses.ts";
 import { turnsOf } from "../../../src/harness/claude-code.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import { answeredQuestion } from "../../../src/protocol/targets.ts";
@@ -74,7 +74,7 @@ const read = (status: string, word: string, target = PULL, at?: string, turn: st
 });
 
 /** What the pane keeps before any read. */
-const NOTHING_KEPT = { merged: [], closed: [] };
+const NOTHING_KEPT = { merged: [], closed: [], opened: [] };
 
 /** The first item a board holds; none for no board. */
 const firstItem = <M extends ItemShape>(board: Board<M> | undefined) => (board === undefined ? undefined : itemAt(board, 1));
@@ -246,7 +246,7 @@ describe("a status read live", () => {
       })),
     });
     const run = ({ log, reads }: ReturnType<typeof sized>) => foldStatuses(MODEL, log, statusesOf(MODEL, reads).known);
-    const grew = growth(run, sized, 400, { repeats: 4 });
+    const grew = growth(run, sized, 400, { repeats: 8 });
 
     expect(boardItems(run(sized(4))).map((item) => item.state)).toEqual(["open", "closed", "open", "closed"]);
     expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
@@ -449,26 +449,28 @@ describe("a status resolves an item once", () => {
     const reads = [read("merged", "MERGED"), read("closed", "CLOSED", "github:o/r#2"), { target: "github:o/r#3", by: GITHUB, unreadable: "x" } as StatusRead];
     const kept = withKept(NOTHING_KEPT, reads, TURNS);
 
-    expect(kept).toEqual({ merged: [reads[0]], closed: [reads[1]] });
+    expect(kept).toEqual({ merged: [reads[0]], closed: [reads[1]], opened: [] });
     expect(boardItems(withLive(log, [...kept.merged, ...kept.closed]))).toEqual(boardItems(withLive(log, reads.slice(0, 2))));
   });
 });
 
+/** A refresh's read of the pull request, in `turn`, stamped where the log held `held` of that turn's entries. */
+const refreshed = (status: string, word: string, turn: string, held: number): StatusRead => ({
+  ...read(status, word, PULL, undefined, turn),
+  stood: { in: turn, held },
+});
+
+/** The pane after each refresh's reads over the turns `over`, and the board the fold gives the log with what the pane passes it. */
+const refreshes = (log: readonly Entry[], reads: readonly StatusRead[], model: ItemShape = MODEL, over: readonly string[] = TURNS) =>
+  reads.reduce<readonly Readonly<{ state: PaneState; board: ReturnType<typeof withLive> }>[]>((sofar, each) => {
+    const state = step(sofar.at(-1)?.state ?? INITIAL_PANE, { type: "statuses-found", reads: [each], over }).state;
+
+    return [...sofar, { state, board: withLive(log, foldedReads(state, [each], over), model) }];
+  }, []);
+
 describe("a closed pull request the pane keeps for the fold", () => {
   const reopen = (turn: string) => event("reopen", "user", { item: 1, in: turn });
   const ALL = TURNS;
-  /** A refresh's read of the pull request, in `turn`, stamped where the log held `held` of that turn's entries. */
-  const refreshed = (status: string, word: string, turn: string, held: number): StatusRead => ({
-    ...read(status, word, PULL, undefined, turn),
-    stood: { in: turn, held },
-  });
-  /** The pane after each refresh's reads, and the board the fold gives the log with what the pane passes it. */
-  const refreshes = (log: readonly Entry[], reads: readonly StatusRead[], model: ItemShape = MODEL) =>
-    reads.reduce<readonly Readonly<{ state: PaneState; board: ReturnType<typeof withLive> }>[]>((sofar, each) => {
-      const state = step(sofar.at(-1)?.state ?? INITIAL_PANE, { type: "statuses-found", reads: [each], over: ALL }).state;
-
-      return [...sofar, { state, board: withLive(log, foldedReads(state, [each], ALL), model) }];
-    }, []);
   const log: readonly Entry[] = [review(), end(FIRST), end(SECOND), reopen(THIRD), end(THIRD), end(FOURTH)];
 
   test("drops the review once, and the user's reopen after it holds across two more refreshes, the resolution's turn the first read's", () => {
@@ -524,6 +526,432 @@ describe("a closed pull request the pane keeps for the fold", () => {
 
     expect(steps.map(({ state }) => state.closed)).toEqual(Array.from({ length: 3 }, () => [refreshed("closed", "CLOSED", SECOND, 0)]));
     expect(steps.map(({ board }) => boardItems(board)[0]?.state)).toEqual(["open", "open", "open"]);
+  });
+});
+
+describe("a pull request read open after it closed", () => {
+  const reopen = (item: number, turn: string) => event("reopen", "user", { item, in: turn });
+  const resolve = (item: number, turn: string, outcome: string) => event("resolve", "user", { item, in: turn, args: { outcome } });
+  const reported = (status: string, turn: string, evidence = "record-1") => observe(PULL, status, { by: GITHUB, in: turn, evidence });
+  const closed = reported("closed", SECOND);
+
+  test("opens again, by the observer, the review the close dropped, as it stood before the close, and the target reads open", () => {
+    const log: readonly Entry[] = [review(), end(FIRST), closed, end(SECOND), reported("open", THIRD)];
+    const started: readonly Entry[] = [review(), event("start", "user", { item: 1 }), end(FIRST), closed, end(SECOND), reported("open", THIRD)];
+    const board = fold(MODEL, log);
+
+    expect(firstItem(fold(MODEL, log.slice(0, 4)))).toMatchObject({ state: "closed", resolution: { outcome: "dropped", by: GITHUB } });
+    expect(firstItem(board)).toEqual(firstItem(fold(MODEL, [review()])));
+    expect(boardAccepted(board).at(-1)).toMatchObject({ event: { verb: "observe", by: GITHUB }, item: 1 });
+    expect(latestStatuses(MODEL, board)).toEqual(new Map([[PULL, "open"]]));
+    expect(boardRefused(board)).toEqual([]);
+    expect(firstItem(fold(MODEL, started))?.state).toBe("active");
+  });
+
+  test("a later close drops it again, and a later merge resolves it as done, as a merge read straight after the close does", () => {
+    const base: readonly Entry[] = [review(), end(FIRST), closed, end(SECOND), reported("open", THIRD), end(THIRD)];
+    const again = fold(MODEL, [...base, reported("closed", FOURTH, "record-4")]);
+    const merged = fold(MODEL, [...base, reported("merged", FOURTH, "record-4")]);
+    const straight = fold(MODEL, [review(), end(FIRST), closed, end(SECOND), reported("merged", THIRD, "record-3")]);
+
+    expect(firstItem(again)).toMatchObject({ state: "closed", resolution: { outcome: "dropped", by: GITHUB, in: FOURTH, evidence: "record-4" } });
+    expect(firstItem(merged)).toMatchObject({ state: "closed", resolution: { outcome: "done", by: GITHUB, in: FOURTH, evidence: "record-4" } });
+    expect(firstItem(straight)).toMatchObject({ state: "closed", resolution: { outcome: "done", by: GITHUB, in: THIRD, evidence: "record-3" } });
+    expect(latestStatuses(MODEL, straight)).toEqual(new Map([[PULL, "merged"]]));
+  });
+
+  test("a merge is final: read open or closed after it, the review stays done and the target merged", () => {
+    const log: readonly Entry[] = [review(), end(FIRST), closed, reported("merged", SECOND), end(SECOND), reported("open", THIRD), reported("closed", THIRD)];
+    const board = fold(MODEL, log);
+
+    expect(firstItem(board)).toMatchObject({ state: "closed", resolution: { outcome: "done", by: GITHUB, in: SECOND } });
+    expect(latestStatuses(MODEL, board)).toEqual(new Map([[PULL, "merged"]]));
+  });
+
+  test("the person's own acts win: a review the person opened again stays as it is, one the person closed after the drop stays the person's, whatever its outcome, and one left dropped opens again", () => {
+    const log: readonly Entry[] = [
+      review(),
+      review(),
+      review(),
+      review(),
+      end(FIRST),
+      closed,
+      end(SECOND),
+      reopen(2, THIRD),
+      reopen(3, THIRD),
+      resolve(3, THIRD, "done"),
+      reopen(4, THIRD),
+      resolve(4, THIRD, "dropped"),
+      end(THIRD),
+      reported("open", FOURTH),
+    ];
+    const board = fold(MODEL, log);
+    const before = fold(MODEL, log.slice(0, -1));
+
+    expect(boardItems(board).map((item) => [item.state, item.resolution?.outcome, item.resolution?.by])).toEqual([
+      ["open", undefined, undefined],
+      ["open", undefined, undefined],
+      ["closed", "done", "user"],
+      ["closed", "dropped", "user"],
+    ]);
+    expect([2, 3, 4].map((id) => itemAt(board, id))).toEqual([2, 3, 4].map((id) => itemAt(before, id)));
+    expect(boardRefused(board)).toEqual([]);
+  });
+
+  test("opens again a review raised about the pull request once known closed, and one about two closed ones once either reads open, as the reads live do", () => {
+    const raisedLater = event("raise", AGENT, { in: SECOND, args: { preset: "review", summary: "Look it over", links: [{ rel: "about", to: PULL }] } });
+    const known = fold(MODEL, [reported("closed", FIRST), end(FIRST), raisedLater, end(SECOND), reported("open", THIRD)]);
+    const OTHER = "github:o/r#2";
+    const both: readonly Entry[] = [
+      reviewOf([PULL, OTHER]),
+      end(FIRST),
+      reported("closed", SECOND, "gh api graphql"),
+      observe(OTHER, "closed", { by: GITHUB, in: SECOND, evidence: "gh api graphql" }),
+      end(SECOND),
+    ];
+    const reopened = fold(MODEL, [...both, observe(OTHER, "open", { by: GITHUB, in: THIRD, evidence: "gh api graphql" })]);
+    const live = withLive([reviewOf([PULL, OTHER]), end(FIRST), end(SECOND)], [read("closed", "CLOSED"), read("open", "OPEN", OTHER, undefined, THIRD)]);
+
+    expect(firstItem(fold(MODEL, both))).toMatchObject({ state: "closed", resolution: { outcome: "dropped", by: GITHUB } });
+    expect(firstItem(known)).toMatchObject({ state: "open", "raised-in": SECOND });
+    expect(firstItem(known)?.resolution).toBeUndefined();
+    expect(firstItem(reopened)?.state).toBe("open");
+    expect(boardItems(reopened)).toEqual(boardItems(live));
+  });
+
+  test("lets the status that closes or merges it later act again on a review whose link to it was taken off and added back after the open read, as the read live does", () => {
+    const FIFTH = "a0000005";
+    const relink = (turn: string, remove: boolean) =>
+      event("link", AGENT, { item: 1, in: turn, args: { link: { rel: "about", to: PULL, ...(remove ? { remove } : {}) } } });
+    const told = (status: string) => {
+      const log: readonly Entry[] = [
+        reviewOf([PULL, "branch:x"]),
+        end(FIRST),
+        reported("closed", SECOND, "gh api graphql"),
+        end(SECOND),
+        reported("open", THIRD, "gh api graphql"),
+        relink(THIRD, true),
+        end(THIRD),
+        reported(status, FOURTH, "gh api graphql"),
+        end(FOURTH),
+        relink(FIFTH, false),
+      ];
+      const plain = log.filter((entry) => !("verb" in entry && entry.verb === "observe"));
+      const live = withLive(plain, [{ ...read(status, WORDS[status] ?? "", PULL, undefined, FOURTH), stood: { in: FOURTH, held: 0 } }]);
+
+      return { logged: fold(MODEL, log), live };
+    };
+    const merged = told("merged");
+    const closedAgain = told("closed");
+
+    expect(firstItem(merged.logged)).toMatchObject({ state: "closed", resolution: { outcome: "done", by: GITHUB, in: FIFTH } });
+    expect(firstItem(closedAgain.logged)).toMatchObject({ state: "closed", resolution: { outcome: "dropped", by: GITHUB, in: FIFTH } });
+    expect([boardItems(merged.live), boardItems(closedAgain.live)]).toEqual([boardItems(merged.logged), boardItems(closedAgain.logged)]);
+    expect([boardRefused(merged.logged), boardRefused(closedAgain.logged)]).toEqual([[], []]);
+  });
+
+  test("read live: an open read stamped before the kept closed one opens nothing again; one stamped after does, as the same reads in the log do", () => {
+    const log: readonly Entry[] = [review(), end(FIRST), end(SECOND), end(THIRD), end(FOURTH)];
+    const slow = refreshes(log, [refreshed("closed", "CLOSED", THIRD, 0), refreshed("open", "OPEN", SECOND, 0)]);
+    const later = refreshes(log, [refreshed("closed", "CLOSED", SECOND, 0), refreshed("open", "OPEN", THIRD, 0)]);
+    const logged = (first: string, second: string) =>
+      fold(MODEL, [review(), end(FIRST), reported(first, SECOND, "gh api graphql"), end(SECOND), reported(second, THIRD, "gh api graphql"), end(THIRD), end(FOURTH)]);
+
+    expect(slow.map(({ board }) => firstItem(board)?.state)).toEqual(["closed", "closed"]);
+    expect(firstItem(slow.at(-1)?.board)).toEqual(firstItem(logged("open", "closed")));
+    expect(later.map(({ board }) => firstItem(board)?.state)).toEqual(["closed", "open"]);
+    expect(firstItem(later.at(-1)?.board)).toEqual(firstItem(logged("closed", "open")));
+  });
+
+  test("read live: a closed read stamped before an open one the pane holds, as a slow answer to an earlier ask is, keeps nothing, so the review stays open, as the same reads in the log leave it", () => {
+    const log: readonly Entry[] = [review(), end(FIRST), end(SECOND), end(THIRD), end(FOURTH)];
+    const slowClose: StatusRead = { ...read("closed", "CLOSED", PULL, undefined, FOURTH), stood: { in: SECOND, held: 0 } };
+    const steps = refreshes(log, [refreshed("open", "OPEN", SECOND, 0), refreshed("open", "OPEN", THIRD, 0), slowClose]);
+    const logged = fold(MODEL, [
+      review(),
+      end(FIRST),
+      reported("open", SECOND, "gh api graphql"),
+      reported("closed", SECOND, "gh api graphql"),
+      end(SECOND),
+      reported("open", THIRD, "gh api graphql"),
+      end(THIRD),
+      end(FOURTH),
+    ]);
+
+    expect(steps.map(({ board }) => firstItem(board)?.state)).toEqual(["open", "open", "open"]);
+    expect(steps.at(-1)?.state).toMatchObject({ closed: [], opened: [refreshed("open", "OPEN", THIRD, 0)] });
+    expect(boardItems(steps.at(-1)?.board ?? fold(MODEL, []))).toEqual(boardItems(logged));
+  });
+
+  test("places a read as the fold steps it in: stamped, after the entries its stamp held; unstamped, after its turn's every entry, or after every turn; stamped in a turn not among them, nowhere", () => {
+    const places = new Map(TURNS.map((id, place) => [id, place] as const));
+    const closed: KnownRead = { target: PULL, by: GITHUB, status: "closed", word: "CLOSED", evidence: "gh api graphql" };
+
+    expect([
+      readPlace({ ...closed, in: SECOND, stood: { in: SECOND, held: 2 } }, places),
+      readPlace({ ...closed, in: SECOND, stood: { in: "z0000009", held: 0 } }, places),
+      readPlace({ ...closed, in: THIRD }, places),
+      readPlace({ ...closed, in: "z0000009" }, places),
+      readPlace(closed, places),
+    ]).toEqual([[1, 2], undefined, [2, Number.POSITIVE_INFINITY], [TURNS.length, Number.POSITIVE_INFINITY], [TURNS.length, Number.POSITIVE_INFINITY]]);
+  });
+
+  test("read in one batch, stamped, unstamped and unplaced reads of one target stand the same whatever order they came in", () => {
+    const reads: readonly StatusRead[] = [
+      { ...read("closed", "CLOSED"), stood: { in: SECOND, held: 0 } },
+      { ...read("open", "OPEN"), in: SECOND },
+      { ...read("closed", "CLOSED", PULL, undefined, "z0000009") },
+      { ...read("open", "OPEN"), stood: { in: "z0000009", held: 0 } },
+      { ...read("open", "OPEN"), stood: { in: THIRD, held: 1 } },
+    ];
+    const first = statusesOf(MODEL, reads, TURNS).known.get(PULL);
+
+    fc.assert(
+      fc.property(fc.shuffledSubarray([...reads], { minLength: reads.length }), (shuffled) => {
+        expect(statusesOf(MODEL, shuffled, TURNS).known.get(PULL)).toEqual(first);
+      }),
+    );
+  });
+
+  test("read in one batch, a closed and an open read stand in the order their stamps place them: the open one stamped after undoes the close, one stamped before doesn't, and a merge stays", () => {
+    const stamped = (status: string, turn: string): StatusRead => ({ ...refreshed(status, WORDS[status] ?? "", turn, 0), in: FOURTH });
+    const standing = (reads: readonly StatusRead[]) => statusesOf(MODEL, reads, TURNS).known.get(PULL)?.status;
+
+    expect([
+      standing([stamped("closed", SECOND), stamped("open", THIRD)]),
+      standing([stamped("open", THIRD), stamped("closed", SECOND)]),
+      standing([stamped("open", SECOND), stamped("closed", THIRD)]),
+      standing([stamped("merged", SECOND), stamped("open", THIRD)]),
+      standing([stamped("open", THIRD), stamped("closed", SECOND), stamped("merged", FIRST)]),
+    ]).toEqual(["open", "open", "closed", "merged", "merged"]);
+  });
+});
+
+/** A pull request's status as a read gives it, with the word `gh` says it by. */
+const WORDS: Readonly<Record<string, string>> = { open: "OPEN", closed: "CLOSED", merged: "MERGED" };
+
+/**
+ * One step of a pull request's story, each in a turn of its own: a read of
+ * its status, stamped `slow` turns before the turn it came in, as a slow
+ * answer to an earlier ask is; or the person's act on the review, a resolve
+ * with `outcome` where it's open and a reopen where it's closed, as the
+ * person acts only on what the board shows.
+ */
+type Story = Readonly<{ status: string; slow: number } | { outcome: string }>;
+
+/** A step of a story placed in the log: its turn, the turn its stamp names, and where it came among the steps. */
+type Placed = Readonly<{ story: Story; turn: number; stamp: number; came: number }>;
+
+/** What the oracle says of the review: the pull request's status as the log has it, and the review's state and resolution. */
+type Told = Readonly<{ status?: string; open: boolean; outcome?: string; by?: string }>;
+
+/**
+ * The oracle: the review after one step, in log order. A status read
+ * again, or any after a merge, changes nothing; another undoes a close,
+ * opening the review again where the close's drop still stands, then a
+ * close drops an open review and a merge resolves it as done. The person
+ * resolves an open review and opens a closed one again.
+ */
+const told = (sofar: Told, story: Story): Told => {
+  const undone =
+    "status" in story && sofar.status === "closed" && story.status !== "closed" && sofar.outcome === "dropped" && sofar.by === GITHUB
+      ? { open: true }
+      : { open: sofar.open, ...(sofar.outcome === undefined ? {} : { outcome: sofar.outcome, by: sofar.by }) };
+  const outcome = "status" in story ? ({ closed: "dropped", merged: "done" } as Readonly<Record<string, string>>)[story.status] : undefined;
+
+  return "outcome" in story
+    ? sofar.open
+      ? { ...sofar, open: false, outcome: story.outcome, by: "user" }
+      : { ...(sofar.status === undefined ? {} : { status: sofar.status }), open: true }
+    : sofar.status === "merged" || sofar.status === story.status
+      ? sofar
+      : {
+          status: story.status,
+          ...(undone.open && outcome !== undefined ? { open: false, outcome, by: GITHUB } : undone),
+        };
+};
+
+/** The turn a story's step `came` is stamped in: its own, or `slow` turns before it, never before the first after the review's. */
+const stampOf = (each: Story, came: number): number => ("slow" in each ? Math.max(came + 1 - each.slow, 1) : came + 1);
+
+/**
+ * The class of a torn story, one that holds an open read stamped between
+ * two closes, the later of which the pane dropped as a repeat: the open
+ * read came after both closes and after no merge, one close stamped no
+ * later than it and the other later, and no read came between the two
+ * closes that lets go of the earlier-stamped one, a merge or an open read
+ * stamped no earlier than it. The pane keeps one close of the two alone,
+ * the earlier stamped, so the open read lets it go and the later close with
+ * it, and the review folds open live, where the log drops it again at the
+ * later close, after the open. Of these:
+ * - `both`: no act of the person's comes after the earliest-stamped close
+ *   before the open read. They fold apart at the base the branch started
+ *   from too, whose pane let go of the close as here, while its log kept
+ *   the first drop. Smallest: `[closed, closed, open slow 2]`, the log
+ *   dropping the review in turn 2, and in turn 1 at the base, live leaving
+ *   it open at both.
+ * - `here`: an act of the person's comes after it, so at the base, where a
+ *   close stayed once given, the log mostly left the review as the person
+ *   did, as live did. Smallest: `[closed, the person reopens, closed, open
+ *   slow 2]`, the log dropping the review again in turn 3, live leaving it
+ *   open; at the base both leave it open.
+ * None for any other story. The stories the property draws leave both out;
+ * the pane keeps them as the log has them once its kept reads stand in the
+ * order their stamps place them.
+ */
+const tornClass = (story: readonly Story[]): "both" | "here" | undefined => {
+  const isClose = (step: Story) => "status" in step && step.status === "closed";
+  const lettingGo = (one: number, from: number, to: number) =>
+    story
+      .slice(from + 1, to)
+      .some((between, at) => "status" in between && (between.status === "merged" || (between.status === "open" && stampOf(between, from + 1 + at) >= stampOf(story[one] ?? between, one))));
+  const classes = story.flatMap((each, came) => {
+    const stamp = stampOf(each, came);
+    const closes = story.slice(0, came).flatMap((before, at) => (isClose(before) ? [at] : []));
+    const merged = story.slice(0, came).some((before) => "status" in before && before.status === "merged");
+    const pairs =
+      !("status" in each) || each.status !== "open" || merged
+        ? []
+        : closes.flatMap((one) =>
+            closes
+              .filter((other) => stampOf(story[one] ?? each, one) <= stamp && stampOf(story[other] ?? each, other) > stamp)
+              .filter((other) => !lettingGo(one, Math.min(one, other), Math.max(one, other)))
+              .map(() => one),
+          );
+
+    const firstClose = Math.min(...closes.map((at) => stampOf(story[at] ?? each, at)));
+
+    return pairs.map(() => (story.some((act, at) => "outcome" in act && at + 1 > firstClose) ? ("here" as const) : ("both" as const)));
+  });
+
+  return classes.includes("here") ? "here" : classes[0];
+};
+
+/** Whether a story is torn, of either class `tornClass` names. */
+const isTorn = (story: readonly Story[]): boolean => tornClass(story) !== undefined;
+
+describe("a pull request's story of open, closed and merged reads, with the person's acts between", () => {
+  const storyArb: fc.Arbitrary<readonly Story[]> = fc.array(
+    fc.oneof(
+      fc.record({ status: fc.constantFrom("open", "closed", "merged"), slow: fc.nat({ max: 3 }) }),
+      fc.record({ outcome: fc.constantFrom("done", "dropped") }),
+    ),
+    { minLength: 1, maxLength: 10 },
+  ).filter((story) => !isTorn(story));
+  const turnId = (n: number) => `b${String(n).padStart(7, "0")}`;
+  const resolveIn = (turn: number, outcome: string) => event("resolve", "user", { item: 1, in: turnId(turn), args: { outcome } });
+  const reopenIn = (turn: number) => event("reopen", "user", { item: 1, in: turnId(turn) });
+
+  /** The steps placed: each read stamped no earlier than the first turn after the review's, each in log order, a turn's act before the reads its stamp names, and those in the order they came. */
+  const placed = (story: readonly Story[]): readonly Placed[] =>
+    story
+      .map((each, came) => ({ story: each, turn: came + 1, stamp: stampOf(each, came), came }))
+      .toSorted((one, other) => one.stamp - other.stamp || Number("status" in one.story) - Number("status" in other.story) || one.came - other.came);
+
+  /** The story as the log, the live reads and the oracle see it. */
+  const played = (story: readonly Story[]) => {
+    const ids = Array.from({ length: story.length + 1 }, (_, n) => turnId(n));
+    const inLog = placed(story);
+    const walked = inLog.reduce<Readonly<{ told: Told; acts: ReadonlyMap<number, Entry> }>>(
+      (sofar, each) => ({
+        told: told(sofar.told, each.story),
+        acts:
+          "outcome" in each.story
+            ? new Map([...sofar.acts, [each.came, sofar.told.open ? resolveIn(each.turn, each.story.outcome) : reopenIn(each.turn)]])
+            : sofar.acts,
+      }),
+      { told: { open: true }, acts: new Map() },
+    );
+    const held = (turn: number) => ("outcome" in (story[turn - 1] ?? { status: "" }) ? 1 : 0);
+    const statusOf = (each: Placed) => ("status" in each.story ? each.story.status : "");
+    const readOf = (each: Placed): StatusRead => ({
+      ...read(statusOf(each), WORDS[statusOf(each)] ?? "", PULL, undefined, turnId(each.turn)),
+      stood: { in: turnId(each.stamp), held: held(each.stamp) },
+    });
+    const observed = (each: Placed): Entry => observe(PULL, statusOf(each), { by: GITHUB, in: turnId(each.turn), evidence: "gh api graphql" });
+    const turnEntries = (turn: number, withReads: (each: Placed) => boolean): readonly Entry[] => [
+      ...(turn === 0
+        ? [event("raise", AGENT, { in: turnId(0), args: { preset: "review", summary: "Look it over", links: [{ rel: "about", to: PULL }] } })]
+        : []),
+      ...[...walked.acts].flatMap(([came, act]) => (came + 1 === turn ? [act] : [])),
+      ...inLog.filter((each) => "status" in each.story && each.stamp === turn && withReads(each)).map(observed),
+      end(turnId(turn)),
+    ];
+    const logWith = (withReads: (each: Placed) => boolean): readonly Entry[] => ids.flatMap((_, turn) => turnEntries(turn, withReads));
+    const reads = story.flatMap((_, came) => inLog.filter((each) => each.came === came && "status" in each.story)).map(readOf);
+    const pane = reads.reduce((state, each) => step(state, { type: "statuses-found", reads: [each], over: ids }).state, INITIAL_PANE);
+    const firstMerge = inLog.findIndex((each) => "status" in each.story && each.story.status === "merged");
+
+    return {
+      told: walked.told,
+      logged: fold(MODEL, logWith(() => true)),
+      live: withLive(logWith(() => false), foldedReads(pane, reads.slice(-1), ids)),
+      unmerged: firstMerge < 0 ? undefined : fold(MODEL, logWith((each) => inLog.indexOf(each) <= firstMerge)),
+    };
+  };
+
+  test("the review is as the oracle says, the log and the reads live fold to the same items, and nothing read after a merge changes the review", () => {
+    fc.assert(
+      fc.property(storyArb, (story) => {
+        const { told: expected, logged, live, unmerged } = played(story);
+        const item = firstItem(logged);
+
+        expect([item?.state, item?.resolution?.outcome, item?.resolution?.by]).toEqual([
+          expected.open ? "open" : "closed",
+          expected.outcome,
+          expected.by,
+        ]);
+        expect(boardItems(live)).toEqual(boardItems(logged));
+        expect(unmerged === undefined ? [] : boardItems(unmerged)).toEqual(unmerged === undefined ? [] : boardItems(logged));
+      }),
+    );
+  });
+
+  test("the torn stories the property leaves out: in each class's smallest, live leaves the review open where the log drops it again at the later close", () => {
+    const closed = (slow = 0): Story => ({ status: "closed", slow });
+    const opened = (slow = 0): Story => ({ status: "open", slow });
+    const both = played([closed(), closed(), opened(2)]);
+    const here = played([closed(), { outcome: "done" }, closed(), opened(2)]);
+    const reviewers = [opened(), closed(), opened(2), closed(), opened(2)];
+
+    expect([tornClass([closed(), closed(), opened(2)]), tornClass([closed(), { outcome: "done" }, closed(), opened(2)]), tornClass(reviewers)]).toEqual([
+      "both",
+      "here",
+      "both",
+    ]);
+    expect([tornClass([closed(), opened(), closed(), opened(2)]), tornClass([closed(), closed(), opened(1)]), tornClass([closed(), { status: "merged", slow: 0 }, closed(), opened(2)])]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect([firstItem(both.logged), firstItem(here.logged)]).toMatchObject([
+      { state: "closed", resolution: { outcome: "dropped", in: "b0000002" } },
+      { state: "closed", resolution: { outcome: "dropped", in: "b0000003" } },
+    ]);
+    expect([firstItem(both.live)?.state, firstItem(here.live)?.state]).toEqual(["open", "open"]);
+  });
+
+  test("a person's reopen holds against a repeat close with no open between, and not against a close after the pull request read open again, which is new", () => {
+    const repeat = played([{ status: "closed", slow: 0 }, { outcome: "done" }, { status: "closed", slow: 0 }]);
+    const reopened = played([{ status: "closed", slow: 0 }, { outcome: "done" }, { status: "open", slow: 0 }, { status: "closed", slow: 0 }]);
+
+    expect(firstItem(repeat.logged)).toMatchObject({ state: "open" });
+    expect(firstItem(reopened.logged)).toMatchObject({ state: "closed", resolution: { outcome: "dropped", by: GITHUB, in: "b0000004" } });
+    expect([boardItems(repeat.live), boardItems(reopened.live)]).toEqual([boardItems(repeat.logged), boardItems(reopened.logged)]);
+  });
+
+  test("a story the oracle tells by hand: closed, opened again by the read, closed and opened again by the person, then merged", () => {
+    const { told: expected, logged, live } = played([
+      { status: "closed", slow: 0 },
+      { status: "open", slow: 0 },
+      { status: "closed", slow: 0 },
+      { outcome: "done" },
+      { status: "merged", slow: 0 },
+    ]);
+
+    expect(expected).toEqual({ status: "merged", open: false, outcome: "done", by: GITHUB });
+    expect(firstItem(logged)).toMatchObject({ state: "closed", resolution: { outcome: "done", by: GITHUB } });
+    expect(boardItems(live)).toEqual(boardItems(logged));
   });
 });
 
@@ -675,10 +1103,20 @@ describe("an observation in the log", () => {
     expect(boardRefused(fold(MODEL, [task(), observe(SHELL, "completed", { item: 1 })])).map((refusal) => refusal.reason)).toEqual(["role"]);
   });
 
-  test("a closed status never reopens: the latest status of a target stays the final one once given", () => {
+  test("a closed status no status undoes stays once given; one undone gives way to the status that undoes it, which names it as undone", () => {
     const board = fold(MODEL, [review(), observe(PULL, "merged", { by: GITHUB }), observe("shell:b", "completed"), observe("shell:b", "running")]);
+    const closed = fold(MODEL, [review(), observe(PULL, "closed", { by: GITHUB })]);
+    const given = new Map([[PULL, "open"]]);
 
     expect(latestStatuses(MODEL, board)).toEqual(new Map([[PULL, "merged"], ["shell:b", "completed"]]));
+    expect([latestStatuses(MODEL, closed, given), latestStatuses(MODEL, board, given)]).toEqual([new Map([[PULL, "open"]]), latestStatuses(MODEL, board)]);
+    expect(["open", "merged", "closed", "running"].map((status) => undoneIn(MODEL, closed.statuses, PULL, status))).toEqual([
+      "closed",
+      "closed",
+      undefined,
+      undefined,
+    ]);
+    expect([undoneIn(MODEL, board.statuses, PULL, "open"), undoneIn(MODEL, board.statuses, "github:o/r#9", "open")]).toEqual([undefined, undefined]);
   });
 
   test("the statuses given join the board's own, a final one of the board's kept", () => {

@@ -66,17 +66,17 @@ const noting = atom(
 );
 // The pane's state, one value that `step` moves and `dispatch` alone writes:
 // Submit and the refresh, with the raised items, the answers Submit holds
-// Done, the first reads of the pull requests known merged, and of those
-// read closed for the fold, of each conversation, each with its turn and
-// where the log stood, what of their statuses couldn't be read, and
-// the count line, and the settings, so far. Change the tag when
-// PaneState's fields, or those of a type it holds, Settings' among them,
-// change: it declines what an earlier version stored, which outlives a
-// reload.
+// Done, the first reads of the pull requests known merged, of those read
+// closed for the fold, and the latest of those read open, of each
+// conversation, each with its turn and where the log stood, what of their
+// statuses couldn't be read, and the count line, and the settings, so far.
+// Change the tag when PaneState's fields, or those of a type it holds,
+// Settings' among them, change: it declines what an earlier version
+// stored, which outlives a reload.
 const pane = atom(
   { plugin: "coding-agent-kanban-turns", key: "pane" } as const,
   INITIAL_PANE,
-  { shape: "pane-12" },
+  { shape: "pane-13" },
 );
 
 // What the reply lint found in the main loop's last final response, for the

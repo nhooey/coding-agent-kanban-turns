@@ -689,9 +689,27 @@ const resolvesProblems = (item: ItemShape, name: string, type: TargetType, statu
 };
 
 /**
+ * What's wrong with a status's `undone-by`: the status open, which any
+ * status reported after it replaces already; or a status it names that is
+ * itself or one its type doesn't hold.
+ */
+const undoneByProblems = (name: string, type: TargetType, status: string, rule: TargetStatus): readonly string[] => {
+  const undoers = rule["undone-by"] ?? [];
+
+  return [
+    ...(undoers.length > 0 && rule.category !== CLOSED
+      ? [`the target type ${name}'s status ${status} names the statuses that undo it, yet is open, which any status reported after it replaces`]
+      : []),
+    ...undoers
+      .filter((undoer) => undoer === status || !Object.hasOwn(type.statuses ?? {}, undoer))
+      .map((undoer) => `the target type ${name}'s status ${status} is undone by ${undoer}, which is no other status of its type`),
+  ];
+};
+
+/**
  * What's wrong with a target type's statuses: a watch rule on an open
  * status, which may yet change; a word two statuses read, which would read
- * as either; and what's wrong with each `resolves`.
+ * as either; and what's wrong with each `resolves` and `undone-by`.
  */
 const targetStatusProblems = (item: ItemShape, name: string, type: TargetType): readonly string[] => {
   const statuses = Object.entries(type.statuses ?? {});
@@ -700,11 +718,12 @@ const targetStatusProblems = (item: ItemShape, name: string, type: TargetType): 
   return [
     ...statuses
       .filter(([, rule]) => rule.category !== CLOSED && (rule.unblocks === true || rule.warns === true || rule.resolves !== undefined))
-      .map(([status]) => `the target type ${name}'s status ${status} has a watch rule, yet is open: only a closed status, which never reopens, has one`),
+      .map(([status]) => `the target type ${name}'s status ${status} has a watch rule, yet is open: only a closed status, which stays until a status that undoes it comes, has one`),
     ...[...new Set(words.filter((word, n) => words.indexOf(word) !== n))].map(
       (word) => `the target type ${name} reads ${word} as more than one status`,
     ),
     ...statuses.flatMap(([status, rule]) => resolvesProblems(item, name, type, status, rule)),
+    ...statuses.flatMap(([status, rule]) => undoneByProblems(name, type, status, rule)),
   ];
 };
 
