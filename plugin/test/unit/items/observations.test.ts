@@ -787,30 +787,37 @@ const stampOf = (each: Story, came: number): number => ("slow" in each ? Math.ma
 /**
  * The class of a torn story, one that holds an open read stamped between
  * two closes, the later of which the pane dropped as a repeat: the open
- * read came after both closes and after no merge, one close stamped no
- * later than it and the other later, and no read came between the two
- * closes that lets go of the earlier-stamped one, a merge or an open read
- * stamped no earlier than it. The pane keeps one close of the two alone,
- * the earlier stamped, so the open read lets it go and the later close with
- * it, and the review folds open live, where the log drops it again at the
- * later close, after the open. Of these:
+ * read came after both closes, after no merge and before none; one close
+ * stamped no later than it and the other later; no read came between the
+ * two closes that lets go of the earlier-stamped one, a merge or an open
+ * read stamped no earlier than it; and the review is open just before the
+ * later close, as the log has it. The pane keeps one close of the two
+ * alone, the earlier stamped, so the open read lets it go and the later
+ * close with it, and live leaves the review open where the log drops it
+ * again at the later close, after the open. Of these:
  * - `both`: no act of the person's comes after the earliest-stamped close
- *   before the open read. They fold apart at the base the branch started
- *   from too, whose pane let go of the close as here, while its log kept
- *   the first drop. Smallest: `[closed, closed, open slow 2]`, the log
- *   dropping the review in turn 2, and in turn 1 at the base, live leaving
- *   it open at both.
- * - `here`: an act of the person's comes after it, so at the base, where a
- *   close stayed once given, the log mostly left the review as the person
- *   did, as live did. Smallest: `[closed, the person reopens, closed, open
- *   slow 2]`, the log dropping the review again in turn 3, live leaving it
- *   open; at the base both leave it open.
+ *   before the open read. A fold that held a close final once given would
+ *   fold these apart as well, its pane letting go of the close as here
+ *   while its log would keep the first drop. Smallest: `[closed, closed,
+ *   open slow 2]`, the log dropping the review in turn 2, live leaving it
+ *   open.
+ * - `here`: an act of the person's comes after it, so a fold that held a
+ *   close final once given would mostly leave the review as the person did,
+ *   live and from the log alike. Smallest: `[closed, the person reopens,
+ *   closed, open slow 2]`, the log dropping the review again in turn 3,
+ *   live leaving it open.
  * None for any other story. The stories the property draws leave both out;
  * the pane keeps them as the log has them once its kept reads stand in the
  * order their stamps place them.
  */
 const tornClass = (story: readonly Story[]): "both" | "here" | undefined => {
   const isClose = (step: Story) => "status" in step && step.status === "closed";
+  const isMerge = (step: Story) => "status" in step && step.status === "merged";
+  const inLog = story
+    .map((each, came) => ({ each, came, stamp: stampOf(each, came) }))
+    .toSorted((one, other) => one.stamp - other.stamp || Number("status" in one.each) - Number("status" in other.each) || one.came - other.came);
+  const openBefore = (close: number) =>
+    inLog.slice(0, inLog.findIndex(({ came }) => came === close)).reduce<Told>((sofar, { each }) => told(sofar, each), { open: true }).open;
   const lettingGo = (one: number, from: number, to: number) =>
     story
       .slice(from + 1, to)
@@ -818,17 +825,16 @@ const tornClass = (story: readonly Story[]): "both" | "here" | undefined => {
   const classes = story.flatMap((each, came) => {
     const stamp = stampOf(each, came);
     const closes = story.slice(0, came).flatMap((before, at) => (isClose(before) ? [at] : []));
-    const merged = story.slice(0, came).some((before) => "status" in before && before.status === "merged");
+    const merged = story.slice(0, came).some(isMerge) || story.slice(came + 1).some(isMerge);
     const pairs =
       !("status" in each) || each.status !== "open" || merged
         ? []
         : closes.flatMap((one) =>
             closes
               .filter((other) => stampOf(story[one] ?? each, one) <= stamp && stampOf(story[other] ?? each, other) > stamp)
-              .filter((other) => !lettingGo(one, Math.min(one, other), Math.max(one, other)))
+              .filter((other) => !lettingGo(one, Math.min(one, other), Math.max(one, other)) && openBefore(other))
               .map(() => one),
           );
-
     const firstClose = Math.min(...closes.map((at) => stampOf(story[at] ?? each, at)));
 
     return pairs.map(() => (story.some((act, at) => "outcome" in act && at + 1 > firstClose) ? ("here" as const) : ("both" as const)));
@@ -929,16 +935,30 @@ describe("a pull request's story of open, closed and merged reads, with the pers
       "here",
       "both",
     ]);
-    expect([tornClass([closed(), opened(), closed(), opened(2)]), tornClass([closed(), closed(), opened(1)]), tornClass([closed(), { status: "merged", slow: 0 }, closed(), opened(2)])]).toEqual([
-      undefined,
-      undefined,
-      undefined,
-    ]);
+    const nearMisses: readonly (readonly Story[])[] = [
+      [closed(), opened(), closed(), opened(2)],
+      [closed(), closed(), opened(1)],
+      [closed(), { status: "merged", slow: 0 }, closed(), opened(2)],
+      [{ outcome: "done" }, closed(), closed(), opened(2)],
+      [closed(), closed(), opened(2), { status: "merged", slow: 0 }],
+    ];
+
+    expect(nearMisses.map(tornClass)).toEqual(nearMisses.map(() => undefined));
+    expect(nearMisses.slice(3).map((story) => boardItems(played(story).live))).toEqual(nearMisses.slice(3).map((story) => boardItems(played(story).logged)));
     expect([firstItem(both.logged), firstItem(here.logged)]).toMatchObject([
       { state: "closed", resolution: { outcome: "dropped", in: "b0000002" } },
       { state: "closed", resolution: { outcome: "dropped", in: "b0000003" } },
     ]);
     expect([firstItem(both.live)?.state, firstItem(here.live)?.state]).toEqual(["open", "open"]);
+  });
+
+  test("a story whose review the person closed before the first close and opened again before the later one is torn, of the `here` class: live leaves the review open where the log drops it at the later close", () => {
+    const story: readonly Story[] = [{ outcome: "done" }, { status: "closed", slow: 0 }, { outcome: "done" }, { status: "closed", slow: 0 }, { status: "open", slow: 2 }];
+    const { logged, live } = played(story);
+
+    expect(tornClass(story)).toBe("here");
+    expect(firstItem(logged)).toMatchObject({ state: "closed", resolution: { outcome: "dropped", by: GITHUB, in: "b0000004" } });
+    expect(firstItem(live)?.state).toBe("open");
   });
 
   test("a person's reopen holds against a repeat close with no open between, and not against a close after the pull request read open again, which is new", () => {
