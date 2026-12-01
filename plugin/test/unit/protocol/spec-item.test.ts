@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import { mayFire } from "../../../src/protocol/item-model.ts";
 import { FRAGMENTS_DIR, SCHEMA_FILE, SPEC_FILE, compiled } from "../../../tools/spec/load.ts";
-import { RENAMED_ITEM, specTextWith } from "../../fixtures/item-spec.ts";
+import { RENAMED_ACTOR, RENAMED_ITEM, specTextWith } from "../../fixtures/item-spec.ts";
 import type { ItemShape } from "../../../types/index.d.ts";
 
 const read = (path: string): string =>
@@ -21,9 +21,9 @@ const fragments: Readonly<Record<string, string>> = Object.fromEntries(
     .map((file) => [file.slice(0, -".md".length), read(`${FRAGMENTS_DIR}/${file}`)]),
 );
 
-/** The problems the build step refuses the spec with `item` as its item section; none when it compiles. */
-const problemsWith = (item: unknown): readonly string[] => {
-  const result = compiled(specTextWith(item), schemaText, fragments);
+/** The problems the build step refuses the spec with `item` as its item section, and the item tool's events by `actor`; none when it compiles. */
+const problemsWith = (item: unknown, actor?: string): readonly string[] => {
+  const result = compiled(specTextWith(item, actor), schemaText, fragments);
 
   return "problems" in result ? result.problems : [];
 };
@@ -40,8 +40,11 @@ describe("the build step's item section", () => {
     expect(problemsWith(item)).toEqual([]);
   });
 
-  test("compiles the fixture with other names, a kind and a state added", () => {
-    expect(problemsWith(RENAMED_ITEM)).toEqual([]);
+  test("compiles the fixture with other names, a kind and a state added, the item tool's events by an actor of its classes", () => {
+    expect(problemsWith(RENAMED_ITEM, RENAMED_ACTOR)).toEqual([]);
+    expect(problemsWith(RENAMED_ITEM)).toEqual([
+      inSpec(`the item tool's actor, ${SPEC["item-tool"].actor}, is of no actor class the item model names`),
+    ]);
   });
 
   test("says who may supersede an item: the roles an actor must hold on a superseding link's target, its raiser and the user", () => {
@@ -95,7 +98,7 @@ describe("the build step's item section", () => {
         inSpec(`the event reopen unsets ${field}, a field the fold keeps itself: of those, an event unsets only resolution`),
       ]),
     );
-    expect([problemsWith(item), problemsWith(RENAMED_ITEM)]).toEqual([[], []]);
+    expect([problemsWith(item), problemsWith(RENAMED_ITEM, RENAMED_ACTOR)]).toEqual([[], []]);
   });
 
   test("judges the person's words for the person: an outcome of an answer only an agent may give leaves one meaning", () => {
@@ -557,7 +560,7 @@ describe("the build step's item section", () => {
     expect(problemsWith({ ...item, fields: { ...item.fields, template: "preset" } })).toEqual([
       inSpec("the fields preset and template are each of the type preset, where a raise names its preset by one"),
     ]);
-    expect(problemsWith(RENAMED_ITEM)).toEqual([]);
+    expect(problemsWith(RENAMED_ITEM, RENAMED_ACTOR)).toEqual([]);
   });
 
   test("refuses an event that sets the response, which no event edits", () => {

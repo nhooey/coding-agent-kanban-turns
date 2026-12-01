@@ -7706,6 +7706,10 @@ var SPEC = {
       }
     }
   },
+  "item-tool": {
+    "name": "kanban_item",
+    "actor": "agent:main"
+  },
   "options": {
     "pro": "\u2795",
     "con": "\u2796",
@@ -8241,10 +8245,12 @@ var filled = (text, values2) => {
 };
 var assembled = (fragments, order, values2) => order.map((name) => filled(fragments[name], values2).trimEnd()).join("\n\n");
 
-// src/protocol/tools.ts
+// src/protocol/tool-names.ts
 var OPTIONS_TOOL = "kanban_options";
 var OUTSTANDING_TOOL = "kanban_outstanding";
 var LINT_TOOL = "kanban_lint";
+
+// src/protocol/tools.ts
 var calledAs = (plugin, tool) => `mcp__${plugin}__${tool}`;
 var ROLL_UP = SPEC["roll-up"];
 var OUTSTANDING_DESCRIPTION = [

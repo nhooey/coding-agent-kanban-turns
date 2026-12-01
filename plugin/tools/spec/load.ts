@@ -31,6 +31,7 @@ import {
   EVIDENCE_ARG,
   ITEM_TARGET,
   appliesTo,
+  classOf,
   closesItem,
   closingArg,
   creates,
@@ -44,8 +45,10 @@ import {
   personMay,
   ROLE,
   roleOf,
+  verbsFor,
   whenOf,
 } from "../../src/protocol/item-model.ts";
+import { CODED_TOOLS } from "../../src/protocol/tool-names.ts";
 import {
   PARTS,
   formParts,
@@ -98,6 +101,7 @@ export type SpecShape = Readonly<{
     >
   >;
   item: ItemShape;
+  "item-tool": Readonly<{ name: string; actor: string }>;
   options: Readonly<{
     kinds: Readonly<Record<string, Readonly<{ glyph: string }>>>;
   }>;
@@ -1465,10 +1469,35 @@ export const itemProblems = (spec: SpecShape): readonly string[] => [
   ...specialProblems(spec.item),
 ];
 
+/**
+ * What's wrong with the item tool: a name another of the plugin's tools
+ * takes, which its registration would replace; an actor, which the
+ * schema shapes as a class and an id, of a class that isn't one of the
+ * item model's actors, or the person's or the observer's, whose roles
+ * the agent's events never hold; or one that may fire no verb, whose
+ * input schema would offer no event.
+ */
+export const itemToolProblems = (spec: SpecShape): readonly string[] => {
+  const { name, actor } = spec["item-tool"];
+  const actorClass = classOf(actor);
+
+  return [
+    ...(CODED_TOOLS.includes(name) ? [`the item tool's name, ${name}, is another of the plugin's tools'`] : []),
+    ...(!spec.item.actors.includes(actorClass)
+      ? [`the item tool's actor, ${actor}, is of no actor class the item model names`]
+      : actorClass === spec.item.person || actorClass === spec.item.observer
+        ? [`the item tool's actor, ${actor}, is of the person's or the observer's class`]
+        : verbsFor(spec.item, actor).length === 0
+          ? [`the item tool's actor, ${actor}, may fire no event of the item model's`]
+          : []),
+  ];
+};
+
 /** What's inconsistent in the spec, which its schema can't say: each section's problems, in the spec's order. */
 export const specProblems = (spec: SpecShape): readonly string[] => [
   ...listsProblems(spec),
   ...itemProblems(spec),
+  ...itemToolProblems(spec),
   ...optionsProblems(spec),
   ...commandsProblems(spec),
   ...referenceProblems(spec),

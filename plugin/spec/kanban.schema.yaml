@@ -9,6 +9,7 @@ required:
   [
     lists,
     item,
+    item-tool,
     options,
     commands,
     skill,
@@ -547,6 +548,22 @@ properties:
           options: { $ref: "#/definitions/special" }
           blocks-agent: { $ref: "#/definitions/special" }
           reassessing: { $ref: "#/definitions/special" }
+  item-tool:
+    type: object
+    additionalProperties: false
+    required: [name, actor]
+    properties:
+      # A tool's short name as the engine registers it: letters, digits,
+      # `_` and `-`, up to 64; the loader holds it apart from the names
+      # the code gives the plugin's other tools.
+      name:
+        type: string
+        pattern: ^[A-Za-z0-9_-]{1,64}$
+      # An actor class and an id after one colon; the loader holds the
+      # class to one of the item model's actors.
+      actor:
+        type: string
+        pattern: ^[^:\s]+:[^:\s]+$
   options:
     type: object
     additionalProperties: false

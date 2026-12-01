@@ -17,7 +17,6 @@ import {
   FIELD,
   KEEP,
   LINK,
-  NOTE,
   OPEN,
   WATCH,
   allowedBy,
@@ -81,7 +80,7 @@ import { closesCycle, closingRelations, headOf, itemOfTarget, itemTarget } from 
 import type { Added } from "./links.ts";
 import { brokenBy, categoryOf, holds, touchedSince } from "./predicates.ts";
 import { knownIn, statusIn, undoneIn, withReport } from "./statuses.ts";
-import { ARG, FIELD_TYPE, FOLD_SET, PAYLOAD, RAISED, fieldOfType, presetOf } from "../protocol/primitives.ts";
+import { ARG, ARG_BORNE, FIELD_TYPE, FOLD_SET, PAYLOAD, RAISED, fieldOfType, presetOf } from "../protocol/primitives.ts";
 import {
   answerFault,
   answerReadingOf,
@@ -132,9 +131,6 @@ const refusal = (reason: Reason, head?: number, target?: number): Refused => ({
   ...(head === undefined ? {} : { head }),
   ...(target === undefined ? {} : { target }),
 });
-
-/** The primitive effects that act only through an argument: `note`, its words, and `link`, its link. */
-const ARG_BORNE: Readonly<Record<string, string>> = { [NOTE]: ARG.words, [LINK]: ARG.link };
 
 /** A draft as an item, held to its state's category: closed with a resolution, open without one; undefined where it's neither. */
 const settled = (model: L, draft: Draft): LItem | undefined => {

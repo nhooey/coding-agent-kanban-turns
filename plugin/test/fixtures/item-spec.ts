@@ -255,5 +255,13 @@ export const RENAMED_ITEM = {
   },
 } as const;
 
-/** The whole spec with `item` in place of its own section, as the JSON text the build step reads as YAML. */
-export const specTextWith = (item: unknown): string => JSON.stringify({ ...SPEC, item });
+/** The item tool's actor for the model with other names: the main loop, of its agent's class. */
+export const RENAMED_ACTOR = "bot:main";
+
+/**
+ * The whole spec with `item` in place of its own section, and the item
+ * tool's events by `actor`, an actor of its classes, as the JSON text the
+ * build step reads as YAML.
+ */
+export const specTextWith = (item: unknown, actor: string = SPEC["item-tool"].actor): string =>
+  JSON.stringify({ ...SPEC, item, "item-tool": { ...SPEC["item-tool"], actor } });

@@ -3,8 +3,9 @@
 // outcome's payload are given as. The spec names everything else; these
 // names are the ones the code reads the spec's sections by.
 
+import { LINK, NOTE, effectValues } from "./item-model.ts";
 import { STATUS_ARG, TARGET_ARG } from "./targets.ts";
-import type { ItemShape } from "../../types/index.d.ts";
+import type { EventRule, ItemShape } from "../../types/index.d.ts";
 
 /**
  * The argument types: what an outcome, a payload, an actor, some items, a
@@ -45,6 +46,32 @@ export const RAISED = ["raised-by", "raised-in"] as const;
 
 /** The payload types: none, an answer, text, a link's target and an item. */
 export const PAYLOAD = { none: "none", answer: "answer", text: "text", link: "link", item: "item" } as const;
+
+/** The primitive effects that act only through an argument: `note`, its words, and `link`, its link. */
+export const ARG_BORNE: Readonly<Record<string, string>> = { [NOTE]: ARG.words, [LINK]: ARG.link };
+
+/**
+ * The arguments an event of the rule must give, by name, read from its
+ * effects: the one a `set` sets, the one a `close-with` closes the item
+ * with, and, where every effect acts only through an argument, as a
+ * `note` or a `link` alone does, each argument they act through; the fold
+ * refuses an event without them as `payload`.
+ */
+export const requiredArgs = (rule: EventRule): readonly string[] => {
+  const effects = rule.effects ?? [];
+  const borne = effects.every((effect) => typeof effect === "string" && ARG_BORNE[effect] !== undefined);
+  const named = [
+    ...effectValues(rule, "set"),
+    ...effectValues(rule, "close-with"),
+    ...(effects.length > 0 && borne
+      ? Object.entries(rule.args ?? {}).flatMap(([name, type]) =>
+          effects.some((effect) => typeof effect === "string" && ARG_BORNE[effect] === type) ? [name] : [],
+        )
+      : []),
+  ];
+
+  return [...new Set(named)].filter((name) => rule.args !== undefined && Object.hasOwn(rule.args, name));
+};
 
 /** The name of the model's field of `type`, the first it gives; none where it gives no field of the type. */
 export const fieldOfType = (model: ItemShape, type: string): string | undefined =>

@@ -615,6 +615,18 @@ item:
     reassessing:
       reason: an item a pending reassess covers needs no action until it completes, so it has no controls and sits under one node ahead of the person's order
 
+# The item tool, which the agent declares items and their changes through,
+# a call holding events in order, each checked against the item model's
+# transition table as it's written.
+#   name: the tool's name as the plugin registers it;
+#   actor: the actor each event of a call is by, the session's main loop:
+#     one of the item model's actor classes, neither the person's nor the
+#     observer's, with its id after a colon. A subagent's calls declare
+#     nothing: its report is an observation.
+item-tool:
+  name: kanban_item
+  actor: agent:main
+
 # A Decide item's options.
 #   pro, con: what opens the lines under an option for what it gains and
 #     what it costs;

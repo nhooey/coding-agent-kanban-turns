@@ -8,11 +8,9 @@
 import { DECIDE } from "./rules.ts";
 import { SPEC } from "./spec.ts";
 import { field } from "../json/fields.ts";
+import { LINT_TOOL, OPTIONS_TOOL, OUTSTANDING_TOOL } from "./tool-names.ts";
 
-/** The tools' names as the plugin registers them: the buttons', and the other two. */
-export const OPTIONS_TOOL = "kanban_options";
-export const OUTSTANDING_TOOL = "kanban_outstanding";
-export const LINT_TOOL = "kanban_lint";
+export { LINT_TOOL, OPTIONS_TOOL, OUTSTANDING_TOOL };
 
 /** A tool's name as the agent sees and calls it: `mcp__<plugin>__<tool>`. */
 export const calledAs = <P extends string, T extends string>(

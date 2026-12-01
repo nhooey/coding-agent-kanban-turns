@@ -215,6 +215,24 @@ export const allowedBy = (event: EventRule, roles: readonly string[], facts: Fac
   mayHold(event.when, facts) &&
   event.by.some((entry) => roles.includes(roleOf(entry)) && mayHold(whenOf(entry), facts));
 
+/**
+ * The roles an actor of `actorClass` may hold where an event fires: on the
+ * session, any actor's, and the user's where the class is the person's;
+ * on an item, those, an owner's and a raiser's, and an observer's where
+ * the class is the observer's.
+ */
+const rolesFor = (model: ItemShape, event: EventRule, actorClass: string): readonly string[] => [
+  ROLE.any,
+  ...(actorClass === model.person ? [ROLE.user] : []),
+  ...(isSession(event) ? [] : [ROLE.owner, ROLE.raiser, ...(actorClass === model.observer ? [ROLE.observer] : [])]),
+];
+
+/** The verbs an actor may fire, in the model's order: each whose condition, and some role entry's, let a role it may hold fire it as its class. */
+export const verbsFor = (model: ItemShape, actor: string): readonly string[] =>
+  Object.entries(model.events)
+    .filter(([, event]) => allowedBy(event, rolesFor(model, event, classOf(actor)), { actor: classOf(actor) }))
+    .map(([verb]) => verb);
+
 /** Whether some role among `roles` may fire the event, whatever its condition. */
 export const someRole = (event: EventRule, roles: readonly string[]): boolean =>
   event.by.some((entry) => roles.includes(roleOf(entry)));

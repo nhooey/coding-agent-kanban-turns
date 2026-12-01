@@ -14,6 +14,7 @@ import {
   commandsProblems,
   compiled,
   itemProblems,
+  itemToolProblems,
   listsProblems,
   optionsProblems,
   referenceProblems,
@@ -124,6 +125,7 @@ describe("specProblems", () => {
     expect(specProblems(broken)).toEqual([
       ...listsProblems(broken),
       ...itemProblems(broken),
+      ...itemToolProblems(broken),
       ...optionsProblems(broken),
       ...commandsProblems(broken),
       ...referenceProblems(broken),
@@ -134,6 +136,58 @@ describe("specProblems", () => {
       "the person, human, isn't one of the actors",
       "the letters run backwards, Z to A",
     ]);
+  });
+});
+
+describe("itemToolProblems", () => {
+  test("takes an actor of a class the item model names, the person's and the observer's apart", () => {
+    expect(itemToolProblems(spec)).toEqual([]);
+    expect(SPEC["item-tool"]).toEqual({ name: "kanban_item", actor: "agent:main" });
+  });
+
+  test("refuses an actor of no class the item model names, or of the person's or the observer's", () => {
+    const withActor = (actor: string): SpecShape => ({ ...spec, "item-tool": { ...spec["item-tool"], actor } });
+
+    expect([
+      ...itemToolProblems(withActor("robot:main")),
+      ...itemToolProblems(withActor("user:me")),
+      ...itemToolProblems(withActor("external:github")),
+    ]).toEqual([
+      "the item tool's actor, robot:main, is of no actor class the item model names",
+      "the item tool's actor, user:me, is of the person's or the observer's class",
+      "the item tool's actor, external:github, is of the person's or the observer's class",
+    ]);
+  });
+
+  test("refuses a name another of the plugin's tools takes, and an actor that may fire no event", () => {
+    const userOnly: SpecShape["item"] = {
+      ...spec.item,
+      events: Object.fromEntries(Object.entries(spec.item.events).map(([verb, rule]) => [verb, { ...rule, by: ["user"] }])),
+    };
+
+    expect([
+      ...itemToolProblems({ ...spec, "item-tool": { ...spec["item-tool"], name: "kanban_options" } }),
+      ...itemToolProblems({ ...spec, item: userOnly }),
+    ]).toEqual([
+      "the item tool's name, kanban_options, is another of the plugin's tools'",
+      "the item tool's actor, agent:main, may fire no event of the item model's",
+    ]);
+  });
+
+  test("is checked as the spec compiles, and the schema refuses an actor with no id or a name the engine can't take", () => {
+    expect(problemsOf(edited("  actor: agent:main\n", "  actor: robot:main\n"))).toEqual([
+      `${SPEC_FILE}: the item tool's actor, robot:main, is of no actor class the item model names`,
+    ]);
+    expect(problemsOf(edited("  name: kanban_item\n", "  name: kanban_lint\n"))).toEqual([
+      `${SPEC_FILE}: the item tool's name, kanban_lint, is another of the plugin's tools'`,
+    ]);
+    const actorPattern = `${SPEC_FILE}: /item-tool/actor must match pattern "^[^:\\s]+:[^:\\s]+$"`;
+    const namePattern = `${SPEC_FILE}: /item-tool/name must match pattern "^[A-Za-z0-9_-]{1,64}$"`;
+
+    expect(problemsOf(edited("  actor: agent:main\n", "  actor: agent\n"))).toEqual([actorPattern]);
+    expect(problemsOf(edited("  name: kanban_item\n", "  name: Kanban Item\n"))).toEqual([namePattern]);
+    expect(problemsOf(edited("  name: kanban_item\n", `  name: ${"k".repeat(65)}\n`))).toEqual([namePattern]);
+    expect(problemsOf(edited("  name: kanban_item\n", `  name: Kanban-Item_${"k".repeat(52)}\n`))).toEqual([]);
   });
 });
 

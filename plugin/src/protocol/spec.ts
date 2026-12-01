@@ -1024,6 +1024,10 @@ export const SPEC = {
       }
     }
   },
+  "item-tool": {
+    "name": "kanban_item",
+    "actor": "agent:main"
+  },
   "options": {
     "pro": "➕",
     "con": "➖",
