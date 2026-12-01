@@ -899,13 +899,13 @@ type Change = Readonly<{ text: string } | { gone: true }> | undefined;
 /** An answer as a take-back sees it: its line's body, its reference, and what the fold decides it is. */
 type Answer = Readonly<{ body: string; reference: Reference; parts: Parts }>;
 
-/** An answer a take-back reached but left as it was: its row in the draft the take-back gives, and its reference's text there. */
+/** A reference a take-back reached but left as it was, an answer's, a control's or a note's: its row in the draft the take-back gives, and its text there. */
 export type Kept = Readonly<{ row: number; text: string }>;
 
 /**
- * What a take-back from an item's answers gives: the draft, and each
- * answer it reached but couldn't change, as `answersTakenBack` says which;
- * none where it changed every one.
+ * What a take-back gives: the draft, and each reference it reached but
+ * couldn't change, as each take-back says which; none where it changed
+ * every one.
  */
 export type TakenBack = Readonly<{ draft: string; kept: readonly Kept[] }>;
 
@@ -991,6 +991,12 @@ const rewrittenLine = (model: ItemShape, grammar: Grammar, line: Line, row: numb
   return spliced(fits(edits) ? edits : edits.reduce<typeof edits>((chosen, each) => (fits([...chosen, each]) ? [...chosen, each] : chosen), []));
 };
 
+/** Each placed reference of `draft` as a take-back names one it kept: its row there and its text, by a model's grammar. */
+const keptIn = (model: ItemShape, grammar: Grammar, draft: string, placed: readonly Placed[]): readonly Kept[] =>
+  ((lines) => placed.map((each) => ({ row: each.row, text: (lines[each.row]?.body ?? "").slice(each.reference.start, each.reference.end) })))(
+    linesOf(model, grammar, draft),
+  );
+
 /**
  * A draft with a take-back applied to every answer of an item, as `change`
  * gives it for each of those `answersIn` finds, by a model's grammar. Each
@@ -1026,13 +1032,17 @@ const answersTakenBack = (
           .filter(({ change: one }) => isGone(one))
           .map(({ placed }) => placed),
       ).draft;
-  const left = linesOf(model, grammar, result);
 
   return {
     draft: result,
-    kept: answersIn(model, grammar, writing.board, left, item, change)
-      .filter(({ change: one }) => one !== undefined)
-      .map(({ placed }) => ({ row: placed.row, text: (left[placed.row]?.body ?? "").slice(placed.reference.start, placed.reference.end) })),
+    kept: keptIn(
+      model,
+      grammar,
+      result,
+      answersIn(model, grammar, writing.board, linesOf(model, grammar, result), item, change)
+        .filter(({ change: one }) => one !== undefined)
+        .map(({ placed }) => placed),
+    ),
   };
 };
 
@@ -1119,12 +1129,6 @@ export const withoutAnswerWordsIn = (model: ItemShape, grammar: Grammar, draft: 
 export const withoutAnswerWords = (draft: string, item: number, writing: Writing): TakenBack =>
   withoutAnswerWordsIn(SPEC.item, GRAMMAR, draft, item, anyWriting(writing));
 
-/** Each placed reference as a take-back names one it kept: its row in the draft and its reference's text there. */
-const keptIn = (model: ItemShape, grammar: Grammar, draft: string, placed: readonly Placed[]): readonly Kept[] =>
-  ((lines) => placed.map((each) => ({ row: each.row, text: (lines[each.row]?.body ?? "").slice(each.reference.start, each.reference.end) })))(
-    linesOf(model, grammar, draft),
-  );
-
 /**
  * A draft with every reference that reads as an entry taken out by a
  * model's grammar, as `takenBackBy` compares them, normalised: each
@@ -1133,7 +1137,12 @@ const keptIn = (model: ItemShape, grammar: Grammar, draft: string, placed: reado
  * but the list item's marker it opened on as typed. As it is where no
  * reference reads as the entry, and one that can't be taken off, as where
  * that would change how another reads, stays, named kept by its row and
- * its text in the draft given back.
+ * its text in the draft given back. The take-back and what it names kept
+ * reach only references to the entry's own item, by its ordinal: unlike
+ * `withoutLetter` and `withoutAnswerWords`, which reach every answer the
+ * fold applies to the item, an answer to a question the item superseded,
+ * `12.A` with 12 superseded by 15, is neither taken out nor named kept
+ * by an entry on 15.
  */
 export const withoutEventIn = (model: ItemShape, grammar: Grammar, draft: string, entry: Entry, writing: Writing<ItemShape>): TakenBack => {
   const on = onOf(writing.board, entry.item);

@@ -588,8 +588,9 @@ const meetsStaying = (
 /**
  * The draft after a take-back press, as the writer takes it, against the
  * board as the log has it, and the items of the answers it kept: each
- * entry in turn for `unqueue`, which names none kept, since whether its
- * row stays chosen is the fold's reading of the draft after; the letter
+ * entry in turn for `unqueue`, whose kept references the writer names but
+ * this model leaves aside, counting none, since whether its row stays
+ * chosen is the fold's reading of the draft after; the letter
  * off every answer of the item; the words off every answer of the item;
  * undefined for any other press, and for a letter the writer refuses.
  */

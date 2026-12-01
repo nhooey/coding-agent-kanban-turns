@@ -60,7 +60,7 @@ const boardOf = ({ kind, closed = false }: Twelve): Board =>
       : []),
   ]);
 
-/** The draft `withoutEvent` gives, what it kept aside. */
+/** The draft `withoutEvent` gives, without the references it names kept. */
 const takenOut = (...args: Parameters<typeof withoutEvent>): string => withoutEvent(...args).draft;
 
 const QUESTION: Writing = { board: boardOf({ kind: "question" }) };
@@ -541,6 +541,22 @@ describe("withoutEvent", () => {
       draft: "Before\n13: rotated it, 12.B, thanks\n",
       kept: [{ row: 1, text: "12.B" }],
     });
+  });
+
+  test("reaches only the entry's own item, by its ordinal: an answer the fold applies to a superseded question's head is neither taken out nor named kept", () => {
+    const head = supersededBy("any");
+    const onHead = { ...answer, item: 15, args: { outcome: "answered", payload: { letters: ["A"] } } } as const;
+
+    expect(withoutEvent("12.A\n", onHead, head)).toEqual({ draft: "12.A\n", kept: [] });
+    expect(withoutLetter("12.A\n", 15, "A", head)).toEqual({ draft: "", kept: [] });
+  });
+
+  test("reaches the entry's own ordinal though the fold applies its answer to the superseded question's head, which the letter's take-back on that ordinal doesn't reach", () => {
+    const head = supersededBy("any");
+    const onSuperseded = { ...answer, item: 12, args: { outcome: "answered", payload: { letters: ["A"] } } } as const;
+
+    expect(withoutEvent("12.A\n", onSuperseded, head)).toEqual({ draft: "", kept: [] });
+    expect(withoutLetter("12.A\n", 12, "A", head)).toEqual({ draft: "12.A\n", kept: [] });
   });
 
   test("names none kept where every reference that reads as the entry comes off, or none reads as it", () => {

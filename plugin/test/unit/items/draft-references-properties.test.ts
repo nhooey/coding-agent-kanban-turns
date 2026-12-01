@@ -1350,6 +1350,22 @@ describe("a press taken back, judged by the fold", () => {
     expect(copied).toBe(true);
   });
 
+  /** Each reference of `draft` that reads as an entry `matches` takes, by the test's own reading of each line: its row, and its text there. */
+  const readingAs = (draft: string, matches: (each: Written) => boolean): readonly Kept[] =>
+    readLines(GRAMMAR, wordsOf(MODEL), draft).flatMap((line, row) =>
+      entriesOfLine(MODEL, GRAMMAR, line).flatMap((each, n): readonly Kept[] => {
+        const reference = line.references[n];
+
+        return each !== undefined && reference !== undefined && matches(each) ? [{ row, text: line.body.slice(reference.start, reference.end) }] : [];
+      }),
+    );
+
+  test("the take-back's cases reach a reference it can't take off, which it names kept", () => {
+    const reached = fc.sample(taken(FENCED_DRAFT), SAMPLE).some(([board, draft, entry]) => withoutEvent(draft, entry, writingOn(board)).kept.length > 0);
+
+    expect(reached).toBe(true);
+  });
+
   test("takes out only references that read as the entry, so the board is as with those entries never queued, or leaves the draft as it is", () => {
     fc.assert(
       fc.property(taken(FENCED_DRAFT), ([board, draft, entry]) => {
@@ -1369,8 +1385,8 @@ describe("a press taken back, judged by the fold", () => {
           board:
             after.some(matches) ||
             isDeepEqual(boardItems(projected(board, after)), boardItems(projected(board, before.filter((each) => !matches(each))))),
-          kept: kept.length === after.filter(matches).length && kept.every(({ row, text }) => (result.split("\n")[row] ?? "").includes(text)),
-        }).toEqual({ others: true, gone: true, unchanged: true, board: true, kept: true });
+          kept,
+        }).toEqual({ others: true, gone: true, unchanged: true, board: true, kept: readingAs(result, matches) });
       }),
       { numRuns: 400 },
     );
