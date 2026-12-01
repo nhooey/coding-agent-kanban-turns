@@ -468,7 +468,7 @@ const reads = (model: ItemShape, draft: string, entry: PersonEntry<ItemShape>): 
 const holdsStuck = (model: ItemShape, view: RenderView<ItemShape>, draft: string, id: number): boolean =>
   appliedIn(model, view, draft)
     .filter(({ items }) => items.includes(id))
-    .some(({ entry }) => reads(model, withoutEventIn(model, GRAMMAR, draft, entry, { board: view.board }), entry));
+    .some(({ entry }) => reads(model, withoutEventIn(model, GRAMMAR, draft, entry, { board: view.board }).draft, entry));
 
 /** An entry as the fold decides it on the item it names on the board: the person's words as the event the item's kind reads them as. */
 const decidedOn = (model: ItemShape, board: Board<ItemShape>, entry: PersonEvent | PersonEntry<ItemShape>): EventOf | undefined =>
@@ -553,7 +553,7 @@ const meetsStaying = (
 ): Readonly<{ staying: number; refusable: boolean }> => {
   const press = decidedOn(model, view.board, event);
   const applied = appliedIn(model, view, view.draft);
-  const between = (entry: PersonEntry<ItemShape>): boolean => reads(model, withoutEventIn(model, GRAMMAR, view.draft, entry, { board: view.board }), entry);
+  const between = (entry: PersonEntry<ItemShape>): boolean => reads(model, withoutEventIn(model, GRAMMAR, view.draft, entry, { board: view.board }).draft, entry);
   const replaced = applied.flatMap((each, n) => (each.items.includes(id) && replacesOn(model, press, decidedOn(model, view.board, each.entry)) ? [n] : []));
   const staying = replaced.filter((n) => ((each) => each !== undefined && between(each.entry))(applied[n]));
   const gone = new Set(replaced.filter((n) => !staying.includes(n)));
@@ -599,7 +599,7 @@ const takenBack = (model: ItemShape, view: RenderView<ItemShape>, press: Press):
     "unpick" in press ? withoutLetterIn(model, GRAMMAR, view.draft, press.unpick.item, press.unpick.letter, writing) : undefined;
 
   return "unqueue" in press
-    ? { draft: press.unqueue.reduce((draft, entry) => withoutEventIn(model, GRAMMAR, draft, entry, writing), view.draft), keptOn: [] }
+    ? { draft: press.unqueue.reduce((draft, entry) => withoutEventIn(model, GRAMMAR, draft, entry, writing).draft, view.draft), keptOn: [] }
     : letter !== undefined
       ? "draft" in letter
         ? answersTaken(model, view, letter)

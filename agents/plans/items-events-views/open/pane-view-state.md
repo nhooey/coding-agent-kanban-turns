@@ -35,7 +35,7 @@ This node moves them in, in the shape the item model gives them.
 - **A take-back that fell short is said.**
   A take-back fell short exactly where the pressed row is still chosen in the projection of the new draft, as a reference the writer can't take off its line leaves it.
   The footer names the row and the references that stayed, as it names a refusal.
-  `withoutEvent` returns the draft and the references it left, as `withoutLetter` and `withoutAnswerWords` do; this node gives it that result.
+  `withoutEvent` returns the draft and the references it left, `{ draft, kept }`, as `withoutLetter` and `withoutAnswerWords` do, each kept reference by its row and its text in the draft it returns.
 - **A hand edit counts as a press does.**
   The person may edit the draft in the prompt box, and the pane can't tell an edited line from a written one, nor needs to.
   A line changed by hand, `12.B` to `12.A`, changes the item's queued mark and its place in the tree at once; a line deleted returns its item to where the log has it, open and outstanding; a line typed by hand queues its item as a press would.

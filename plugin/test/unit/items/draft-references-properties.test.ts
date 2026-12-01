@@ -800,7 +800,7 @@ type Places = Readonly<{
 }>;
 
 const placesFor = ({ board, draft, entry, ordinals }: PressCase, text: string): Places => {
-  const stripped = replacedIn(draft, entry, ordinals).reduce((sofar, each) => withoutEvent(sofar, each, writingOn(board)), draft);
+  const stripped = replacedIn(draft, entry, ordinals).reduce((sofar, each) => withoutEvent(sofar, each, writingOn(board)).draft, draft);
   const typed = typedIn(stripped);
   const theirs = typed.filter((each) => ordinals.includes(each.entry.item));
   const at = theirs.findLastIndex((each) => moves(each.entry) && shareFrom(each.entry, entry));
@@ -1355,7 +1355,7 @@ describe("a press taken back, judged by the fold", () => {
       fc.property(taken(FENCED_DRAFT), ([board, draft, entry]) => {
         const matches = (each: Written): boolean => each.item === entry.item && isDeepEqual(backKeyOf(each), backKeyOf(entry));
         const before = read(draft);
-        const result = withoutEvent(draft, entry, writingOn(board));
+        const { draft: result, kept } = withoutEvent(draft, entry, writingOn(board));
         const after = read(result);
         const gone = before.filter(matches).length - after.filter(matches).length;
 
@@ -1369,7 +1369,8 @@ describe("a press taken back, judged by the fold", () => {
           board:
             after.some(matches) ||
             isDeepEqual(boardItems(projected(board, after)), boardItems(projected(board, before.filter((each) => !matches(each))))),
-        }).toEqual({ others: true, gone: true, unchanged: true, board: true });
+          kept: kept.length === after.filter(matches).length && kept.every(({ row, text }) => (result.split("\n")[row] ?? "").includes(text)),
+        }).toEqual({ others: true, gone: true, unchanged: true, board: true, kept: true });
       }),
       { numRuns: 400 },
     );
@@ -1385,7 +1386,7 @@ describe("a press taken back, judged by the fold", () => {
                 .filter((each) => each.item === entry.item && moves(each))
                 .at(-1)
             : undefined;
-        const taken = "draft" in result ? read(withoutEvent(result.draft, entry, writingOn(board))) : [];
+        const taken = "draft" in result ? read(withoutEvent(result.draft, entry, writingOn(board)).draft) : [];
 
         expect({
           left: taken.filter((each) => each.item === entry.item && isDeepEqual(backKeyOf(each), backKeyOf(entry))),
@@ -1463,7 +1464,11 @@ describe("a press taken back, judged by the fold", () => {
         const matches = (each: Written): boolean => each.item === entry.item && isDeepEqual(backKeyOf(each), backKeyOf(entry));
         const result = withoutEvent(draft, entry, writingOn(board));
 
-        expect({ left: read(result).filter(matches).length, unchanged: result === draft }).toEqual({ left: 0, unchanged: !read(draft).some(matches) });
+        expect({ left: read(result.draft).filter(matches).length, unchanged: result.draft === draft, kept: result.kept }).toEqual({
+          left: 0,
+          unchanged: !read(draft).some(matches),
+          kept: [],
+        });
       }),
       { numRuns: 400 },
     );

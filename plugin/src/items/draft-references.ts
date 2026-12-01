@@ -4,7 +4,8 @@
 // `withoutEvent` takes back the references that read as an entry,
 // `withoutWords` takes an answer's words off them, `withoutLetter` and
 // `withoutAnswerWords` take a letter or the words back from every answer
-// the fold applies to an item, naming those they couldn't change as kept,
+// the fold applies to an item, `withoutEvent`, `withoutLetter` and
+// `withoutAnswerWords` each naming those they couldn't change as kept,
 // `withoutItem` takes an item's references out, and
 // `referenceOf` is the reference an entry is written as. No `$`, no I/O.
 //
@@ -1118,6 +1119,12 @@ export const withoutAnswerWordsIn = (model: ItemShape, grammar: Grammar, draft: 
 export const withoutAnswerWords = (draft: string, item: number, writing: Writing): TakenBack =>
   withoutAnswerWordsIn(SPEC.item, GRAMMAR, draft, item, anyWriting(writing));
 
+/** Each placed reference as a take-back names one it kept: its row in the draft and its reference's text there. */
+const keptIn = (model: ItemShape, grammar: Grammar, draft: string, placed: readonly Placed[]): readonly Kept[] =>
+  ((lines) => placed.map((each) => ({ row: each.row, text: (lines[each.row]?.body ?? "").slice(each.reference.start, each.reference.end) })))(
+    linesOf(model, grammar, draft),
+  );
+
 /**
  * A draft with every reference that reads as an entry taken out by a
  * model's grammar, as `takenBackBy` compares them, normalised: each
@@ -1125,19 +1132,21 @@ export const withoutAnswerWords = (draft: string, item: number, writing: Writing
  * takes them; the line taken out where nothing is left on it, or nothing
  * but the list item's marker it opened on as typed. As it is where no
  * reference reads as the entry, and one that can't be taken off, as where
- * that would change how another reads, stays.
+ * that would change how another reads, stays, named kept by its row and
+ * its text in the draft given back.
  */
-export const withoutEventIn = (model: ItemShape, grammar: Grammar, draft: string, entry: Entry, writing: Writing<ItemShape>): string => {
+export const withoutEventIn = (model: ItemShape, grammar: Grammar, draft: string, entry: Entry, writing: Writing<ItemShape>): TakenBack => {
   const on = onOf(writing.board, entry.item);
   const wanted = on === undefined ? undefined : takenBackBy(model, on, entry);
   const matching = (each: string): readonly Placed[] =>
     on === undefined ? [] : placedOf(model, grammar, each, on.item).filter((placed) => sameJson(takenBackBy(model, on, placed.entry), wanted));
+  const after = wanted === undefined || matching(draft).length === 0 ? draft : takenEach(model, grammar, draft, matching).draft;
 
-  return wanted === undefined || matching(draft).length === 0 ? draft : takenEach(model, grammar, draft, matching).draft;
+  return { draft: after, kept: wanted === undefined ? [] : keptIn(model, grammar, after, matching(after)) };
 };
 
-/** A draft with every reference that reads as an entry taken out by the spec's grammar, as `withoutEventIn` takes them. */
-export const withoutEvent = (draft: string, entry: Entry, writing: Writing): string =>
+/** A draft with every reference that reads as an entry taken out by the spec's grammar, as `withoutEventIn` takes them, and those it kept. */
+export const withoutEvent = (draft: string, entry: Entry, writing: Writing): TakenBack =>
   withoutEventIn(SPEC.item, GRAMMAR, draft, entry, anyWriting(writing));
 
 /**

@@ -447,7 +447,7 @@ describe("a press on a row the draft picks", () => {
     const log: readonly Entry<ItemShape>[] = [yours, yours, yours, yours, decision(), decision({ links: [{ rel: "supersedes", to: "item:5" }] })];
     const draft = "6 withdraw\n5 withdraw";
     const press = pressOf(log, 6, "withdraw", { draft });
-    const after = press !== undefined && "unqueue" in press ? press.unqueue.reduce((sofar, entry) => withoutEventIn(MODEL, GRAMMAR, sofar, entry, { board: fold(MODEL, log) }), draft) : draft;
+    const after = press !== undefined && "unqueue" in press ? press.unqueue.reduce((sofar, entry) => withoutEventIn(MODEL, GRAMMAR, sofar, entry, { board: fold(MODEL, log) }).draft, draft) : draft;
 
     expect(press).toEqual({ unqueue: [{ verb: "withdraw", item: 6, by: "user" }] });
     expect(after).toBe("5 withdraw");

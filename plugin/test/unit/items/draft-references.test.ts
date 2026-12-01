@@ -60,6 +60,9 @@ const boardOf = ({ kind, closed = false }: Twelve): Board =>
       : []),
   ]);
 
+/** The draft `withoutEvent` gives, what it kept aside. */
+const takenOut = (...args: Parameters<typeof withoutEvent>): string => withoutEvent(...args).draft;
+
 const QUESTION: Writing = { board: boardOf({ kind: "question" }) };
 const TASK: Writing = { board: boardOf({ kind: "task" }) };
 const CLOSED_QUESTION: Writing = { board: boardOf({ kind: "question", closed: true }) };
@@ -406,7 +409,7 @@ describe("what withEvent keeps of the item's line", () => {
   test("the new words in place of the old, and none of the line's letters, as an answer in words answers no pick", () => {
     expect(withEvent("12.B: keep it\n", { item: 12, by: "user", words: "drop it" }, QUESTION)).toBe("12: drop it\n");
     expect(withEvent("12.B\n", inWords, QUESTION)).toBe("12: fine\n");
-    expect(withoutEvent(withEvent("12.B\n", inWords, QUESTION), inWords, QUESTION)).toBe("");
+    expect(takenOut(withEvent("12.B\n", inWords, QUESTION), inWords, QUESTION)).toBe("");
   });
 
   test("none of words the fold reads as letters the question can't take, which the new letters replace", () => {
@@ -475,64 +478,81 @@ describe("referenceOf", () => {
 
 describe("withoutEvent", () => {
   test("takes a pick back from a line of its own, the line with it", () => {
-    expect(withoutEvent("Before\n12.B\nAfter\n", answer, QUESTION)).toBe("Before\nAfter\n");
-    expect(withoutEvent("12.{A,C}\n", { ...answer, args: { outcome: "answered", payload: { letters: ["C", "A"] } } }, QUESTION)).toBe("");
+    expect(takenOut("Before\n12.B\nAfter\n", answer, QUESTION)).toBe("Before\nAfter\n");
+    expect(takenOut("12.{A,C}\n", { ...answer, args: { outcome: "answered", payload: { letters: ["C", "A"] } } }, QUESTION)).toBe("");
   });
 
   test("takes a pick back from a line it shares, with its separator, the rest kept", () => {
-    expect(withoutEvent("12.B, 13 done\n", answer, QUESTION)).toBe("13 done\n");
-    expect(withoutEvent("13 done; 12.B; 14 skip\n", answer, QUESTION)).toBe("13 done; 14 skip\n");
+    expect(takenOut("12.B, 13 done\n", answer, QUESTION)).toBe("13 done\n");
+    expect(takenOut("13 done; 12.B; 14 skip\n", answer, QUESTION)).toBe("13 done; 14 skip\n");
   });
 
   test("keeps a list item's marker on a line a reference comes off, and takes out a line left holding its marker alone", () => {
-    expect(withoutEvent("- 12.B, 13 done\n", answer, QUESTION)).toBe("- 13 done\n");
-    expect(withoutEvent("- 13 done, 12.B\n", answer, QUESTION)).toBe("- 13 done\n");
-    expect(withoutEvent("Before\n- 12.B\n1. 13 done\n", answer, QUESTION)).toBe("Before\n1. 13 done\n");
+    expect(takenOut("- 12.B, 13 done\n", answer, QUESTION)).toBe("- 13 done\n");
+    expect(takenOut("- 13 done, 12.B\n", answer, QUESTION)).toBe("- 13 done\n");
+    expect(takenOut("Before\n- 12.B\n1. 13 done\n", answer, QUESTION)).toBe("Before\n1. 13 done\n");
   });
 
   test("keeps a list item's marker byte for byte, the white space after it as typed", () => {
-    expect(withoutEvent("-   12.B, 13 done\n", answer, QUESTION)).toBe("-   13 done\n");
-    expect(withoutEvent("  1)  12.B; 13 done\n", answer, QUESTION)).toBe("  1)  13 done\n");
+    expect(takenOut("-   12.B, 13 done\n", answer, QUESTION)).toBe("-   13 done\n");
+    expect(takenOut("  1)  12.B; 13 done\n", answer, QUESTION)).toBe("  1)  13 done\n");
   });
 
   test("keeps a marker the line didn't open on as typed, as the person's words", () => {
-    expect(withoutEvent("12.B, 1.\n", answer, QUESTION)).toBe("1.\n");
+    expect(takenOut("12.B, 1.\n", answer, QUESTION)).toBe("1.\n");
   });
 
   test("keeps a line left holding its marker where taking it out would change how another line reads, as where it ends a list item's block left open", () => {
-    expect(withoutEvent("- ```\n  x\n- 12.B\n\n  13 done\n", answer, QUESTION)).toBe("- ```\n  x\n-\n\n  13 done\n");
+    expect(takenOut("- ```\n  x\n- 12.B\n\n  13 done\n", answer, QUESTION)).toBe("- ```\n  x\n-\n\n  13 done\n");
   });
 
   test("takes a queued control back and leaves the item's note", () => {
-    expect(withoutEvent("12: rotated it\n12 done\n", done12, TASK)).toBe("12: rotated it\n");
+    expect(takenOut("12: rotated it\n12 done\n", done12, TASK)).toBe("12: rotated it\n");
   });
 
   test("takes the words typed after an answer's letters with the answer", () => {
     expect(
-      withoutEvent("12.B: because it's small\n", { ...answer, args: { outcome: "answered", payload: { letters: ["B"], words: "because it's small" } } }, QUESTION),
+      takenOut("12.B: because it's small\n", { ...answer, args: { outcome: "answered", payload: { letters: ["B"], words: "because it's small" } } }, QUESTION),
     ).toBe("");
   });
 
   test("takes back an entry typed as words, compared as the fold decides both", () => {
-    expect(withoutEvent("14: B\n", { ...answer, item: 14 }, QUESTION)).toBe("");
-    expect(withoutEvent("12: rotated it\n", note, TASK)).toBe("");
-    expect(withoutEvent("12: fine\n", inWords, QUESTION)).toBe("");
+    expect(takenOut("14: B\n", { ...answer, item: 14 }, QUESTION)).toBe("");
+    expect(takenOut("12: rotated it\n", note, TASK)).toBe("");
+    expect(takenOut("12: fine\n", inWords, QUESTION)).toBe("");
   });
 
   test("takes back what withEvent wrote for the same entry, the words it kept or carried with it", () => {
-    expect(withoutEvent(withEvent("12: fine\n", answer, QUESTION), answer, QUESTION)).toBe("");
-    expect(withoutEvent(withEvent("12 done: rotated the key\n12 skip\n", done12, TASK), done12, TASK)).toBe("");
+    expect(takenOut(withEvent("12: fine\n", answer, QUESTION), answer, QUESTION)).toBe("");
+    expect(takenOut(withEvent("12 done: rotated the key\n12 skip\n", done12, TASK), done12, TASK)).toBe("");
   });
 
   test("takes back every reference that reads as the entry, the one the fold accepted among them", () => {
-    expect(withoutEvent("14.B\n14.B\n", { ...answer, item: 14 }, QUESTION)).toBe("");
-    expect(withoutEvent("14.B, 13 done\nmore\n14: B\n", { ...answer, item: 14 }, QUESTION)).toBe("13 done\nmore\n");
+    expect(takenOut("14.B\n14.B\n", { ...answer, item: 14 }, QUESTION)).toBe("");
+    expect(takenOut("14.B, 13 done\nmore\n14: B\n", { ...answer, item: 14 }, QUESTION)).toBe("13 done\nmore\n");
+  });
+
+  test("names a reference it can't take off its line kept, by its row and its text in the draft it gives", () => {
+    expect(withoutEvent("12 done: because\n2: rotated it, 12 done, thanks\n", done12, TASK)).toEqual({
+      draft: "2: rotated it, 12 done, thanks\n",
+      kept: [{ row: 0, text: "12 done" }],
+    });
+    expect(withoutEvent("Before\n13: rotated it, 12.B, thanks\n", answer, QUESTION)).toEqual({
+      draft: "Before\n13: rotated it, 12.B, thanks\n",
+      kept: [{ row: 1, text: "12.B" }],
+    });
+  });
+
+  test("names none kept where every reference that reads as the entry comes off, or none reads as it", () => {
+    expect(withoutEvent("12.B, 13 done\n12.B\n", answer, QUESTION)).toEqual({ draft: "13 done\n", kept: [] });
+    expect(withoutEvent("12.B\n", pickC, QUESTION)).toEqual({ draft: "12.B\n", kept: [] });
+    expect(withoutEvent("12 done\n", { ...done12, item: 99 }, TASK)).toEqual({ draft: "12 done\n", kept: [] });
   });
 
   test("leaves a draft with no reference that reads as the entry as it is", () => {
-    expect(withoutEvent("12.B\n", pickC, QUESTION)).toBe("12.B\n");
-    expect(withoutEvent("```\n12.B\n```\n", answer, QUESTION)).toBe("```\n12.B\n```\n");
-    expect(withoutEvent("I think 12.B is right\n", answer, QUESTION)).toBe("I think 12.B is right\n");
+    expect(takenOut("12.B\n", pickC, QUESTION)).toBe("12.B\n");
+    expect(takenOut("```\n12.B\n```\n", answer, QUESTION)).toBe("```\n12.B\n```\n");
+    expect(takenOut("I think 12.B is right\n", answer, QUESTION)).toBe("I think 12.B is right\n");
   });
 });
 
@@ -552,7 +572,7 @@ describe("the writer's cost in the item's references", () => {
   });
 
   test("withoutEvent's is linear", () => {
-    const grew = growth((draft: string) => withoutEvent(draft, answer, QUESTION), drafts, 50, { repeats: 40, rounds: 5 });
+    const grew = growth((draft: string) => takenOut(draft, answer, QUESTION), drafts, 50, { repeats: 40, rounds: 5 });
 
     expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
     expect(grew).toBeLessThan(LINEAR_GROWTH.most);
@@ -589,9 +609,9 @@ describe("the writer's cost in the item's references", () => {
   });
 
   test("withoutEvent's is linear where a line can't be taken out", () => {
-    expect(withoutEvent(blocked(2), answer, QUESTION)).toBe("13: note 0\n12: why 1?\n- ```\n  x\n12.B\n  13 done\n");
+    expect(takenOut(blocked(2), answer, QUESTION)).toBe("13: note 0\n12: why 1?\n- ```\n  x\n12.B\n  13 done\n");
 
-    const grew = growth((draft: string) => withoutEvent(draft, answer, QUESTION), blocked, 50, { repeats: 40, rounds: 5 });
+    const grew = growth((draft: string) => takenOut(draft, answer, QUESTION), blocked, 50, { repeats: 40, rounds: 5 });
 
     expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
     expect(grew).toBeLessThan(LINEAR_GROWTH.most);

@@ -220,7 +220,7 @@ const written = (model: ItemShape, draft: string, press: Press, key: string): Wr
         ? keptAfter(
             model,
             key,
-            press.unqueue.reduce((sofar, entry) => withoutEvent(sofar, entry, writing), draft),
+            press.unqueue.reduce((sofar, entry) => withoutEvent(sofar, entry, writing).draft, draft),
             (row) => ("unqueue" in row.press ? row.press.unqueue : []),
           )
         : letter !== undefined
