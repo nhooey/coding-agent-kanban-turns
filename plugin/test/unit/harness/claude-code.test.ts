@@ -754,6 +754,37 @@ describe("the item tool's events", () => {
     expect(turns[0]?.events?.[0]).toMatchObject({ at: AT });
   });
 
+  /** A user record holding an error result for each call in `ids`, in that order. */
+  const errored = (ids: readonly string[], uuid: string): TranscriptRecord => ({
+    ...results(ids, uuid),
+    message: { role: "user", content: ids.map((id) => ({ tool_use_id: id, type: "tool_result", content: "interrupted", is_error: true })) },
+  });
+
+  test("a first result that is an error gives no events, whatever a later result holds, for an item tool call and a question's answer alike", () => {
+    const asked: TranscriptRecord = {
+      ...toolCall("", "", {}, "6b2f1c3d-0000-4f9b-8c8d-000000000030"),
+      message: {
+        role: "assistant",
+        stop_reason: "tool_use",
+        content: [
+          { type: "tool_use", id: "toolu_q", name: "AskUserQuestion", input: { questions: [{ question: "Which?", options: [] }] } },
+          { type: "tool_use", id: "toolu_i", name: calledAs(PLUGIN, ITEM_TOOL), input: { events: [RAISE] } },
+        ],
+      },
+    };
+    const turns = turnsOf([
+      human(FIRST, "go"),
+      asked,
+      errored(["toolu_q", "toolu_i"], "5a1e0b2c-0000-4e8a-9b7c-000000000030"),
+      results(["toolu_q", "toolu_i"], "5a1e0b2c-0000-4e8a-9b7c-000000000031"),
+    ]);
+
+    expect(verbsOf(turns)).toEqual([[]]);
+    expect(verbsOf(turnsOf([human(FIRST, "go"), asked, results(["toolu_q", "toolu_i"], "5a1e0b2c-0000-4e8a-9b7c-000000000031")]))).toEqual([
+      ["record:5a1e0b2c-0000-4e8a-9b7c-000000000031", "raise:toolu_i"],
+    ]);
+  });
+
   test("a result that lies in a sidechain gives no events, though its call is the session's own", () => {
     const turns = turnsOf([
       human(FIRST, "go"),
