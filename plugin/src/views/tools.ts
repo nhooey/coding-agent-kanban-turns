@@ -17,6 +17,8 @@ import { INPUT_SCHEMA, PLUGIN, TOOL_DESCRIPTION } from "../protocol/instructions
 import { DECIDE } from "../protocol/rules.ts";
 import { SPEC } from "../protocol/spec.ts";
 import { DREW_LEAD, drewCountText } from "./view.ts";
+import { NOTHING_CHANGED, NOTHING_OPEN } from "./item-tool.ts";
+import { ITEM_ACTOR, ITEM_TOOL, itemToolDescription, itemToolSchema } from "../protocol/item-tool.ts";
 import {
   LINT_DESCRIPTION,
   LINT_SCHEMA,
@@ -106,6 +108,10 @@ const outstandingSummary = (result: string): string => {
         : open;
 };
 
+/** The item tool's summary: the line its result opens on, which counts what the call did or the items open, or that nothing changed or is open. */
+const itemSummary = (result: string): string =>
+  result === NOTHING_CHANGED ? "nothing changed" : result === NOTHING_OPEN ? "nothing open" : firstLine(result);
+
 /** The plugin's tools, in the order the session registers them. */
 export const TOOLS: readonly ToolDefinition[] = [
   {
@@ -125,6 +131,12 @@ export const TOOLS: readonly ToolDefinition[] = [
     description: LINT_DESCRIPTION,
     inputSchema: LINT_SCHEMA,
     summary: lintSummary,
+  },
+  {
+    name: ITEM_TOOL,
+    description: itemToolDescription(SPEC.item, ITEM_ACTOR),
+    inputSchema: itemToolSchema(SPEC.item, ITEM_ACTOR),
+    summary: itemSummary,
   },
 ];
 

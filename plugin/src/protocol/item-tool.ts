@@ -29,11 +29,15 @@ export const ITEM_ACTOR = SPEC["item-tool"].actor;
 /** A JSON Schema, as a tool's input schema is given. */
 export type Schema = Readonly<Record<string, unknown>>;
 
-/** The keys an event of a call may give: its verb, the item it's about, and its arguments. */
-const EVENT_KEYS: readonly string[] = ["verb", "item", "args"];
+/** The keys an event of a call may give, each with what it must be: its verb, the item it's about, and its arguments. */
+export const EVENT_KEYS: Readonly<Record<string, string>> = {
+  verb: "a verb, as text",
+  item: "an item's id, as a number",
+  args: "an object of its arguments",
+};
 
 /** The key a call's input gives its events by. */
-const EVENTS = "events";
+export const EVENTS = "events";
 
 /** The keyword the schema holds each verb's shape under, which describes an event and validates none. */
 const SHAPES = "$defs";
@@ -238,19 +242,41 @@ export type Stamp = Readonly<{ by: string; in: string; at?: string; evidence?: s
  * `payload`, with its verb and item where it gives them as text and a
  * number.
  */
-export type Declared = Readonly<{ event: EventOf }> | Readonly<{ refused: "payload"; verb?: string; item?: number }>;
+export type Declared =
+  | Readonly<{ event: EventOf }>
+  | Readonly<{ refused: "payload"; verb?: string; item?: number; key?: string; whole?: true }>;
+
+/**
+ * The key an entry of a call is of no event's shape by: the first it
+ * gives that an event doesn't take, or the first of an event's it gives
+ * of the wrong type, its verb where it gives none; none for an entry of
+ * an event's shape, or one that's no object.
+ */
+const faultOf = (entry: unknown): string | undefined => {
+  const verb = field(entry, "verb");
+  const item = field(entry, "item");
+  const args = field(entry, "args");
+
+  return !isObject(entry)
+    ? undefined
+    : (Object.keys(entry).find((key) => !Object.hasOwn(EVENT_KEYS, key)) ??
+        (typeof verb !== "string"
+          ? "verb"
+          : item !== undefined && typeof item !== "number"
+            ? "item"
+            : args !== undefined && !isObject(args)
+              ? "args"
+              : undefined));
+};
 
 /** One entry of a call read: the event it declares, stamped, or why it's no event. */
 const declared = (entry: unknown, stamp: Stamp): Declared => {
   const verb = field(entry, "verb");
   const item = field(entry, "item");
   const args = field(entry, "args");
+  const fault = faultOf(entry);
   const event: EventOf | undefined =
-    isObject(entry) &&
-    Object.keys(entry).every((key) => EVENT_KEYS.includes(key)) &&
-    typeof verb === "string" &&
-    (item === undefined || typeof item === "number") &&
-    (args === undefined || isObject(args))
+    isObject(entry) && fault === undefined && typeof verb === "string" && (item === undefined || typeof item === "number")
       ? {
           verb,
           ...(item === undefined ? {} : { item }),
@@ -267,25 +293,69 @@ const declared = (entry: unknown, stamp: Stamp): Declared => {
         refused: "payload",
         ...(typeof verb === "string" ? { verb } : {}),
         ...(typeof item === "number" ? { item } : {}),
+        ...(fault === undefined ? {} : { key: fault }),
       }
     : { event };
 };
 
 /**
+ * The keys the engine reserves on a tool call's envelope, which a hook's
+ * event carries beside the call's input and a model's input may hold too:
+ * the reader passes over them, so the hook's event and the transcript's
+ * input, whichever holds them, read alike.
+ */
+export const ENVELOPE_KEYS: readonly string[] = ["tool", "tool_use_id", "agentId", "requestMeta"];
+
+/**
  * A call's input read, entry by entry, in order: each the event it
- * declares, stamped, or why it's no event. An input with no events
- * declares none, and gives the board; one whose events aren't a list is
- * one entry of no event's shape.
+ * declares, stamped, or why it's no event. The envelope's keys are passed
+ * over. An input that gives nothing declares nothing, and gives the
+ * board. An input of any other shape is refused whole, as `payload`, by
+ * the key it's wrong at: one that gives a key besides its events and the
+ * envelope's, as an event given with no list around it does, or whose
+ * events aren't a list.
  */
 export const declaredBy = (input: unknown, stamp: Stamp): readonly Declared[] => {
   const events = field(input, EVENTS);
+  const other = isObject(input)
+    ? Object.keys(input).find((key) => key !== EVENTS && !ENVELOPE_KEYS.includes(key))
+    : undefined;
 
-  return events === undefined
-    ? []
-    : Array.isArray(events)
-      ? events.map((entry) => declared(entry, stamp))
-      : [{ refused: "payload" }];
+  return other !== undefined
+    ? [{ refused: "payload", key: other, whole: true }]
+    : events === undefined
+      ? []
+      : Array.isArray(events)
+        ? events.map((entry) => declared(entry, stamp))
+        : [{ refused: "payload", key: EVENTS, whole: true }];
 };
+
+/** The verbs of the model's an actor may fire that name no item by its id: those that create one, and those on the session or a report's target. */
+const unnamingVerbs = (model: ItemShape, actor: string): readonly string[] =>
+  verbsFor(model, actor).filter((verb) => {
+    const rule = model.events[verb];
+
+    return rule !== undefined && !namesItem(rule);
+  });
+
+/** The verbs an actor may fire, in words, and which of them name no item, where any don't. */
+const verbsInWords = (model: ItemShape, actor: string): string => {
+  const unnaming = unnamingVerbs(model, actor);
+
+  return `${inWords(verbsFor(model, actor), "or")}, each naming the item by its id${
+    unnaming.length === 0 ? "" : ` but ${inWords(unnaming)}, which ${unnaming.length === 1 ? "names" : "name"} none`
+  }`;
+};
+
+/** What the item tool does, as the engine lists it to the agent: the verbs its actor may fire are the model's. */
+export const itemToolDescription = (model: ItemShape, actor: string): string =>
+  [
+    `Declares the session's items and their changes, as events in order: ${verbsInWords(model, actor)}.`,
+    "Each event is checked against the item model on the board the events before it leave; a refused one changes nothing and the result says why, and the events around it stand.",
+    "The result opens on a line counting what the call did, then gives each item an accepted event acted on, with its id, then each refusal.",
+    "A call with no events gives the board: every item not closed, by its owner.",
+    "Only the main conversation's calls declare anything, in a running turn; a subagent's call, or one while no turn runs, is denied.",
+  ].join(" ");
 
 /** The events of a call to step through the fold, in order: every entry read as an event. */
 export const steppedOf = (entries: readonly Declared[]): readonly EventOf[] =>

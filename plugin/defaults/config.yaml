@@ -233,9 +233,14 @@ labels:
   # option)`. A refusal judged on a
   # replaced question's newest replacement shows on the replacement's
   # card, after the id of the question typed, `refused: #12 D (no such
-  # option)`.
+  # option)`. The item tool's result opens each event it refused on it
+  # too, with the event's place in the call, `refused 2: start #4 (not
+  # in this state: …)`, and its first line counts them by it, `1 item,
+  # 1 refused`.
   refused: refused
-  # Why the protocol refused what the draft holds, by its reason.
+  # Why the protocol refused what the draft holds, or an event of an item
+  # tool call, by its reason; the tool's result follows it with what was
+  # wrong, where it can say.
   refusals:
     # The protocol has no such action, or the item takes no words.
     verb: no such action
@@ -388,3 +393,10 @@ lint:
   # next prompt in the same conversation. false lints only the drafts the
   # agent hands `kanban_lint`.
   turn-end: true
+
+# The item tool, which the agent declares the session's items through.
+item-tool:
+  # What a call is denied with where no turn runs, as in a headless run
+  # or an SDK session, whose prompts open none: the log is read by turn,
+  # so such a call's events would never reach it.
+  no-turn: The item tool declares items in a turn, and no turn of this session is running, so nothing was declared.

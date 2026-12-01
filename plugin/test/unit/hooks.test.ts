@@ -200,6 +200,7 @@ describe("register.tsx", () => {
       "tool.call{tool=TOOL_CALLED} optionsCalled .catch optionsFailed",
       "tool.call{tool=OUTSTANDING_CALLED} outstandingCalled .catch outstandingFailed",
       "tool.call{tool=LINT_CALLED} lintCalled",
+      "tool.call{tool=ITEM_TOOL_CALLED} itemCalled .catch itemFailed",
       "turn.start turnStarted",
       "turn.complete turnCompleted",
       "ui.close paneClosed",
@@ -567,6 +568,7 @@ const ALLOWED: Readonly<Record<(typeof BOX_MODULES)[number], readonly (readonly 
     ["if item !== undefined", "the core's item a reference names narrowed: the pane scrolled only where it names one the pane lists"],
   ],
   "state.ts": [
+    ["if attempted === undefined", "the engine's update narrowed: no answer where its function never ran, which the item tool's catch answers"],
     ["attempted?.effects ?? []", "the engine's update narrowed: no effects where its function never ran"],
     ["attempted?.effects", "the same update's step narrowed to its effects"],
   ],
@@ -699,6 +701,38 @@ describe("an item's box and a reply's cut lists", () => {
       "hasOptions(b) ?",
       "hasOptions(c) ?",
     ]);
+  });
+});
+
+/** The calls of a function by its name among a node's nodes. */
+const callsOf = (node: unknown, callee: string): readonly SyntaxNode[] =>
+  nodesIn(node).filter((each) => each.type === "CallExpression" && text(field(each, "callee"), "value") === callee);
+
+/** A hooks module parsed, by its file's name. */
+const hooksModule = (name: string): SyntaxNode => parsedModule(readFileSync(join(HOOKS, name), "utf8"), name.endsWith(".tsx"));
+
+/** The function a module declares by a name, or undefined. */
+const declared = (module: SyntaxNode, name: string): SyntaxNode | undefined =>
+  nodesIn(module).find((node) => node.type === "FunctionDeclaration" && text(field(node, "identifier"), "value") === name);
+
+describe("the item tool's answer", () => {
+  test("is made only inside the update of the calls kept: answeredOn is called only as declareNow's argument, and declareNow calls it only inside update", () => {
+    const modules = readdirSync(HOOKS)
+      .filter((name) => name.endsWith(".ts") || name.endsWith(".tsx"))
+      .map(hooksModule);
+    const answered = modules.flatMap((module) => callsOf(module, "answeredOn"));
+    const passed = modules.flatMap((module) =>
+      callsOf(module, "declareNow").flatMap((call) => callsOf(fields(call, "arguments"), "answeredOn")),
+    );
+    const declare = declared(hooksModule("state.ts"), "declareNow");
+    const [, answerOf] = fields(declare, "params").map((param) => text(field(param, "pat"), "value"));
+    const inUpdate = callsOf(declare, "update").flatMap((call) => callsOf(fields(call, "arguments"), answerOf ?? ""));
+
+    expect(answered.length).toBeGreaterThan(0);
+    expect(passed).toEqual(answered);
+    expect(answerOf).toBeDefined();
+    expect(inUpdate.length).toBeGreaterThan(0);
+    expect(inUpdate).toEqual(callsOf(declare, answerOf ?? ""));
   });
 });
 

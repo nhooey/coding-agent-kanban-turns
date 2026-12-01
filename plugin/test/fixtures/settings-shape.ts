@@ -82,4 +82,5 @@ export const SETTINGS_SHAPE: Shape = {
   },
   "roll-up": { "summary-width": "number" },
   lint: { "turn-end": "boolean" },
+  "item-tool": { "no-turn": "string" },
 };

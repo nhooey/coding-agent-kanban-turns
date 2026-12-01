@@ -3,23 +3,24 @@ import { expect } from "expect";
 import { Ajv } from "ajv";
 import fc from "fast-check";
 
+import { isObject } from "../../../src/json/fields.ts";
 import { boardItems, boardRefused, refusedCount } from "../../../src/items/board.ts";
 import { fold, step } from "../../../src/items/fold.ts";
 import { isResponse, verbsFor } from "../../../src/protocol/item-model.ts";
 import {
+  ENVELOPE_KEYS,
   ITEM_ACTOR,
   ITEM_TOOL,
   PAYLOAD_SCHEMA,
   RESPONSE_SCHEMA,
   declaredBy,
+  itemToolDescription,
   itemToolSchema,
   steppedOf,
 } from "../../../src/protocol/item-tool.ts";
 import type { Schema } from "../../../src/protocol/item-tool.ts";
 import { requiredArgs } from "../../../src/protocol/primitives.ts";
-import { PLUGIN } from "../../../src/protocol/instructions.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
-import { calledAs } from "../../../src/protocol/tools.ts";
 import { RENAMED_ACTOR, RENAMED_ITEM } from "../../fixtures/item-spec.ts";
 import { eventArb, logArb, wildEventArb } from "../../fixtures/events.ts";
 import { verdictFaults } from "../../fixtures/verdicts.ts";
@@ -125,6 +126,29 @@ describe("requiredArgs", () => {
         (verb) => refusedCount(step(MODEL, board, { verb, item: 1, by: "agent:main", in: "t1", args: {} })) - refusedCount(board),
       ),
     ).toEqual([1, 1, 1, 1]);
+  });
+});
+
+describe("itemToolDescription", () => {
+  test("names the verbs the actor may fire, and those alone, the model's, in its order, and those that name no item, by the model's names", () => {
+    expect(itemToolDescription(MODEL, ITEM_ACTOR)).toContain(
+      "as events in order: raise, start, pause, assign, resolve, assume, withdraw, reopen, link, note or keep, each naming the item by its id but raise, which names none.",
+    );
+    expect(itemToolDescription(RENAMED, RENAMED_ACTOR)).toContain(
+      "as events in order: file, begin, hold, park, hand, settle, presume, retract, revive, tie, remark or retain, each naming the item by its id but file, which names none.",
+    );
+    expect(itemToolDescription(MODEL, "user")).toContain(
+      "as events in order: raise, start, assign, resolve, withdraw, reopen, note or reassess, each naming the item by its id but raise and reassess, which name none.",
+    );
+  });
+
+  test("says what a refusal does, what the result gives, what a call with no events gives and which calls are denied", () => {
+    expect(itemToolDescription(MODEL, ITEM_ACTOR)).toContain(
+      "a refused one changes nothing and the result says why, and the events around it stand.",
+    );
+    expect(itemToolDescription(MODEL, ITEM_ACTOR)).toContain("The result opens on a line counting what the call did");
+    expect(itemToolDescription(MODEL, ITEM_ACTOR)).toContain("A call with no events gives the board");
+    expect(itemToolDescription(MODEL, ITEM_ACTOR)).toContain("a subagent's call, or one while no turn runs, is denied.");
   });
 });
 
@@ -303,9 +327,8 @@ describe("the fold of what a call declares", () => {
 });
 
 describe("declaredBy", () => {
-  test("reads each entry of a call, in order, into its event, stamped with the actor, the turn and the call, leaving the input's other keys", () => {
+  test("reads each entry of a call, in order, into its event, stamped with the actor, the turn and the call", () => {
     const input = {
-      tool: calledAs(PLUGIN, ITEM_TOOL),
       events: [
         { verb: "raise", args: { kind: "task", owner: "agent", summary: "Rework the loader" } },
         { verb: "start", item: 1 },
@@ -327,10 +350,12 @@ describe("declaredBy", () => {
     ]);
   });
 
-  test("declares nothing for a call with no events, and refuses as payload an entry of no event's shape", () => {
+  test("declares nothing for a call with no events, and refuses as payload an entry of no event's shape, by the key it's wrong at", () => {
     expect(declaredBy({}, STAMP)).toEqual([]);
     expect(declaredBy({ events: [] }, STAMP)).toEqual([]);
-    expect(declaredBy({ events: "raise" }, STAMP)).toEqual([{ refused: "payload" }]);
+    expect(declaredBy({ events: "raise" }, STAMP)).toEqual([{ refused: "payload", key: "events", whole: true }]);
+    expect(declaredBy({ verb: "raise", args: {} }, STAMP)).toEqual([{ refused: "payload", key: "verb", whole: true }]);
+    expect(declaredBy({ events: [], note: "x" }, STAMP)).toEqual([{ refused: "payload", key: "note", whole: true }]);
     expect(
       declaredBy(
         {
@@ -346,20 +371,32 @@ describe("declaredBy", () => {
       ),
     ).toEqual([
       { refused: "payload" },
-      { refused: "payload", item: 1 },
-      { refused: "payload", verb: "start" },
-      { refused: "payload", verb: "note", item: 2 },
-      { refused: "payload", verb: "start", item: 3 },
+      { refused: "payload", item: 1, key: "verb" },
+      { refused: "payload", verb: "start", key: "item" },
+      { refused: "payload", verb: "note", item: 2, key: "args" },
+      { refused: "payload", verb: "start", item: 3, key: "by" },
     ]);
   });
 
-  test("never throws, and reads one entry for each of a list's", () => {
+  test("passes over the envelope's keys, whichever an input holds, and refuses any other key besides its events", () => {
+    const events = [{ verb: "raise", args: { kind: "task", summary: "Rotate the key" } }];
+    const bare = declaredBy({ events }, STAMP);
+
+    expect(
+      ENVELOPE_KEYS.map((key) => declaredBy({ events, [key]: {} }, STAMP)),
+    ).toEqual(ENVELOPE_KEYS.map(() => bare));
+    expect(declaredBy({ events, tool: "x", tool_use_id: "toolu_1", agentId: "a1", requestMeta: {} }, STAMP)).toEqual(bare);
+    expect(declaredBy({ events, requestMeta: {}, note: "x" }, STAMP)).toEqual([{ refused: "payload", key: "note", whole: true }]);
+  });
+
+  test("never throws, and reads one entry for each of a list's, or one for an input of any other shape", () => {
     fc.assert(
       fc.property(fc.anything(), (input) => {
         const events = (input as { events?: unknown } | null | undefined)?.events;
+        const other = isObject(input) && Object.keys(input).some((key) => key !== "events");
         const entries = declaredBy(input, STAMP);
 
-        expect(entries).toHaveLength(Array.isArray(events) ? events.length : events === undefined ? 0 : 1);
+        expect(entries).toHaveLength(other ? 1 : Array.isArray(events) ? events.length : events === undefined ? 0 : 1);
       }),
     );
     fc.assert(

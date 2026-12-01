@@ -20,6 +20,7 @@
 import type { Register } from "claude-code";
 
 import {
+  ITEM_TOOL_CALLED,
   LINT_CALLED,
   OUTSTANDING_CALLED,
   TOOL_CALLED,
@@ -41,6 +42,8 @@ import { sessionStarted, turnStarted } from "./session.ts";
 import { promptChanged, promptEdited } from "./state.ts";
 import { toolResultDrawn, toolUseDrawn } from "./tool-rows.tsx";
 import {
+  itemCalled,
+  itemFailed,
   lintCalled,
   optionsCalled,
   optionsFailed,
@@ -58,6 +61,7 @@ export const register: Register = (on) => {
   on("tool.call", { tool: TOOL_CALLED }, optionsCalled).catch(optionsFailed);
   on("tool.call", { tool: OUTSTANDING_CALLED }, outstandingCalled).catch(outstandingFailed);
   on("tool.call", { tool: LINT_CALLED }, lintCalled);
+  on("tool.call", { tool: ITEM_TOOL_CALLED }, itemCalled).catch(itemFailed);
   on("turn.start", turnStarted);
   on("turn.complete", turnCompleted);
   on("ui.close", paneClosed);

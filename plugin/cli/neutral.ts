@@ -3,18 +3,19 @@
 // core reads. It is how the CLI reads stdin. No I/O: cli/kanban.ts reads
 // the text and hands it here.
 //
-// A turn's `replies`, `decide`, `messages` and `events` may be left out,
-// each read as none, and so may its `unanswered`, read as answered, and a
-// message's `reportNames`. A Decide item is read as the `kanban_options`
-// tool takes it: it may leave out its `turn`, then the turn's own id, and
-// its `kind`, then radio; any `ref` and `list` it gives are dropped and
-// worked out afresh. An event may leave out its `in`, then the turn's own
-// id; its arguments are the fold's to judge. A turn's `events` must carry
-// the person's entries too, their events and their words about an item
-// alike, as this path reads no references from a prompt or a message: an
-// ordinal reference the person typed, `12.B`, reaches the fold only as the
-// harness writes it among the events. Anything else out of shape is a
-// problem, naming where it is, and no turns are read:
+// A turn's `replies`, `decide`, `messages`, `events` and `answeredCalls`
+// may be left out, each read as none, and so may its `unanswered`, read
+// as answered, and a message's `reportNames`. A Decide item is read as
+// the `kanban_options` tool takes it: it may leave out its `turn`, then
+// the turn's own id, and its `kind`, then radio; any `ref` and `list` it
+// gives are dropped and worked out afresh. An event may leave out its
+// `in`, then the turn's own id; its arguments are the fold's to judge. A
+// turn's `events` must carry the person's entries too, their events and
+// their words about an item alike, as this path reads no references from
+// a prompt or a message: an ordinal reference the person typed, `12.B`,
+// reaches the fold only as the harness writes it among the events.
+// Anything else out of shape is a problem, naming where it is, and no
+// turns are read:
 //
 // - a turn id the spec's reference grammar can't write, in a turn or an
 //   item, or one opening two turns, or an event `in` another turn;
@@ -25,8 +26,9 @@
 //   isn't a whole number 1 or more, an `at` that isn't an ISO 8601 time,
 //   `args` that aren't an object, or `evidence` that isn't a string;
 // - a field of the wrong type: an item's `number` that isn't a whole number
-//   1 or more, a `note`, `frees`, `supersedes`, `pros`, `cons` or `notes`
-//   that isn't a list of strings, or a `glyph` or `consequence` that isn't a string;
+//   1 or more, a turn's `answeredCalls`, or a `note`, `frees`,
+//   `supersedes`, `pros`, `cons` or `notes`, that isn't a list of strings,
+//   or a `glyph` or `consequence` that isn't a string;
 // - an option kind the spec doesn't name, or an option letter outside the
 //   grammar's letters, or one given twice.
 
@@ -71,6 +73,7 @@ const TURN_FIELDS: Readonly<Record<keyof Turn, true>> = {
   unanswered: true,
   promptedAt: true,
   answeredAt: true,
+  answeredCalls: true,
 };
 const EVENT_FIELDS: Readonly<Record<keyof Event, true>> = {
   verb: true,
@@ -148,6 +151,7 @@ const TIME: Check = {
 const TURN_CHECKS: Readonly<Partial<Record<keyof Turn, Check>>> = {
   promptedAt: TIME,
   answeredAt: TIME,
+  answeredCalls: STRINGS,
 };
 
 // The fields of an item and an option whose type kanban_options' own
@@ -455,6 +459,7 @@ export const turnAt = (value: unknown, where: string): Got<Turn> => {
       ];
   const promptedAt = field(value, "promptedAt");
   const answeredAt = field(value, "answeredAt");
+  const answeredCalls = field(value, "answeredCalls");
 
   return problems.length > 0 ||
     !("value" in prompt) ||
@@ -475,6 +480,7 @@ export const turnAt = (value: unknown, where: string): Got<Turn> => {
           ...(unanswered === true ? { unanswered } : {}),
           ...(typeof promptedAt === "string" ? { promptedAt } : {}),
           ...(typeof answeredAt === "string" ? { answeredAt } : {}),
+          ...(isStrings(answeredCalls) && answeredCalls.length > 0 ? { answeredCalls } : {}),
         },
       };
 };

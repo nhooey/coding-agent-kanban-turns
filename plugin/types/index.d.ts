@@ -174,6 +174,14 @@ export type Turn = Readonly<{
    * harness that doesn't say leaves it.
    */
   answeredAt?: string;
+  /**
+   * The ids of the item tool's calls whose first result the turn holds,
+   * an error's included, in the order the results lie: the calls the
+   * tool's answer no longer steps from what it kept, whether or not the
+   * log holds their events. Left out where it holds none, as a harness
+   * that doesn't say leaves it.
+   */
+  answeredCalls?: readonly string[];
 }>;
 
 /**
@@ -815,6 +823,7 @@ export type Settings = Readonly<{
   }>;
   "roll-up": Readonly<{ "summary-width": number }>;
   lint: Readonly<{ "turn-end": boolean }>;
+  "item-tool": Readonly<{ "no-turn": string }>;
 }>;
 
 /**
@@ -823,6 +832,19 @@ export type Settings = Readonly<{
  * `conversationKey`, and the note; an empty note when there's none.
  */
 export type LintNote = Readonly<{ conversation: string; text: string }>;
+
+/**
+ * An item tool call the tool answered: the call's id, which its events
+ * cite, the turn it ran in, and the events it stepped, in order.
+ */
+export type DeclaredCall = Readonly<{ evidence: string; in: string; events: readonly EventOf[] }>;
+
+/**
+ * An item tool call as the state keeps it: the call's id, the turn it ran
+ * in, and its events as JSON text, so the stored shape holds strings alone
+ * and no recursive type, as an event's arguments are.
+ */
+export type StoredCall = Readonly<{ evidence: string; in: string; events: string }>;
 
 /**
  * What the pane's toggles a click moved hold, each set by key: `expanded`,
@@ -857,6 +879,7 @@ declare module "claude-code" {
       pane: Shaped<PaneState>;
       instructed: string;
       lintNote: Shaped<LintNote>;
+      declared: Shaped<readonly StoredCall[]>;
     };
   }
 }

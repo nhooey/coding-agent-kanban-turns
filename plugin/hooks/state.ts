@@ -17,9 +17,11 @@ import type { Event, Stepped } from "../src/views/pane-events.ts";
 import { settingsOf } from "../src/views/pane-settings.ts";
 import { INITIAL_PANE, step as paneStep } from "../src/views/pane-state.ts";
 import { shownOf } from "../src/views/pane-submit.ts";
+import { NO_CALLS, keptOf, storedOf } from "../src/views/item-tool.ts";
+import type { Answered, Kept } from "../src/views/item-tool.ts";
 import { NO_FOLDS, paneGroups, paneStops } from "../src/views/sections.ts";
 import type { PaneGroups } from "../src/views/sections.ts";
-import type { Folds, LintNote, PaneState, Raised, Settings } from "../types/index.d.ts";
+import type { DeclaredCall, Folds, LintNote, PaneState, Raised, Settings } from "../types/index.d.ts";
 
 // The toggles a click moved, by key: in `expanded`, those that start
 // collapsed, the Done branch and the Done items opened to their full box;
@@ -92,6 +94,42 @@ const instructed = atom(
   { plugin: "coding-agent-kanban-turns", key: "instructed" } as const,
   "",
 );
+
+// The running turn's item tool calls the tool answered, each with the
+// events it stepped, for the next call to step onto the board while the
+// transcript holds no result for it; a call of an ended turn drops out.
+// Each is kept as a StoredCall, its events as JSON text. Change the tag
+// when StoredCall's fields change, or the events its text holds change
+// shape.
+const declared = atom(
+  { plugin: "coding-agent-kanban-turns", key: "declared" } as const,
+  NO_CALLS,
+  { shape: "declared-2" },
+);
+
+/**
+ * An item tool call answered in a single update of the calls' atom, so
+ * calls answered at once are stepped one onto another: the answer of the
+ * step whose calls were written.
+ */
+export async function declareNow(
+  $: EngineInterface,
+  answerOf: (calls: readonly DeclaredCall[]) => Kept,
+): Promise<Answered> {
+  // `update` may run its function again on a missed write: the answer
+  // given is that of the last it ran, taken once the write has landed.
+  let attempted = undefined as Kept | undefined;
+  await update($, declared, (stored) => {
+    attempted = answerOf(stored.map(keptOf));
+
+    return attempted.calls.map(storedOf);
+  });
+
+  if (attempted === undefined) {
+    throw new Error("the item tool's calls were written without a step");
+  }
+  return attempted.answer;
+}
 
 /** The pane's state. */
 export function readPane($: EngineInterface): Promise<PaneState> {

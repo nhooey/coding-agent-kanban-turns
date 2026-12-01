@@ -305,6 +305,7 @@ test("the session's start registers kanban_outstanding and kanban_lint beside ka
     "kanban_options",
     "kanban_outstanding",
     "kanban_lint",
+    "kanban_item",
   ]);
   expect(state.tools[0]?.description).toContain("`kanban_outstanding`");
   expect(state.tools[0]?.description).not.toContain("outstanding.py");
@@ -540,6 +541,7 @@ const INPUTS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   kanban_options: { items: [ITEM] },
   kanban_outstanding: {},
   kanban_lint: { text: SHORT_UNDERLINE },
+  kanban_item: { events: [{ verb: "raise", args: { kind: "task", owner: "agent:main", summary: "Rotate the signing key" } }] },
 };
 
 /** Every line of text a value holds, at any depth, longer than a word: what a row holding none of a call's input must not show. */
@@ -613,6 +615,7 @@ test("each tool the session registers draws its compact row as one line, its nam
     "kanban_options · 1 Decide item",
     "kanban_outstanding · 3 open",
     "kanban_lint · 1 finding",
+    "kanban_item · 1 item",
   ]);
 });
 
@@ -751,6 +754,121 @@ test("a tool's result line, drawn apart from its row, draws nothing but in ctrl+
   await result.redraw({ ...props, isErrored: true });
   expect(await drawn()).toEqual(["engine row"]);
   await result.unmount();
+});
+
+const ITEM_TOOL = `mcp__${PLUGIN}__kanban_item`;
+
+/** The item tool's raise of the agent's task. */
+const RAISE = { verb: "raise", args: { kind: "task", owner: "agent:main", summary: "Rotate the key" } } as const;
+
+/** The item tool's call, its id `id`, as the transcript holds it once the call is made, and its result once it's answered. */
+const itemCallRecords = (id: string, events: readonly unknown[], result: string): readonly TranscriptRecord[] => [
+  {
+    isSidechain: false,
+    type: "assistant",
+    message: { role: "assistant", stop_reason: "tool_use", content: [{ type: "tool_use", id, name: ITEM_TOOL, input: { events } }] },
+  },
+  {
+    isSidechain: false,
+    type: "user",
+    promptId: "9efb08a1-0000-4000-8000-000000000000",
+    message: { role: "user", content: [{ tool_use_id: id, type: "tool_result", content: result }] },
+  },
+];
+
+test("the item tool raises an item and gives it with its id, and moves it by that id", async ($, on) => {
+  engine(on);
+  const raised = resultOf(await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i1", events: [RAISE] } as never));
+  const started = resultOf(await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i2", events: [{ verb: "start", item: 1 }] } as never));
+
+  expect(raised).toBe("1 item\n○ ☐ #1 Rotate the key · agent");
+  expect(started).toBe("1 item\n◐ ☐ #1 Rotate the key · agent");
+});
+
+test("the item tool refuses an event the item model doesn't allow, says why, and keeps the events around it, the call no error", async ($, on) => {
+  engine(on);
+  const answer = await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i1", events: [{ verb: "start", item: 5 }, RAISE] } as never);
+
+  expect((answer as { deny?: unknown }).deny).toBeUndefined();
+  expect(resultOf(answer).split("\n")).toEqual(["1 item, 1 refused", "○ ☐ #1 Rotate the key · agent", "refused 1: start #5 (no such item)"]);
+});
+
+test("the item tool's calls answered at once each see the others', so no two raise one id", async ($, on) => {
+  engine(on);
+  const answers = await Promise.all(
+    ["toolu_i1", "toolu_i2", "toolu_i3"].map((id) => $.tool.call({ tool: ITEM_TOOL, tool_use_id: id, events: [RAISE] } as never)),
+  );
+
+  expect(answers.map(resultOf).toSorted()).toEqual([
+    "1 item\n○ ☐ #1 Rotate the key · agent",
+    "1 item\n○ ☐ #2 Rotate the key · agent",
+    "1 item\n○ ☐ #3 Rotate the key · agent",
+  ]);
+});
+
+test("the item tool says why, where the settings can't be used, and declares nothing", async ($, on) => {
+  engine(on, { defaults: "counts: [" });
+  const answer = await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i1", events: [RAISE] } as never);
+
+  expect(answer.result).toBeUndefined();
+  expect(String((answer as { deny?: unknown }).deny)).toContain("config.yaml");
+});
+
+test("the item tool says why, where the transcript can't be read, and declares nothing", async ($, on) => {
+  const state = engine(on);
+  state.isTranscriptGone = true;
+  const answer = await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i1", events: [RAISE] } as never);
+
+  expect(answer.result).toBeUndefined();
+  expect(String((answer as { deny?: unknown }).deny)).toMatch(/^The item tool failed before it answered \(.+\), so nothing was declared/);
+});
+
+test("the item tool steps a call whose result is an error no more, so the next call's ids are the log's", async ($, on) => {
+  const state = engine(on);
+  await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i1", events: [RAISE] } as never);
+  const [call] = itemCallRecords("toolu_i1", [RAISE], "");
+  state.records.push(call as TranscriptRecord, {
+    isSidechain: false,
+    type: "user",
+    promptId: "9efb08a1-0000-4000-8000-000000000000",
+    message: { role: "user", content: [{ tool_use_id: "toolu_i1", type: "tool_result", content: "interrupted", is_error: true }] },
+  });
+
+  expect(resultOf(await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i2", events: [RAISE] } as never))).toBe(
+    "1 item\n○ ☐ #1 Rotate the key · agent",
+  );
+});
+
+test("the item tool refuses a raise owned outside the session with no link a report watches", async ($, on) => {
+  engine(on);
+  const text = resultOf(
+    await $.tool.call({
+      tool: ITEM_TOOL,
+      tool_use_id: "toolu_i1",
+      events: [{ verb: "raise", args: { kind: "task", owner: "external:ci", summary: "The nightly build" } }],
+    } as never),
+  );
+
+  expect(text).toBe("1 refused\nrefused 1: raise (owned outside the session, with no link a report watches)");
+});
+
+test("the item tool with no events gives the board, each call's items once, before and after the transcript holds its result", async ($, on) => {
+  const state = engine(on);
+  const raised = resultOf(await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i1", events: [RAISE] } as never));
+  const board = ["1 open", "agent", "  ○ ☐ #1 Rotate the key · agent"].join("\n");
+
+  expect(resultOf(await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i2" } as never))).toBe(board);
+  state.records.push(...itemCallRecords("toolu_i1", [RAISE], raised));
+  expect(resultOf(await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i3", events: [] } as never))).toBe(board);
+});
+
+test("a subagent's call of the item tool is denied, saying it declared nothing", async ($, on) => {
+  engine(on);
+  const answer = await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i1", agentId: "agent-1", events: [RAISE] } as never);
+
+  expect(answer.result).toBeUndefined();
+  expect(String((answer as { deny?: unknown }).deny)).toContain("a subagent's call declares nothing");
+  expect(resultOf(await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i2" } as never))).toBe("No item is open.");
 });
 
 test("the instructions name the tools, as the agent calls them", async ($, on) => {

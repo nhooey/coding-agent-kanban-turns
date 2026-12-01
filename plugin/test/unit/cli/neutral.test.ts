@@ -80,6 +80,14 @@ describe("turnAt", () => {
     });
   });
 
+  test("keeps the item tool's calls a turn holds results for, reads a turn without them as one holding none, and refuses a list that isn't of strings", () => {
+    expect("answeredCalls" in TURN).toBe(false);
+    expect(turnAt(TURN, "t")).toEqual({ value: TURN });
+    expect(turnAt({ ...TURN, answeredCalls: ["toolu_1"] }, "t")).toEqual({ value: { ...TURN, answeredCalls: ["toolu_1"] } });
+    expect(turnAt({ ...TURN, answeredCalls: [] }, "t")).toEqual({ value: TURN });
+    expect(turnAt({ ...TURN, answeredCalls: [7] }, "t")).toEqual({ problems: ["t.answeredCalls isn't a list of strings: [7]"] });
+  });
+
   test("refuses a time that isn't one, naming it", () => {
     expect(turnAt({ ...TURN, promptedAt: "yesterday", answeredAt: 7 }, "t")).toEqual({
       problems: [

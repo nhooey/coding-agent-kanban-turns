@@ -40,8 +40,11 @@
 // in, citing the call's id: each in the place its record lies, and a
 // record's result blocks' events in the order the blocks lie. A record
 // between a call and its result, as a notification that came while the
-// call ran, places its events before the call's. A prompt record the
-// file repeats, as a continuation does, folds its replies into the first.
+// call ran, places its events before the call's. A turn also names each
+// item tool call whose first result it holds, an error's included, which
+// the tool's answer reads to stop stepping what it kept of the call. A
+// prompt record the file repeats, as a continuation does, folds its
+// replies into the first.
 //
 // A turn has a final response where its last assistant record ended it
 // with an answer, as the engine's turn end calls one: every record of a
@@ -295,6 +298,18 @@ const declaredAt = (record: TranscriptRecord, block: unknown, calls: Calls, turn
       );
 };
 
+/** The ids of the item tool's calls whose first result a record of the session's own holds, an error's included, in the order the blocks lie. */
+const answeredCallsIn = (record: TranscriptRecord, calls: Calls): readonly string[] =>
+  record.isSidechain === true
+    ? []
+    : blocksOf(record).flatMap((block) => {
+        const id = field(block, "tool_use_id");
+
+        return typeof id === "string" && calls.results.get(id) === block && calls.calls.get(id)?.name === ITEM_TOOL_CALLED
+          ? [id]
+          : [];
+      });
+
 /**
  * The events a record after a prompt gives, in the turn `turn`, each in
  * its place: the observations it gives as a whole, then, block by block,
@@ -366,6 +381,7 @@ const opened = (
   const id = promptId.slice(0, ID_LENGTH);
   const replies = rest.filter(isReply);
   const last = replies.at(-1);
+  const answeredCalls = rest.flatMap((record) => answeredCallsIn(record, calls));
   const base: Turn = {
     id,
     prompt: messageOf(owner, promptOf(prompt)),
@@ -374,6 +390,7 @@ const opened = (
     messages: rest.flatMap((record) => queuedOf(record) ?? []),
     ...timed("promptedAt", prompt),
     ...(last === undefined ? {} : timed("answeredAt", last)),
+    ...(answeredCalls.length === 0 ? {} : { answeredCalls }),
   };
 
   return {
@@ -438,6 +455,7 @@ const merged = (repeats: readonly Opened[]): readonly Turn[] => {
   const first = repeats[0];
   const last = repeats.findLast((other) => other.answered !== undefined);
   const turn = first === undefined ? undefined : unanswered(first.turn);
+  const answeredCalls = repeats.flatMap((other) => other.turn.answeredCalls ?? []);
   const events =
     first === undefined || turn === undefined
       ? []
@@ -458,6 +476,7 @@ const merged = (repeats: readonly Opened[]): readonly Turn[] => {
           messages: repeats.flatMap((other) => other.turn.messages),
           ...(last?.answered === true ? {} : { unanswered: true }),
           ...(events.length === 0 ? {} : { events }),
+          ...(answeredCalls.length === 0 ? {} : { answeredCalls }),
         },
       ];
 };

@@ -648,6 +648,23 @@ describe("the item tool's events", () => {
     ]);
 
     expect(turns[0]?.events).toBeUndefined();
+    expect(turns[0]?.answeredCalls).toEqual(["toolu_e", "toolu_b"]);
+  });
+
+  test("names each call whose first result the turn holds, an error's included, once, in the result's turn, and no other tool's", () => {
+    const turns = turnsOf([
+      human(FIRST, "go"),
+      called("toolu_1", { events: [RAISE] }, "6b2f1c3d-0000-4f9b-8c8d-000000000030"),
+      toolCall("Bash", "toolu_x", {}, "6b2f1c3d-0000-4f9b-8c8d-000000000031"),
+      answer("toolu_x"),
+      called("toolu_2", { events: [RAISE] }, "6b2f1c3d-0000-4f9b-8c8d-000000000032"),
+      human(SECOND, "and then"),
+      answer("toolu_1", true),
+      answer("toolu_1"),
+      answer("toolu_2"),
+    ]);
+
+    expect(turns.map((turn) => turn.answeredCalls)).toEqual([undefined, ["toolu_1", "toolu_2"]]);
   });
 
   test("an entry of no event's shape is left out, the entries around it stand, and the fold judges those", () => {

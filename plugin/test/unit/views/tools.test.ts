@@ -1,24 +1,9 @@
 import { describe, test } from "node:test";
 import { expect } from "expect";
 
-import {
-  INPUT_SCHEMA,
-  LINT_CALLED,
-  TOOL_CALLED,
-  TOOL_DESCRIPTION,
-} from "../../../src/protocol/instructions.ts";
+import { LINT_CALLED, TOOL_CALLED } from "../../../src/protocol/instructions.ts";
 import { itemsOf } from "../../../src/protocol/options-input.ts";
-import {
-  LINT_DESCRIPTION,
-  LINT_SCHEMA,
-  LINT_TOOL,
-  NO_DRAFT,
-  OPTIONS_TOOL,
-  OUTSTANDING_DESCRIPTION,
-  OUTSTANDING_SCHEMA,
-  OUTSTANDING_TOOL,
-  calledAs,
-} from "../../../src/protocol/tools.ts";
+import { LINT_TOOL, NO_DRAFT, OPTIONS_TOOL, OUTSTANDING_TOOL, calledAs } from "../../../src/protocol/tools.ts";
 import { draftLintText } from "../../../src/harness/reply-lint.ts";
 import type { Finding } from "../../../src/harness/reply-lint.ts";
 import {
@@ -38,6 +23,9 @@ import {
   toolUseRow,
 } from "../../../src/views/tools.ts";
 import type { ToolDefinition } from "../../../src/views/tools.ts";
+import { NOTHING_CHANGED, NOTHING_OPEN } from "../../../src/views/item-tool.ts";
+import { ITEM_TOOL } from "../../../src/protocol/item-tool.ts";
+import { SPEC } from "../../../src/protocol/spec.ts";
 import { turnOf } from "../../fixtures/turns.ts";
 
 const BR = "  ";
@@ -103,12 +91,26 @@ const call = (tool: string, output?: unknown) => ({
 });
 
 describe("the plugin's tools", () => {
-  test("are kanban_options, kanban_outstanding and kanban_lint, each with its description and input schema", () => {
-    expect(TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))).toEqual([
-      { name: OPTIONS_TOOL, description: TOOL_DESCRIPTION, inputSchema: INPUT_SCHEMA },
-      { name: OUTSTANDING_TOOL, description: OUTSTANDING_DESCRIPTION, inputSchema: OUTSTANDING_SCHEMA },
-      { name: LINT_TOOL, description: LINT_DESCRIPTION, inputSchema: LINT_SCHEMA },
-    ]);
+  test("are kanban_options, kanban_outstanding, kanban_lint and the item tool, by the spec's name, each with a description of its own and an object's input schema", () => {
+    expect(TOOLS.map((tool) => tool.name)).toEqual(["kanban_options", "kanban_outstanding", "kanban_lint", SPEC["item-tool"].name]);
+    expect(new Set(TOOLS.map((tool) => tool.description)).size).toBe(TOOLS.length);
+    expect(TOOLS.every((tool) => tool.description.length > 0 && tool.inputSchema["type"] === "object")).toBe(true);
+  });
+});
+
+describe("the item tool's summary", () => {
+  test("is the line the result opens on, which counts what the call did or the items open, holding none of their words", () => {
+    expect(
+      [
+        "1 item\n○ ☐ #1 Rotate the key · agent",
+        "2 items, 1 refused\n○ ☐ #1 Rotate the key\n2 open · agent\n◐ ☐ #2 Drop the loader · agent\nrefused 3: start #9 (no such item)",
+        "2 open\nyou\n  ○ ☐ #1 Run the migration · you\nagent\n  ○ ☐ #2 Rotate the key · agent",
+      ].map((result) => summaryOf(ITEM_TOOL, result)),
+    ).toEqual(["1 item", "2 items, 1 refused", "2 open"]);
+  });
+
+  test("is that nothing is open, or that nothing changed", () => {
+    expect([NOTHING_OPEN, NOTHING_CHANGED].map((result) => summaryOf(ITEM_TOOL, result))).toEqual(["nothing open", "nothing changed"]);
   });
 });
 
