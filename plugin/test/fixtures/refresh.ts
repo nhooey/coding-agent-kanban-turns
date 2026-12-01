@@ -1,4 +1,4 @@
-// What the refresh's and the settings' pane-state tests drive the
+// What the tests of the refresh's and the settings' parts drive the
 // refresh with, beside Submit's fixtures in ./submit.ts: the transcripts a
 // read may find, what the settings files and `gh` may say, and the random
 // events and answers fast-check draws from them, presses and their answers
@@ -6,7 +6,7 @@
 
 import fc from "fast-check";
 
-import type { Effect, Event, Found } from "../../src/views/pane-state.ts";
+import type { Effect, Event, Found } from "../../src/views/pane-events.ts";
 import type { DecideItem, Loaded, StatusRead, Turn } from "../../types/index.d.ts";
 import {
   ENGINE,

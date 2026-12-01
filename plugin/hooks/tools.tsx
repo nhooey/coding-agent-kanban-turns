@@ -19,7 +19,7 @@ import {
 } from "../src/protocol/instructions.ts";
 import { ignoredSupersedes, itemsOf } from "../src/protocol/options-input.ts";
 import { SPEC } from "../src/protocol/spec.ts";
-import { mergedOf } from "../src/views/pane-state.ts";
+import { mergedOf } from "../src/views/pane-refresh.ts";
 import { drewText } from "../src/views/view.ts";
 import { dispatch, pullStatusesNow, reloadSettings, turnsNow } from "./effects.ts";
 import { readPane } from "./state.ts";

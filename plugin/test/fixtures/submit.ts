@@ -1,4 +1,4 @@
-// What the pane-state tests drive Submit with: two raised items, the
+// What the pane's state tests drive Submit with: two raised items, the
 // boxes a press may read, the turns that may run, and the random events
 // and answers fast-check draws from them.
 
@@ -6,7 +6,7 @@ import fc from "fast-check";
 
 import { emptyRaised, withItems } from "../../src/items/raised.ts";
 import { INITIAL_PANE, step } from "../../src/views/pane-state.ts";
-import type { Effect, Event, Stepped } from "../../src/views/pane-state.ts";
+import type { Effect, Event, Stepped } from "../../src/views/pane-events.ts";
 import type {
   DecideItem,
   Held,

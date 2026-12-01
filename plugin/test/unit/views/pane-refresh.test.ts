@@ -1,10 +1,11 @@
-// The refresh in the pane's state: `step` driven through named sequences
-// of refreshes, their transcript reads and `gh` answers, presses among
-// them, the state and effects checked after each; then through random
-// sequences, reads answered in any order, repeated and stray among them,
-// its invariants checked after every step. The named sequences answer each
-// settings read a refresh asks for at once, before its transcript read, as
-// the files are read; pane-state-settings.test.ts holds the settings' own.
+// The refresh part of the pane's state: `step` driven through named
+// sequences of refreshes, their transcript reads and `gh` answers, presses
+// among them, the state and effects checked after each; then through
+// random sequences, reads answered in any order, repeated and stray among
+// them, its invariants checked after every step. The named sequences
+// answer each settings read a refresh asks for at once, before its
+// transcript read, as the files are read; pane-settings.test.ts holds the
+// settings' own.
 
 import { describe, test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
@@ -13,8 +14,10 @@ import fc from "fast-check";
 
 import { countLine } from "../../../src/items/outstanding.ts";
 import { problemsOf, unseen } from "../../../src/items/raised.ts";
-import { INITIAL_PANE, mergedOf, shownOf, step } from "../../../src/views/pane-state.ts";
-import type { Event, Found, Stepped } from "../../../src/views/pane-state.ts";
+import type { Event, Found, Stepped } from "../../../src/views/pane-events.ts";
+import { mergedOf } from "../../../src/views/pane-refresh.ts";
+import { INITIAL_PANE, step } from "../../../src/views/pane-state.ts";
+import { shownOf } from "../../../src/views/pane-submit.ts";
 import type { Loaded, PaneState, StatusRead, Turn } from "../../../types/index.d.ts";
 import { BOXES, EARLIER, ITEMS, RAISED, START, startArb } from "../../fixtures/submit.ts";
 import { optionItemsOf, settledRefsOf } from "../../fixtures/raised.ts";

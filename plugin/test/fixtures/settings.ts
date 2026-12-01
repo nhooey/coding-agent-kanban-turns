@@ -2,7 +2,7 @@
 // defaults/config.yaml, merged as the plugin merges it with no user file of
 // its own, whose marks the tests hand to the pure functions that draw one,
 // so what they expect is what the pane draws by default; and the variants
-// the pane-state tests step with, the close setting either way, a user
+// the pane's state tests step with, the close setting either way, a user
 // file's warning, and a defaults file that can't be used.
 
 import { readFileSync } from "node:fs";
@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import fc from "fast-check";
 
 import { DEFAULTS_FILE, loaded } from "../../src/config/config.ts";
-import { settingsFrom } from "../../src/views/pane-state.ts";
+import { settingsFrom } from "../../src/views/pane-settings.ts";
 import type { Loaded, PaneState, Settings } from "../../types/index.d.ts";
 
 const SHIPPED: Loaded = loaded(

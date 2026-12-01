@@ -13,8 +13,10 @@ import { atom, read, update } from "claude-code";
 import type { EngineInterface, Hook } from "claude-code";
 
 import { NO_LINT_NOTE } from "../src/harness/lint-note.ts";
-import { INITIAL_PANE, settingsOf, shownOf, step as paneStep } from "../src/views/pane-state.ts";
-import type { Event, Stepped } from "../src/views/pane-state.ts";
+import type { Event, Stepped } from "../src/views/pane-events.ts";
+import { settingsOf } from "../src/views/pane-settings.ts";
+import { INITIAL_PANE, step as paneStep } from "../src/views/pane-state.ts";
+import { shownOf } from "../src/views/pane-submit.ts";
 import { NO_FOLDS, paneGroups, paneStops } from "../src/views/sections.ts";
 import type { PaneGroups } from "../src/views/sections.ts";
 import type { Folds, LintNote, PaneState, Raised, Settings } from "../types/index.d.ts";

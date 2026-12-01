@@ -7,7 +7,8 @@ import type { MatchedHook } from "claude-code";
 
 import { listedItemsOf } from "../src/items/raised.ts";
 import { replyDrawing } from "../src/views/links.ts";
-import { settingsOf, shownOf } from "../src/views/pane-state.ts";
+import { settingsOf } from "../src/views/pane-settings.ts";
+import { shownOf } from "../src/views/pane-submit.ts";
 import { itemBoxes } from "./item-box.tsx";
 import { showItem } from "./presses.ts";
 import { readDraft, readPane } from "./state.ts";

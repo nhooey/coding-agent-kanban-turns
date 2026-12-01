@@ -7,7 +7,7 @@ import type { MatchedHook, RenderNode } from "claude-code";
 
 import { answeredCount } from "../src/items/raised.ts";
 import { SPEC } from "../src/protocol/spec.ts";
-import { shownOf } from "../src/views/pane-state.ts";
+import { shownOf } from "../src/views/pane-submit.ts";
 import { PANE_NAME, drawnPieces, pickedText } from "../src/views/view.ts";
 import type { LinePiece } from "../src/views/view.ts";
 import type { Settings } from "../types/index.d.ts";

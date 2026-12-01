@@ -13,7 +13,7 @@ import { problemsOf } from "../src/items/raised.ts";
 import { REASSESS } from "../src/protocol/rules.ts";
 import { capitalized } from "../src/text/words.ts";
 import { LAYOUT } from "../src/views/layout.ts";
-import { submitShown } from "../src/views/pane-state.ts";
+import { submitShown } from "../src/views/pane-submit.ts";
 import {
   STEPS,
   countOf,

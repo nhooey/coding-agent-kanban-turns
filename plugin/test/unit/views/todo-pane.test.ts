@@ -8,8 +8,8 @@ import { describe, test } from "node:test";
 import { expect } from "expect";
 
 import { toggledWord, withNote } from "../../../src/items/answers.ts";
+import type { Event } from "../../../src/views/pane-events.ts";
 import { INITIAL_PANE, step } from "../../../src/views/pane-state.ts";
-import type { Event } from "../../../src/views/pane-state.ts";
 import {
   NO_FOLDS,
   actionKey,

@@ -18,7 +18,8 @@ import { latestStatuses, statusesOf, unreadText } from "../../../src/items/statu
 import { turnsOf } from "../../../src/harness/claude-code.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import { answeredQuestion } from "../../../src/protocol/targets.ts";
-import { INITIAL_PANE, foldedReads, mergedOf, step, withKept } from "../../../src/views/pane-state.ts";
+import { foldedReads, mergedOf, withKept } from "../../../src/views/pane-refresh.ts";
+import { INITIAL_PANE, step } from "../../../src/views/pane-state.ts";
 import type { ItemShape, Json, KnownRead, PaneState, Settings, StatusRead, Turn } from "../../../types/index.d.ts";
 import { AGENT, TURNS, event, task } from "../../fixtures/events.ts";
 import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";

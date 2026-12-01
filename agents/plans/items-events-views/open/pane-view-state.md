@@ -4,7 +4,7 @@ state: approved
 kind: implementation
 part-of: items-events-views
 needs: [item-event-reducer, item-reference-grammar]
-touches: [plugin/src/pane/pane-state.ts, plugin/src/items/draft-references.ts, plugin/hooks/, plugin/defaults/config.yaml, plugin/types/index.d.ts, plugin/test/unit/pane/, plugin/test/unit/items/, plugin/test/engine/, plugin/test/oracle/, plugin/test/fixtures/]
+touches: [plugin/src/views/pane-state.ts, plugin/src/views/pane-events.ts, plugin/src/views/pane-submit.ts, plugin/src/views/pane-refresh.ts, plugin/src/views/pane-settings.ts, plugin/src/views/pane-view.ts, plugin/src/items/draft-references.ts, plugin/hooks/, plugin/defaults/config.yaml, plugin/types/index.d.ts, plugin/test/unit/views/, plugin/test/unit/items/, plugin/test/engine/, plugin/test/oracle/, plugin/test/fixtures/]
 ---
 
 # The view state, the facet order, the folded nodes, the draft and the focus, is part of the pane's one state, and only its step function moves it
@@ -58,7 +58,7 @@ This node moves them in, in the shape the item model gives them.
   A toggle, a facet moved up or down, added or taken out, the ring moving, the keys panel, a control's press and the prompt's change are each an `Event` of the one union, and `plugin/hooks/state.ts`, where the atoms and their writes are, has no `update` of the pane's state but the one `dispatch` makes.
   The atoms `folds`, `focused`, `held`, `isKeysOpen`, `noting` and `draft` are gone.
 
-**Refactored as it goes:** `plugin/src/views/pane-state.ts` is one module of 900 lines; as each atom moves in, the state's parts, Submit, the refresh, the settings and the view, become a module each, with `step` composing their steps, so a part is read and tested alone.
+**Refactored as it goes:** `plugin/src/views/pane-state.ts`, one module of 1,089 lines, becomes a module per part of the state, with `step` in `pane-state.ts` composing their steps, each event stepped by the one part that takes it, so a part is read and tested alone: Submit in `pane-submit.ts`, the refresh in `pane-refresh.ts`, the settings in `pane-settings.ts` and the view in `pane-view.ts`, with the events, each part's own, and the effects in `pane-events.ts`, which imports none of the parts.
 
 Checks:
 

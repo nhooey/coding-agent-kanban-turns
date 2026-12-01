@@ -1,8 +1,8 @@
-// The settings in the pane's state: `step` driven through named sequences
-// of settings reads, a refresh's and a tool's, answered in and out of turn,
-// the state and effects checked after each; then through random sequences,
-// reads answered in any order, repeated and stray among them, its
-// invariants checked after every step, over seeded runs.
+// The settings part of the pane's state: `step` driven through named
+// sequences of settings reads, a refresh's and a tool's, answered in and
+// out of turn, the state and effects checked after each; then through
+// random sequences, reads answered in any order, repeated and stray among
+// them, its invariants checked after every step, over seeded runs.
 
 import { describe, test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
@@ -10,14 +10,9 @@ import { expect } from "expect";
 import fc from "fast-check";
 
 import { problemsOf } from "../../../src/items/raised.ts";
-import {
-  INITIAL_PANE,
-  loadedOf,
-  settingsFrom,
-  settingsOf,
-  step,
-} from "../../../src/views/pane-state.ts";
-import type { Event, Found, Stepped } from "../../../src/views/pane-state.ts";
+import type { Event, Found, Stepped } from "../../../src/views/pane-events.ts";
+import { loadedOf, settingsFrom, settingsOf } from "../../../src/views/pane-settings.ts";
+import { INITIAL_PANE, step } from "../../../src/views/pane-state.ts";
 import type { Loaded, PaneState } from "../../../types/index.d.ts";
 import { BOXES, START, startArb } from "../../fixtures/submit.ts";
 import { settledRefsOf } from "../../fixtures/raised.ts";
