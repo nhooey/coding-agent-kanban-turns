@@ -22,12 +22,18 @@ export const leadText = (lead: readonly string[]): string => lead.join(" ");
 /** A row's whole lead: its mark, where it has one, then its tail. */
 export const leadOf = (target: Pick<Target, "mark" | "tail">): readonly string[] => [...target.mark, ...target.tail];
 
+/** A role of a piece of a row's lead. */
+type LeadRole = "mark" | "blank" | "tail" | "gap";
+
 /**
  * A piece of what a row draws before its text: its role, which names its
  * Text whatever other pieces the row draws; its words; and whether it's
- * underlined, a mark of a row the draft picks.
+ * underlined, part of a chosen row's one underline.
  */
-export type LeadPiece = Readonly<{ role: "mark" | "blank" | "tail" | "gap"; text: string; chosen: boolean }>;
+export type LeadPiece = Readonly<{ role: LeadRole; text: string; chosen: boolean }>;
+
+/** The roles whose pieces draw a mark or a word, where a chosen row's underline may start or end; the others are blank. */
+const DRAWN: ReadonlySet<LeadRole> = new Set(["mark", "tail"]);
 
 /**
  * What a row draws before its text, in pieces, none empty: its mark; the
@@ -36,23 +42,31 @@ export type LeadPiece = Readonly<{ role: "mark" | "blank" | "tail" | "gap"; text
  * and the id; and the gap before its text, where the row draws anything
  * before it. The blank stands where the mark's column ends, mark or no
  * mark, so a row with none keeps its tail and its text where a sibling's
- * are. The mark and the tail are chosen where the row is, and no blank
- * ever is. A row with no lead and no pad draws nothing before its text.
+ * are. A row with no lead and no pad draws nothing before its text.
+ *
+ * A chosen row's underline is one unbroken run, from the first piece that
+ * draws a mark or a word, its mark, or its tail where it has no mark,
+ * through its text: a piece is chosen where the row is and it stands in
+ * that run. A blank before the run's start, or after the last thing the
+ * row draws, is not.
  */
-export const leadPieces = (target: Pick<Target, "mark" | "tail" | "pad" | "chosen">): readonly LeadPiece[] => {
+export const leadPieces = (target: Pick<Target, "mark" | "tail" | "pad" | "text" | "chosen">): readonly LeadPiece[] => {
   const before = target.mark.length > 0 || target.pad > 0;
-
-  return [
-    { role: "mark" as const, text: leadText(target.mark), chosen: target.chosen },
-    { role: "blank" as const, text: `${" ".repeat(target.pad)}${before && target.tail.length > 0 ? " " : ""}`, chosen: false },
-    { role: "tail" as const, text: leadText(target.tail), chosen: target.chosen },
-    { role: "gap" as const, text: before || target.tail.length > 0 ? " " : "", chosen: false },
+  const pieces = [
+    { role: "mark" as const, text: leadText(target.mark) },
+    { role: "blank" as const, text: `${" ".repeat(target.pad)}${before && target.tail.length > 0 ? " " : ""}` },
+    { role: "tail" as const, text: leadText(target.tail) },
+    { role: "gap" as const, text: before || target.tail.length > 0 ? " " : "" },
   ].filter((piece) => piece.text !== "");
+  const start = pieces.findIndex((piece) => DRAWN.has(piece.role));
+  const end = target.text.every((span) => span.text === "") ? pieces.findLastIndex((piece) => DRAWN.has(piece.role)) : pieces.length - 1;
+
+  return pieces.map((piece, n) => ({ ...piece, chosen: target.chosen && start >= 0 && n >= start && n <= end }));
 };
 
 /** What a row draws before its text, as text: its lead padded to its card's other leads, and the gap after it, or nothing for a row with neither. */
 export const rowLeadText = (target: Pick<Target, "mark" | "tail" | "pad">): string =>
-  leadPieces({ ...target, chosen: false })
+  leadPieces({ ...target, text: [], chosen: false })
     .map((piece) => piece.text)
     .join("");
 

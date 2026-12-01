@@ -4,9 +4,11 @@
 // children are a Text for each piece the core gives of what the row draws
 // before its text, none empty, each keyed by its role, so a piece keeps
 // its key whichever others the row draws; its text's Texts; and the lines
-// under it, each on a line of its own. A row the draft picks has its
-// lead's marks, its letter and its text underlined, by the one rule for
-// every row, and no blank.
+// under it, each on a line of its own. A row the draft picks has one
+// unbroken underline, by the one rule for every row, from its mark, or
+// its letter or its label where it has none, through its text: the core
+// says which of its lead's pieces it covers, and its text's Texts carry
+// it on; the lines under it are plain.
 // A Button holds strings and Text, so the lead and the text are one
 // target: the pointer anywhere on them inverts the whole button, as the
 // engine draws a hovered one, the focus ring stops on it once, and a press
@@ -53,8 +55,8 @@ function spanTexts(
 /**
  * A row as one Button: its lead, its text, and each line under it on a
  * line of its own under its text, dim where `dim` says. A row the draft
- * picks has its lead's marks and its text underlined, whatever row it is;
- * the blank in its lead, the gap after it and the lines under it aren't.
+ * picks is underlined in one run, whatever row it is, from the lead's
+ * first chosen piece through its text; the lines under it aren't.
  */
 function targetButton(
   elements: Pick<Elements, "Button" | "Text">,

@@ -92,7 +92,8 @@ touches: [plugin/src/views/, plugin/src/items/, plugin/src/protocol/, plugin/hoo
 
   The renderer looks each up by its name in a table whose keys are the spec's `special` entries, and has no other branch on what an item is.
 - **A pending event is drawn the same everywhere.**
-  A row the draft picks is chosen, and the card underlines a chosen row's marks, letter and text, and none of its blanks, whatever row it is.
+  A row the draft picks is chosen, and the card underlines a chosen row in one unbroken run, whatever row it is: from the first cell of its mark, or of its letter or its label where it has no mark, through the last character of its text, the padding that fills the mark's column and the gap before the text among it.
+  What stands before that run, such as the pad of a row with no mark, what follows the text, and the lines under the row, such as an option's ➕ and ➖ lines, are plain.
   A control keeps its own emoji, `✅ Done` or `🚫 Skip`, underlined; an option, the one row whose glyph turns, through the spec's `special` entry `options`, opens on the chosen mark, `marks.chosen`, beside its letter.
   The item's status clause says what is queued, `queued: B` or `queued: done`, which is all the text form, with no underline, shows of a pick of a control.
   Both the marks and the clause come from the parse of the draft's text, [the grammar](item-reference-grammar.md)'s `eventsOf`, and from nothing a press stored, so a line the person edits or deletes by hand changes the marks as a press does.
@@ -122,8 +123,8 @@ touches: [plugin/src/views/, plugin/src/items/, plugin/src/protocol/, plugin/hoo
   A card's row's emoji is padded to the widest of its card's emojis and, where the card has an option, the chosen mark, so a pick moves no text.
   A control whose emoji is empty draws its label alone, with no lead: no lead holds an empty part.
   A row keeps its mark apart from its letter, so the blank that lines its letter and its label up with the others' stands where the mark's column ends, mark or no mark.
-  On a card where another row has an emoji, that blank is its pad, drawn plain, never underlined; on a card where no row has an emoji, every label starts at the row's start, with no lead, blank or gap before it, as text and in the pane alike.
-  An emoji or a chosen mark that is only white space, `" "`, draws as an empty one, so a chosen row never holds an underlined blank.
+  On a card where another row has an emoji, a row with no mark has that blank as its pad, drawn plain, before its underline starts; a row whose mark is narrower than the card's widest has it after its mark, inside its underline while chosen; on a card where no row has an emoji, every label starts at the row's start, with no lead, blank or gap before it, as text and in the pane alike.
+  An emoji or a chosen mark that is only white space, `" "`, draws as an empty one, so a chosen row with such a mark has its underline open on its letter or its label.
 
 **Refactored as it goes:** the decisions [hooks-split-by-concern](../../items-events-views-refactor/closed/hooks-split-by-concern.md)'s table leaves in an item's box and a reply's cut lists, which list's boxes go in a cut list's place and none for a list with no items, a Done item's settlement, note and note's press, whether an item's notes field takes the focus, whether an option or an action is chosen or sent, and a separator only where there's something to part, each move into the core as a pure function with a test, or are deleted with the box they belong to.
 

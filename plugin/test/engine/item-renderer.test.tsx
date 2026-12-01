@@ -291,29 +291,45 @@ const keyOf = (part: string): string => `${SITE}.${part}`;
 /** A Text a row's Button holds: its words, and whether it's underlined. */
 type Part = Readonly<{ text: string; underline: boolean }>;
 
-/** A row as drawn: its text, its Texts' underlines, what they cover, and which of its parts they fall on. */
-type Drawn = Readonly<{ text: string; parts: readonly Part[]; underlined: string; anyUnderlined: boolean; blankUnderlined: boolean }>;
+/** A row as drawn: its text, its Texts' underlines, what they cover, whether they reach its first line's end, and how many unbroken runs they make. */
+type Drawn = Readonly<{
+  text: string;
+  parts: readonly Part[];
+  underlined: string;
+  anyUnderlined: boolean;
+  underlinedToEnd: boolean;
+  underlineRuns: number;
+}>;
 
 /**
  * A row's Button as drawn: its text; each Text it holds, in order, with
  * its underline, `parts`; what the underline covers, `underlined`: its
  * first line with every part not underlined blanked, its trailing blanks
- * dropped, so a row underlined wherever it holds a mark or a word reads
- * as its first line; and whether any part, or any blank part, is
- * underlined.
+ * dropped, so a row underlined from its first mark or word through its
+ * text reads as its first line; whether any part is underlined; whether
+ * the underline reaches the last word of its first line, its text's end;
+ * and how many unbroken runs of underlined parts it holds.
  */
 const drawnRow = (found: Found | undefined): Drawn => {
   const parts = (found?.children ?? [])
     .filter((child): child is Found => typeof child === "object" && child !== null && "type" in child)
     .map((child) => ({ text: child.children.map(String).join(""), underline: (child.props ?? {})["underline"] === true }));
   const covered = parts.map((part) => (part.underline ? part.text : part.text.replace(/\S/gu, " "))).join("");
+  const underlined = (covered.split("\n")[0] ?? "").trimEnd();
+  const firstLine = (
+    parts
+      .map((part) => part.text)
+      .join("")
+      .split("\n")[0] ?? ""
+  ).trimEnd();
 
   return {
     text: found?.text ?? "",
     parts,
-    underlined: (covered.split("\n")[0] ?? "").trimEnd(),
+    underlined,
     anyUnderlined: parts.some((part) => part.underline),
-    blankUnderlined: parts.some((part) => part.underline && /^\s+$/u.test(part.text)),
+    underlinedToEnd: underlined !== "" && underlined === firstLine,
+    underlineRuns: parts.filter((part, n) => part.underline && !(parts[n - 1]?.underline ?? false)).length,
   };
 };
 
@@ -321,16 +337,17 @@ const drawnRow = (found: Found | undefined): Drawn => {
 const opensOn = (lead: string) => expect.stringMatching(new RegExp(`^${escaped(lead)}( |$)`, "u"));
 
 /**
- * A row drawn chosen, opening on `lead`: its text starting with it, its
- * underline covering its marks and words from the start, and no blank of
- * it underlined.
+ * A row drawn chosen, opening on `lead`: its text starting with it, and its
+ * underline one unbroken run from the start of its marks through the end
+ * of its words.
  */
 const chosenOn = (lead: string) => ({
   text: opensOn(lead),
   parts: expect.anything(),
   underlined: opensOn(lead),
   anyUnderlined: true,
-  blankUnderlined: false,
+  underlinedToEnd: true,
+  underlineRuns: 1,
 });
 
 /** A row drawn unchosen, opening on `lead`: its text starting with it, and no part of it underlined. */
@@ -339,7 +356,8 @@ const unchosenOn = (lead: string) => ({
   parts: expect.anything(),
   underlined: "",
   anyUnderlined: false,
-  blankUnderlined: false,
+  underlinedToEnd: false,
+  underlineRuns: 0,
 });
 
 test("a press on a card's control gives the control's event, and nothing else", async ($, on) => {
@@ -376,7 +394,7 @@ test("a pressed control keeps its own emoji, underlined: a pressed Done reads �
   await ui.unmount();
 });
 
-test("a pressed option's marks and words are underlined, and neither the blanks in its row nor its ➕ and ➖ lines are", async ($, on) => {
+test("a pressed option's underline is one unbroken run from its mark through its text, and nothing after its text, its ➕ and ➖ lines, is underlined", async ($, on) => {
   drawsItems(on);
   begin("");
   const ui = await $.ui.mount(PANE);
@@ -387,19 +405,20 @@ test("a pressed option's marks and words are underlined, and neither the blanks 
   const under = drawn.parts.findIndex((part) => part.text.startsWith("\n"));
 
   expect(drawn).toEqual(chosenOn(`${SETTINGS.marks.chosen} A`));
-  // Every mark and word of its first line is underlined.
-  expect(drawn.underlined).toBe(drawn.text.split("\n")[0]);
-  // The blank after its mark and the gap after its letter, and every part
-  // from its first line under it on, the ➕ and ➖ lines, are not.
-  expect(drawn.parts.filter((part) => /^\s+$/u.test(part.text)).map((part) => part.underline)).toEqual([false, false]);
+  // Every part of its first line, its mark, the blank after it, its
+  // letter, the gap and its text, is underlined, as one run.
   expect(under).toBeGreaterThan(0);
+  expect(drawn.parts.slice(0, under).map((part) => part.underline)).toEqual(drawn.parts.slice(0, under).map(() => true));
+  expect(drawn.underlined).toBe(drawn.text.split("\n")[0]);
+  expect(drawn.underlineRuns).toBe(1);
+  // Every part from its first line under it on, the ➕ and ➖ lines, is not.
   expect(drawn.parts.slice(under).map((part) => part.underline)).toEqual(drawn.parts.slice(under).map(() => false));
   expect(drawn.text).toContain("➕ faster cold starts");
   expect(drawn.text).toContain("➖ disk use");
   await ui.unmount();
 });
 
-test("a chosen row whose emoji is narrower than its card's widest underlines its emoji and its words, and not the padding after the emoji", async ($, on) => {
+test("a chosen row whose emoji is narrower than its card's widest underlines its emoji, the padding after it, the gap and its words, as one run", async ($, on) => {
   drawsItems(on, SPEC.item, { ...SETTINGS, controls: { ...SETTINGS.controls, done: { emoji: "*", label: "Done" } } });
   begin("");
   const ui = await $.ui.mount(PANE);
@@ -408,8 +427,8 @@ test("a chosen row whose emoji is narrower than its card's widest underlines its
   await ui.redraw();
   expect(drawnRow(await ui.find({ type: "Button", key: keyOf("item-1.control.done") })).parts).toEqual([
     { text: "*", underline: true },
-    { text: " ", underline: false },
-    { text: " ", underline: false },
+    { text: " ", underline: true },
+    { text: " ", underline: true },
     { text: "Done", underline: true },
   ]);
   expect((await ui.find({ type: "Button", key: keyOf("item-1.control.skip") }))?.text).toMatch(/^🚫 Skip/u);
@@ -434,12 +453,12 @@ test("a row whose emoji is empty draws no lead Text, only its pad and the gap, b
     { text: " ", underline: false },
     { text: "Done", underline: true },
   ]);
-  expect((await done()).blankUnderlined).toBe(false);
+  expect((await done()).underlineRuns).toBe(1);
   expect((await ui.find({ type: "Button", key: keyOf("item-1.control.skip") }))?.text).toMatch(/^🚫 Skip/u);
   await ui.unmount();
 });
 
-test("an option whose chosen mark is empty draws its pad where the mark's column ends, its letter underlined where a sibling's letter stands, and no blank underlined", async ($, on) => {
+test("an option whose chosen mark is empty draws its pad where the mark's column ends, plain, and its underline from its letter, where a sibling's letter stands, through its text", async ($, on) => {
   drawsItems(on, SPEC.item, { ...SETTINGS, marks: { ...SETTINGS.marks, chosen: "" } });
   begin("");
   const ui = await $.ui.mount(PANE);
@@ -456,7 +475,7 @@ test("an option whose chosen mark is empty draws its pad where the mark's column
   expect((await row("item-2.option.B")).parts.slice(0, 4)).toEqual([
     { text: "   ", underline: false },
     { text: "B", underline: true },
-    { text: " ", underline: false },
+    { text: " ", underline: true },
     { text: "Keep the small loader", underline: true },
   ]);
   // The 🔘 is two cells wide, so the letters stand in one column.

@@ -84,12 +84,12 @@ notes:
 # protocol's controls whose event you may fire on the item, each a
 # line of its own that opens on its emoji, then its label, such as
 # `✅ Done`, keyed here by the control's name; while the draft picks it,
-# the row keeps its emoji and is underlined. An empty emoji, `""`, draws
-# the label alone, lined up with the other rows' labels by a plain blank,
-# or at the row's start where no row of the card has an emoji. An emoji
-# that is only white space, `" "`, draws as an empty one. A question's
-# options open on their option kind's glyph, the protocol's, and take no
-# setting.
+# the row keeps its emoji and is underlined in one unbroken run, from its
+# emoji through its label. An empty emoji, `""`, draws the label alone,
+# lined up with the other rows' labels by a plain blank, or at the row's
+# start where no row of the card has an emoji. An emoji that is only
+# white space, `" "`, draws as an empty one. A question's options open on
+# their option kind's glyph, the protocol's, and take no setting.
 #
 # A box's buttons: the one every list's open item has under a reply, then
 # each list's own, each named by the word it writes after the item's
@@ -272,12 +272,14 @@ marks:
   # as `chosen`, so an answered option reads as a picked one; ☑️, which
   # common terminals draw grey, sets it apart.
   sent: ✅
-  # An option the draft picks, in place of its glyph beside its letter,
-  # the option's line underlined; also the glyph of 🔄 Reassess while the
-  # draft ends on the `reassess` line; and the glyph of a card's option
-  # row the draft picks, the row underlined. A card's control the draft
-  # picks keeps its own emoji, underlined. On a card, a mark that is only
-  # white space draws as none.
+  # An option the draft picks in an item's box, in place of its glyph
+  # beside its letter, the option's text underlined and the mark plain;
+  # also the glyph of 🔄 Reassess while the draft ends on the `reassess`
+  # line; and the glyph of a card's option row the draft picks, the row
+  # underlined from this mark through its text. A card's control the
+  # draft picks keeps its own emoji, its row underlined from the emoji
+  # through its label. On a card, a mark that is only white space draws
+  # as none, and the underline starts at the letter or the label.
   chosen: ✅
   # The label of the notes field under each open item in the pane, the
   # glyph of the 💬 Add a note button under a reply, and what opens the

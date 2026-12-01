@@ -19,7 +19,7 @@ import { SPEC } from "../../../src/protocol/spec.ts";
 import { targetType, unblockedThrough } from "../../../src/protocol/targets.ts";
 import { cellWidth } from "../../../src/text/cells.ts";
 import { askedWith, controlRow, refusedOn, render, renderSettingsOf, sceneOf, shownMark, SPECIAL } from "../../../src/views/render.ts";
-import type { Control, Density, Layout, Press, RenderView, Target } from "../../../src/views/render.ts";
+import type { Control, Density, Layout, Press, RenderView, Span, Target } from "../../../src/views/render.ts";
 import { itemText, layoutText, leadOf, leadPieces, leadText, rowLeadText, rowName, spansText, underCells } from "../../../src/views/render-text.ts";
 import type { ItemShape, Settings } from "../../../types/index.d.ts";
 import { SETTINGS } from "../../fixtures/settings.ts";
@@ -29,6 +29,9 @@ import { LINEAR_GROWTH, growth } from "../../fixtures/growth.ts";
 
 const MODEL: ItemShape = SPEC.item;
 const [FIRST, SECOND] = TURNS;
+
+/** A row's text, one span of prose. */
+const SHIP: readonly Span[] = [{ text: "Ship", isCode: false }];
 
 /** The settings with the chosen mark set apart from every control's emoji and option's glyph, so an option the draft picks shows it. */
 const PICKING: Settings = { ...SETTINGS, marks: { ...SETTINGS.marks, chosen: "👉" } };
@@ -851,7 +854,7 @@ describe("a row that takes a press", () => {
     expect(leadPieces(done("1 done") as Target).every((piece) => !piece.chosen)).toBe(true);
   });
 
-  test("a mark or an emoji that is only white space draws as none: no lead part, and no underlined blank on a pick", () => {
+  test("a mark or an emoji that is only white space draws as none: no lead part, and a pick's underline opening on the letter or the label, never on a blank", () => {
     const spaced = renderSettingsOf({ ...SETTINGS, actions: { ...SETTINGS.actions, done: { emoji: " ", label: "Done" } } });
     const done = layoutOf([yours], 1, "card", { draft: "1 done", settings: spaced }).controls.find((target) => target.key === "test.item-1.control.done");
     const blankChosen = renderSettingsOf({ ...SETTINGS, marks: { ...SETTINGS.marks, chosen: "  " } });
@@ -861,7 +864,7 @@ describe("a row that takes a press", () => {
     expect(textOf([yours], 1, "card", { draft: "1 done", settings: spaced }).split("\n").slice(2, 4)).toEqual(["       Done", "    🚫 Skip"]);
     expect(leadPieces(done as Target).filter((piece) => piece.chosen)).toEqual([]);
     expect([picked?.mark, picked?.tail, picked?.pad]).toEqual([[], ["B"], 2]);
-    expect(leadPieces(picked as Target).filter((piece) => piece.chosen).map((piece) => piece.text)).toEqual(["B"]);
+    expect(leadPieces(picked as Target).filter((piece) => piece.chosen).map((piece) => piece.text)).toEqual(["B", " "]);
     expect(at(textOf([loader], 1, "card", { draft: "1.B", settings: blankChosen }), "Keep the small loader")).toBe(
       at(textOf([loader], 1, "card", { settings: blankChosen }), "Keep the small loader"),
     );
@@ -924,7 +927,7 @@ describe("one layout function for every control", () => {
       expect(leadPieces(row).map((piece) => [piece.role, piece.chosen])).toEqual([
         ["blank", false],
         ["tail", chosen],
-        ["gap", false],
+        ["gap", chosen],
       ]);
     }
   });
@@ -1069,32 +1072,37 @@ describe("the text form", () => {
     expect(layoutText(layout)).toBe(["○ ☐ #1 Ship", "    Why", "    🔘 A Now", "         ➕ soon"].join("\n"));
   });
 
-  test("writes a row's blank after its mark's column, so a lead padded to its card's widest keeps its letter and its text in place, and underlines only its marks", () => {
-    const row = { mark: ["*"], tail: ["B"], pad: 1, chosen: true };
+  test("writes a row's blank after its mark's column, so a lead padded to its card's widest keeps its letter and its text in place", () => {
+    const row = { mark: ["*"], tail: ["B"], pad: 1 };
 
-    expect(leadPieces(row)).toEqual([
-      { role: "mark", text: "*", chosen: true },
-      { role: "blank", text: "  ", chosen: false },
-      { role: "tail", text: "B", chosen: true },
-      { role: "gap", text: " ", chosen: false },
+    expect(leadPieces({ ...row, text: SHIP, chosen: false }).map((piece) => [piece.role, piece.text])).toEqual([
+      ["mark", "*"],
+      ["blank", "  "],
+      ["tail", "B"],
+      ["gap", " "],
     ]);
-    expect(leadPieces({ mark: ["*"], tail: [], pad: 1, chosen: true })).toEqual([
-      { role: "mark", text: "*", chosen: true },
-      { role: "blank", text: " ", chosen: false },
-      { role: "gap", text: " ", chosen: false },
+    expect(leadPieces({ mark: ["*"], tail: [], pad: 1, text: SHIP, chosen: false }).map((piece) => [piece.role, piece.text])).toEqual([
+      ["mark", "*"],
+      ["blank", " "],
+      ["gap", " "],
     ]);
-    expect(leadPieces({ mark: ["○"], tail: ["☐", "#1"], pad: 0, chosen: false }).map((piece) => piece.text)).toEqual(["○", " ", "☐ #1", " "]);
+    expect(leadPieces({ mark: ["○"], tail: ["☐", "#1"], pad: 0, text: SHIP, chosen: false }).map((piece) => piece.text)).toEqual([
+      "○",
+      " ",
+      "☐ #1",
+      " ",
+    ]);
     expect(rowLeadText(row)).toBe("*  B ");
     expect(cellWidth(rowLeadText(row))).toBe(cellWidth(rowLeadText({ mark: ["🔘"], tail: ["A"], pad: 0 })));
     expect(underCells(row)).toBe(cellWidth("*  B "));
   });
 
   test("draws nothing empty before a row's text: a row with no lead draws its pad and the gap, blank, or, with no pad, nothing, its text at the row's start", () => {
-    expect(leadPieces({ mark: [], tail: [], pad: 2, chosen: true })).toEqual([
+    expect(leadPieces({ mark: [], tail: [], pad: 2, text: SHIP, chosen: true })).toEqual([
       { role: "blank", text: "  ", chosen: false },
       { role: "gap", text: " ", chosen: false },
     ]);
-    expect(leadPieces({ mark: [], tail: [], pad: 0, chosen: true })).toEqual([]);
+    expect(leadPieces({ mark: [], tail: [], pad: 0, text: SHIP, chosen: true })).toEqual([]);
     expect(rowLeadText({ mark: [], tail: [], pad: 0 })).toBe("");
     expect(rowLeadText({ mark: [], tail: ["B"], pad: 0 })).toBe("B ");
     expect(leadOf({ mark: ["🔘"], tail: ["A"] })).toEqual(["🔘", "A"]);
@@ -1104,6 +1112,74 @@ describe("the text form", () => {
 
   test("treats a mark that is only white space as none", () => {
     expect([" ", "  ", "", "✅", "*"].map(shownMark)).toEqual(["", "", "", "✅", "*"]);
+  });
+});
+
+describe("a chosen row's underline", () => {
+  /** A row's lead pieces as role and whether each is underlined. */
+  const underlined = (row: Parameters<typeof leadPieces>[0]) => leadPieces(row).map((piece) => [piece.role, piece.chosen]);
+
+  test("runs unbroken from a chosen row's mark through its letter to its text: the mark, the blank that fills the mark's column, the letter and the gap", () => {
+    expect(underlined({ mark: ["*"], tail: ["B"], pad: 1, text: SHIP, chosen: true })).toEqual([
+      ["mark", true],
+      ["blank", true],
+      ["tail", true],
+      ["gap", true],
+    ]);
+  });
+
+  test("starts at the letter of a chosen row whose mark is empty, its pad before the letter plain", () => {
+    expect(underlined({ mark: [], tail: ["B"], pad: 2, text: SHIP, chosen: true })).toEqual([
+      ["blank", false],
+      ["tail", true],
+      ["gap", true],
+    ]);
+  });
+
+  test("runs from the mark of a chosen control with no letter through the blank and the gap to its label", () => {
+    expect(underlined({ mark: ["*"], tail: [], pad: 1, text: SHIP, chosen: true })).toEqual([
+      ["mark", true],
+      ["blank", true],
+      ["gap", true],
+    ]);
+  });
+
+  test("starts at the label of a chosen control with no mark and no letter, the pad and the gap before it plain", () => {
+    expect(underlined({ mark: [], tail: [], pad: 2, text: SHIP, chosen: true })).toEqual([
+      ["blank", false],
+      ["gap", false],
+    ]);
+  });
+
+  test("ends at a chosen row's last drawn character: with no text, the blank and the gap after its mark stay plain", () => {
+    expect(underlined({ mark: ["*"], tail: [], pad: 1, text: [], chosen: true })).toEqual([
+      ["mark", true],
+      ["blank", false],
+      ["gap", false],
+    ]);
+    expect(underlined({ mark: ["*"], tail: ["B"], pad: 1, text: [], chosen: true })).toEqual([
+      ["mark", true],
+      ["blank", true],
+      ["tail", true],
+      ["gap", false],
+    ]);
+    expect(underlined({ mark: ["*"], tail: ["B"], pad: 1, text: [{ text: "", isCode: true }], chosen: true })).toEqual([
+      ["mark", true],
+      ["blank", true],
+      ["tail", true],
+      ["gap", false],
+    ]);
+  });
+
+  test("underlines nothing of a row the draft doesn't pick", () => {
+    for (const row of [
+      { mark: ["*"], tail: ["B"], pad: 1, text: SHIP },
+      { mark: [], tail: ["B"], pad: 2, text: SHIP },
+      { mark: ["*"], tail: [], pad: 1, text: SHIP },
+      { mark: [], tail: [], pad: 2, text: SHIP },
+    ]) {
+      expect(leadPieces({ ...row, chosen: false }).some((piece) => piece.chosen)).toBe(false);
+    }
   });
 });
 
