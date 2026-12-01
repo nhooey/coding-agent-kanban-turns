@@ -47,12 +47,6 @@ const held = atom(
   { plugin: "coding-agent-kanban-turns", key: "held" } as const,
   "",
 );
-// Whether the pane's keys panel, which `? Keys` toggles, is open; closed,
-// it draws nothing. Closing the pane closes it.
-const isKeysOpen = atom(
-  { plugin: "coding-agent-kanban-turns", key: "isKeysOpen" } as const,
-  false,
-);
 const draft = atom(
   { plugin: "coding-agent-kanban-turns", key: "draft" } as const,
   "",
@@ -69,14 +63,15 @@ const noting = atom(
 // Done, the first reads of the pull requests known merged, of those read
 // closed for the fold, and the latest of those read open, of each
 // conversation, each with its turn and where the log stood, what of their
-// statuses couldn't be read, and the count line, and the settings, so far.
-// Change the tag when PaneState's fields, or those of a type it holds,
-// Settings' among them, change: it declines what an earlier version
-// stored, which outlives a reload.
+// statuses couldn't be read, and the count line, the settings, and the
+// pane's view, whether its keys panel is open. Change the tag when
+// PaneState's fields, or those of a type it holds, Settings' among them,
+// change: it declines what an earlier version stored, which outlives a
+// reload.
 const pane = atom(
   { plugin: "coding-agent-kanban-turns", key: "pane" } as const,
   INITIAL_PANE,
-  { shape: "pane-14" },
+  { shape: "pane-15" },
 );
 
 // What the reply lint found in the main loop's last final response, for the
@@ -131,16 +126,6 @@ export function updateHeld($: EngineInterface, change: (now: string) => string):
 /** Writes the toggles a click moved as `change` makes them. */
 export function updateFolds($: EngineInterface, change: (now: Folds) => Folds): Promise<Folds> {
   return update($, folds, change);
-}
-
-/** Whether the keys panel is open. */
-export function readKeysOpen($: EngineInterface): Promise<boolean> {
-  return read($, isKeysOpen);
-}
-
-/** Writes whether the keys panel is open as `change` makes it. */
-export function updateKeysOpen($: EngineInterface, change: (now: boolean) => boolean): Promise<boolean> {
-  return update($, isKeysOpen, change);
 }
 
 /** The item whose notes field takes the focus as the pane opens, by ref. */

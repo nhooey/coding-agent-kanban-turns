@@ -5,11 +5,11 @@
 //
 // Each part of the state is a module of its own, with the steps of the
 // events it takes: Submit in pane-submit.ts, the refresh in
-// pane-refresh.ts and the settings in pane-settings.ts. `step` composes
-// them, each event stepped by the one part that takes it. The pane's view,
-// the draft, its folds and its focus ring, keeps its own atoms in the
-// hooks, which `step` reads nothing of, and writes only when an effect
-// says to.
+// pane-refresh.ts, the settings in pane-settings.ts and the view in
+// pane-view.ts. `step` composes them, each event stepped by the one part
+// that takes it. The draft, the folds, the focus ring, the item a pick
+// holds and the notes field waiting for the focus are atoms in the hooks,
+// which `step` reads nothing of, and writes only when an effect says to.
 
 import type { PaneState } from "../../types/index.d.ts";
 import { emptyRaised } from "../items/raised.ts";
@@ -18,6 +18,7 @@ import { stepBy } from "./pane-events.ts";
 import { REFRESH_STEPS } from "./pane-refresh.ts";
 import { SETTINGS_STEPS } from "./pane-settings.ts";
 import { IDLE, NO_ASIDE, SUBMIT_STEPS } from "./pane-submit.ts";
+import { NO_VIEW, VIEW_STEPS } from "./pane-view.ts";
 
 /** The pane's state before anything has happened. */
 export const INITIAL_PANE: PaneState = {
@@ -34,10 +35,11 @@ export const INITIAL_PANE: PaneState = {
   unread: "",
   counts: "",
   settings: { tag: "unread", asked: 0 },
+  view: NO_VIEW,
 };
 
 /** Every part's steps, by the events each takes: one part for each event. */
-const STEPS: Steps<Event> = { ...SUBMIT_STEPS, ...SETTINGS_STEPS, ...REFRESH_STEPS };
+const STEPS: Steps<Event> = { ...SUBMIT_STEPS, ...SETTINGS_STEPS, ...REFRESH_STEPS, ...VIEW_STEPS };
 
 /** The pane's state after `event`, and the effects to run for it, in order, as the part that takes it steps it. */
 export const step = stepBy<Event>(STEPS);

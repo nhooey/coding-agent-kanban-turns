@@ -40,12 +40,10 @@ import { ringMoved, step, toggleKeys, toggleReassess } from "./presses.ts";
 import { kanbanLine } from "./prompt-line.tsx";
 import {
   paneNow,
-  readKeysOpen,
   readNoting,
   settingsNow,
   updateFocused,
   updateHeld,
-  updateKeysOpen,
   updateNoting,
 } from "./state.ts";
 
@@ -182,7 +180,7 @@ export const paneDrawn: MatchedHook<
           })}
         </Box>
       </Box>
-      {(await readKeysOpen($)) ? keysPanel(elements, s) : null}
+      {state.view.focus.keysOpen ? keysPanel(elements, s) : null}
       {/* The filters will go here, a row under the header. */}
       {/* What a Submit a reload overtook said as it ended, on a line of
           its own, apart from what the pane says of the press since. */}
@@ -273,8 +271,8 @@ export const paneDrawn: MatchedHook<
 /**
  * Any close of the pane, the person's mark, ctrl+x x or Escape, another
  * plugin's, or the plugin's own after a Submit: its notes field no longer
- * waits for the focus, its ring is on nothing, no item is held, and its
- * keys panel is closed.
+ * waits for the focus, its ring is on nothing, no item is held, and the
+ * pane's step closes its keys panel.
  */
 export const paneClosed: Hook<"ui.close"> = async ($, e, next) => {
   const closed = await next(e);
@@ -283,7 +281,7 @@ export const paneClosed: Hook<"ui.close"> = async ($, e, next) => {
     await updateNoting($, () => "");
     await updateFocused($, () => "");
     await updateHeld($, () => "");
-    await updateKeysOpen($, () => false);
+    await dispatch($, { type: "pane-closed" });
   }
 
   return closed;

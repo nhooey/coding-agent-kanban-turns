@@ -32,7 +32,7 @@ import {
   withToggled,
 } from "../src/views/sections.ts";
 import type { Toggle } from "../src/views/sections.ts";
-import { keysToggled, notesKey } from "../src/views/view.ts";
+import { notesKey } from "../src/views/view.ts";
 import type { DecideItem, ListedItem, Raised } from "../types/index.d.ts";
 import { dispatch, openPane, refresh, reveal, ringTo } from "./effects.ts";
 import {
@@ -44,7 +44,6 @@ import {
   updateFocused,
   updateFolds,
   updateHeld,
-  updateKeysOpen,
   updateNoting,
 } from "./state.ts";
 
@@ -178,9 +177,9 @@ async function showLevels($: EngineInterface, item: ListedItem): Promise<void> {
   }
 }
 
-/** `? Keys`: the keys panel opened, or closed again. */
+/** `? Keys`: the keys panel opened, or closed again, by the pane's step. */
 export function toggleKeys($: EngineInterface) {
-  return updateKeysOpen($, keysToggled);
+  return dispatch($, { type: "keys-toggled" });
 }
 
 /** /answers: re-reads the open items and opens the pane with the keyboard, at the first item the draft doesn't answer. */

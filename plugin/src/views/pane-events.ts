@@ -82,8 +82,11 @@ export type RefreshEvent = Readonly<
   | { type: "seen" }
 >;
 
+/** The view's events: the keys panel's button pressed, and any close of the pane. */
+export type ViewEvent = Readonly<{ type: "keys-toggled" } | { type: "pane-closed" }>;
+
 /** Every change to the pane's state: the person's presses, the engine's events, and what an effect answered, each one part's. */
-export type Event = SubmitEvent | SettingsEvent | RefreshEvent;
+export type Event = SubmitEvent | SettingsEvent | RefreshEvent | ViewEvent;
 
 /**
  * What `step` asks the hooks to do. Reading, filling and submitting the

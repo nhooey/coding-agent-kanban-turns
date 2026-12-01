@@ -329,8 +329,8 @@ export type SettingsState = Readonly<
  * these kept for each target and conversation that read it; what the pane
  * says of the pull requests whose status couldn't be read, empty when
  * every one asked was; the skill's count line, empty when nothing is open;
- * and the settings. A pull request found closed, or open, is asked about
- * again at each refresh.
+ * the settings; and the pane's view. A pull request found closed, or open,
+ * is asked about again at each refresh.
  */
 export type PaneState = Readonly<{
   presses: number;
@@ -346,7 +346,20 @@ export type PaneState = Readonly<{
   unread: string;
   counts: string;
   settings: SettingsState;
+  view: ViewState;
 }>;
+
+/**
+ * Where the pane's focus is: whether its keys panel, which `? Keys`
+ * toggles, is open, closed drawing nothing, and closed with the pane.
+ */
+export type ViewFocus = Readonly<{ keysOpen: boolean }>;
+
+/**
+ * The pane's view, which only the person moves: its focus. Strings,
+ * numbers and booleans alone, never an item, so it outlives what it names.
+ */
+export type ViewState = Readonly<{ focus: ViewFocus }>;
 
 /** A value a settings file holds, as YAML reads it. */
 export type Json =
@@ -836,7 +849,6 @@ declare module "claude-code" {
       folds: Shaped<Folds>;
       focused: string;
       held: string;
-      isKeysOpen: boolean;
       draft: string;
       noting: string;
       pane: Shaped<PaneState>;
