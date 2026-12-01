@@ -804,49 +804,143 @@ const isBareOf = (typed: string, body: string): boolean =>
   body.trim() === "" || ((end) => end > 0 && body.trimEnd() === typed.slice(0, end).trimEnd())(markerEnd(GRAMMAR, typed));
 
 /**
- * The ways a typed reference may come off its line, by the test's own
- * splice, the one way the node names: with the separator after it where
- * there is one, else the one before it, else alone; a line left bare
- * taken out, or else, holding its marker, kept.
+ * A line's body with a reference taken off it by the test's own splice,
+ * the one way the node names: with the separator after it where there is
+ * one, else the one before it, else alone.
  */
-const splicesOf = (draft: string, typed: Typed): readonly string[] => {
-  const rows = draft.split("\n");
-  const row = rows[typed.row] ?? "";
-  const lead = row.slice(0, typed.reference.start);
-  const rest = row.slice(typed.reference.end);
+const bodyWithout = (body: string, reference: Reference): string => {
+  const lead = body.slice(0, reference.start);
+  const rest = body.slice(reference.end);
   const after = rest.trimStart();
   const before = lead.trimEnd();
-  const body = (
+
+  return (
     GRAMMAR.separators.includes(after.charAt(0))
       ? lead + after.slice(1).trimStart()
       : GRAMMAR.separators.includes(before.charAt(before.length - 1))
         ? before.slice(0, -1).trimEnd() + rest
         : lead + rest
   ).trimEnd();
-
-  return (isBareOf(row, body) ? [rows.toSpliced(typed.row, 1), ...(body.trim() === "" ? [] : [rows.with(typed.row, body)])] : [rows.with(typed.row, body)]).map(
-    (each) => each.join("\n"),
-  );
 };
 
-/** A draft with a typed reference, the `k`th the draft reads, taken off its line, the first way every other reference then reads as it did; the draft as it is where none does. */
-const offLine = (draft: string, typed: Typed, k: number): string =>
-  ((want) => splicesOf(draft, typed).find((each) => isDeepEqual(read(each), want)) ?? draft)(read(draft).toSpliced(k, 1));
+/** What each reference on a line read alone reads as, by the parser; undefined for one that reads as none. */
+const lineReadingOf = (body: string): readonly (Written | undefined)[] =>
+  entriesOfLine(MODEL, GRAMMAR, { body, cr: "", references: referencesOfLine(GRAMMAR, wordsOf(MODEL), body) });
+
+/** A line's take-off as it stands: its body, the draft-wide indices of the references taken, and those still to take, by their place among the line's references as they stand and their draft-wide index. */
+type LineTake = Readonly<{ body: string; taken: readonly number[]; left: readonly Readonly<{ k: number; n: number }>[] }>;
+
+/** One pass of a line's take-off, last first, each taken where every other reference on the line, read alone, then reads as it did. */
+const linePass = (take: LineTake): LineTake =>
+  take.left.toReversed().reduce<LineTake>(
+    (sofar, each) => {
+      const reference = referencesOfLine(GRAMMAR, wordsOf(MODEL), sofar.body)[each.k];
+      const next = reference === undefined ? sofar.body : bodyWithout(sofar.body, reference);
+
+      return reference !== undefined && isDeepEqual(lineReadingOf(next), lineReadingOf(sofar.body).toSpliced(each.k, 1))
+        ? { body: next, taken: [...sofar.taken, each.n], left: sofar.left.map((later) => ({ ...later, k: later.k - 1 })) }
+        : { ...sofar, left: [each, ...sofar.left] };
+    },
+    { ...take, left: [] },
+  );
+
+/** A line's take-off passed over again while a pass takes some and leaves some, as one taken may free another. */
+const lineSettled = (take: LineTake): LineTake =>
+  ((next) => (next.left.length === 0 || next.taken.length === take.taken.length ? next : lineSettled(next)))(linePass(take));
+
+/** A reference a press replaces: as typed, and its index among the draft's. */
+type Gone = Readonly<{ typed: Typed; n: number }>;
+
+/**
+ * One pass of taking references off a draft, as the node says: each
+ * line's taken off as `lineSettled` takes them, a line left bare taken
+ * out, or kept holding its marker where only that reads as it should,
+ * and then the whole draft read; the draft and the indices taken where
+ * every other reference reads as it did, else the row of the latest line
+ * changed at or before the first that reads otherwise, to put back, or
+ * undefined where none is.
+ */
+const passOver = (draft: string, gone: readonly Gone[]): Readonly<{ off: string; taken: ReadonlySet<number> } | { back: number | undefined }> => {
+  const rows = draft.split("\n");
+  const all = typedIn(draft);
+  const local = rows.map((body, row) =>
+    ((theirs) =>
+      theirs.length === 0
+        ? undefined
+        : lineSettled({
+            body,
+            taken: [],
+            left: theirs.map((each) => ({ k: referencesOfLine(GRAMMAR, wordsOf(MODEL), body).findIndex((one) => one.start === each.typed.reference.start), n: each.n })),
+          }))(gone.filter((each) => each.typed.row === row)),
+  );
+  const taken = new Set(local.flatMap((take) => take?.taken ?? []));
+  const changed = local.flatMap((take, row) => (take === undefined || take.taken.length === 0 ? [] : [row]));
+  const assembled = (markers: boolean): string =>
+    rows
+      .flatMap((body, row) =>
+        ((take) =>
+          take === undefined || take.taken.length === 0 ? [body] : isBareOf(body, take.body) && !(markers && take.body.trim() !== "") ? [] : [take.body])(local[row]),
+      )
+      .join("\n");
+  const left = all.filter((_, n) => !taken.has(n));
+  const differsIn = (text: string): number | undefined =>
+    ((got) => Array.from({ length: Math.max(got.length, left.length) }, (_, n) => n).find((n) => !isDeepEqual(got[n], left[n]?.entry)))(read(text));
+  const out = assembled(false);
+  const kept = assembled(true);
+  const outDiffers = differsIn(out);
+  const keptDiffers = outDiffers === undefined || kept === out ? outDiffers : differsIn(kept);
+  const differs = outDiffers !== undefined && keptDiffers === undefined ? undefined : outDiffers;
+  const upTo = differs === undefined ? undefined : (left[differs]?.row ?? rows.length);
+
+  return differs === undefined
+    ? { off: outDiffers === undefined ? out : kept, taken }
+    : { back: changed.findLast((row) => upTo !== undefined && row <= upTo) };
+};
+
+/**
+ * A draft with references taken off, as the node's rule takes those a
+ * press replaces: line by line, then the draft read once, and where an
+ * entry then reads otherwise, the latest line changed at or before it put
+ * back, its references staying, and the rest taken off again; once that
+ * settles, each line put back tried again alone.
+ */
+const takenOffAll = (draft: string, gone: readonly Gone[]): string => {
+  const settle = (left: readonly Gone[], back: readonly number[]): Readonly<{ off: string; left: readonly Gone[]; back: readonly number[] }> =>
+    ((pass) =>
+      "off" in pass
+        ? { off: pass.off, left, back }
+        : pass.back === undefined
+          ? { off: draft, left: [], back: [] }
+          : settle(
+              left.filter((each) => each.typed.row !== pass.back),
+              [...back, pass.back],
+            ))(passOver(draft, left));
+  const settled = settle(gone, []);
+
+  return settled.back.reduce<Readonly<{ off: string; left: readonly Gone[] }>>(
+    (sofar, row) =>
+      ((tried) => ((pass) => ("off" in pass ? { off: pass.off, left: tried } : sofar))(passOver(draft, tried)))([
+        ...sofar.left,
+        ...gone.filter((each) => each.typed.row === row),
+      ]),
+    settled,
+  ).off;
+};
 
 /**
  * A draft with the references a press replaces taken off by where they
- * stand, as the node orders it: last first, so where two share a line
- * and only one may go, the later goes; each only where every other
- * reference then reads as it did; and again while one taken frees
- * another. The test splices them off itself, never by the writer.
+ * stand, as the node orders it: each line's last first, so where two
+ * share a line and only one may go, the later goes, again while one taken
+ * frees another; then a line put back whole where taking them off it
+ * would change how another line reads, as `takenOffAll` takes them. The
+ * test splices them off and reads the draft itself, never by the writer.
  */
 const strippedFor = (pressCase: PressCase): string =>
-  ((next) => (next === pressCase.draft ? next : strippedFor({ ...pressCase, draft: next })))(
+  takenOffAll(
+    pressCase.draft,
     typedIn(pressCase.draft)
-      .map((typed, k) => ({ typed, k }))
-      .filter(({ typed }) => pressCase.ordinals.includes(typed.entry.item) && moves(typed.entry) && shareFrom(typed.entry, pressCase.entry))
-      .toReversed()
-      .reduce((sofar, { typed, k }) => offLine(sofar, typed, k), pressCase.draft),
+      .map((typed, n) => ({ typed, n }))
+      .filter(({ typed }) => pressCase.ordinals.includes(typed.entry.item) && moves(typed.entry) && shareFrom(typed.entry, pressCase.entry)),
   );
 
 const placesFor = (pressCase: PressCase, text: string): Places => {
@@ -1188,6 +1282,24 @@ describe("a press, judged by the fold", () => {
     });
 
     expect(judged).toEqual(cases);
+  });
+
+  test("of an entry that moves the item's state may be refused where a line of those it replaces is put back whole, as taking them all off would change how another line reads", () => {
+    // `5.A, 5 to agent` ends the list item's block a fence opened; with both off, the line goes and the fence under it closes
+    // that block, so `1 done` would read. The line is put back, both staying; `5.B` in place of `5 to agent` and at the end
+    // alike come after `5.A`, which closes 5 first.
+    const pressCase: PressCase = {
+      board: OPEN_BOARD,
+      draft: "- ```\n5.A, 5 to agent\n  ```\n1 done\n",
+      entry: { verb: "resolve", item: 5, by: "user", args: { outcome: "answered", payload: { letters: ["B"] } } },
+      ordinals: [5],
+    };
+    const text = partOf(pressCase.entry).text;
+
+    expect([pressed(pressCase.draft, pressCase.entry, writingOn(pressCase.board)), mayRefuse(pressCase, placesFor(pressCase, text), text)]).toEqual([
+      { refused: "unaccepted" },
+      true,
+    ]);
   });
 
   test("of an entry that moves the item's state, whose event takes words and that gives none, keeps the words typed on the references it replaces", () => {
