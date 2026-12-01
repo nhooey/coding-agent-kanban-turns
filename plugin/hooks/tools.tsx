@@ -21,13 +21,15 @@ import {
 } from "../src/protocol/instructions.ts";
 import { ignoredSupersedes, itemsOf } from "../src/protocol/options-input.ts";
 import { SPEC } from "../src/protocol/spec.ts";
-import { answeredOn, failedText } from "../src/views/item-tool.ts";
+import { answeredOn, boardContext, failedText } from "../src/views/item-tool.ts";
+import type { ItemToolView } from "../src/views/item-tool.ts";
 import { foldedReads, mergedOf } from "../src/views/pane-refresh.ts";
 import { renderSettingsOf } from "../src/views/render.ts";
 import { drewText } from "../src/views/view.ts";
+import type { Settings, Turn } from "../types/index.d.ts";
 import { dispatch, reloadSettings } from "./effects.ts";
 import { pullStatusesNow, turnsNow } from "./reads.ts";
-import { declareNow, readPane } from "./state.ts";
+import { declareNow, readDeclared, readPane, settingsNow } from "./state.ts";
 
 /** `on("tool.call", { tool })`'s hook for one of the plugin's tools. */
 type ToolHook<T extends string> = MatchedHook<"tool.call", { readonly tool: T }>;
@@ -112,19 +114,53 @@ export const itemCalled: ToolHook<typeof ITEM_TOOL_CALLED> = async ($, e) => {
   if (s === null) {
     return { deny: unreadSettingsText(problems) };
   }
-  const turns = await turnsNow($);
-  const statuses = foldedReads(await readPane($), [], turns.map((turn) => turn.id));
   const answer = await declareNow(
     $,
-    answeredOn(
-      { model: SPEC.item, settings: renderSettingsOf(s), texts: s["item-tool"], turns, statuses, now: Date.now() },
-      e,
-      { id, at: new Date().toISOString(), ...(agentId === undefined ? {} : { agentId }) },
-    ),
+    answeredOn(await itemViewNow($, s), e, {
+      id,
+      at: new Date().toISOString(),
+      ...(agentId === undefined ? {} : { agentId }),
+    }),
   );
 
   return answer.deny === true ? { deny: answer.text } : { result: answer.text };
 };
+
+/** What the item tool reads the session's board from, the calls it keeps aside: the transcript's turns and the statuses read live, now. */
+async function itemViewNow($: EngineInterface, s: Settings): Promise<Omit<ItemToolView, "calls">> {
+  return itemViewOf($, s, await turnsNow($));
+}
+
+/** The item tool's view of the session's board, the calls it keeps aside, from the turns given and the statuses read live. */
+async function itemViewOf($: EngineInterface, s: Settings, turns: readonly Turn[]): Promise<Omit<ItemToolView, "calls">> {
+  return {
+    model: SPEC.item,
+    settings: renderSettingsOf(s),
+    texts: s["item-tool"],
+    turns,
+    statuses: foldedReads(await readPane($), [], turns.map((turn) => turn.id)),
+    now: Date.now(),
+  };
+}
+
+/**
+ * The board a prompt's context holds after a compaction, as a call of the
+ * item tool with no events gives it, of the transcript's turns given:
+ * nothing where no item is open. A turn runs where the caller says one
+ * does; then the calls the tool keeps are among it. None where the
+ * settings can't be used, as before a read has answered.
+ */
+export async function boardNow(
+  $: EngineInterface,
+  turns: readonly Turn[],
+  isRunning: boolean,
+): Promise<string | undefined> {
+  const s = await settingsNow($);
+
+  return s === null
+    ? undefined
+    : boardContext({ ...(await itemViewOf($, s, turns)), calls: await readDeclared($) }, isRunning);
+}
 
 /** The item tool failing before it answers: refused, with why, so it reads as an error and declares nothing. */
 export const itemFailed: CatchHandler<ToolHook<typeof ITEM_TOOL_CALLED>> = ($, e, next) => ({

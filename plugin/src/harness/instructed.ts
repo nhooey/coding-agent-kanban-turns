@@ -26,8 +26,12 @@
 // What came before is gone from the agent's context, the instructions with
 // it, and a load of the skill with it unless the compaction's
 // `invoked_skills` attachment, after the boundary, brings the skill back.
+// The session's items go with it too, at a compaction, though the log,
+// read from the file, keeps them, so the board is owed to a conversation
+// a compaction opened until a record of it carries the board: a prompt's
+// context opening on the board's line, the one route the board takes.
 
-import { BLOCK, INSTRUCTIONS, PLUGIN_SKILL } from "../protocol/instructions.ts";
+import { AFTER_COMPACTION, BLOCK, INSTRUCTIONS, PLUGIN_SKILL } from "../protocol/instructions.ts";
 import { recordsOf } from "./claude-code.ts";
 import type { TranscriptRecord } from "./claude-code.ts";
 import { field } from "../json/fields.ts";
@@ -74,11 +78,13 @@ const commandOf = (record: TranscriptRecord): string | undefined => {
 /** Whether a record is the `/clear` command's own. */
 const isClear = (record: TranscriptRecord): boolean => commandOf(record) === CLEAR;
 
+/** Whether a record is a compaction's boundary. */
+const isCompaction = (record: TranscriptRecord): boolean =>
+  record.isSidechain !== true && record.type === "system" && record.subtype === "compact_boundary";
+
 /** Whether a record opens a new conversation: a compaction's boundary, or `/clear`. */
 export const isBoundary = (record: TranscriptRecord): boolean =>
-  record.isSidechain !== true &&
-  ((record.type === "system" && record.subtype === "compact_boundary") ||
-    isClear(record));
+  isCompaction(record) || (record.isSidechain !== true && isClear(record));
 
 /** The records of the conversation the agent has now: those after the last boundary. */
 export const conversationOf = (
@@ -202,8 +208,16 @@ export const instructing = (
   sent: string,
   instructions: string = INSTRUCTIONS,
   skill: string = PLUGIN_SKILL,
+): Instructing => instructingOf(path, recordsOf(text), sent, instructions, skill);
+
+/** Whether the instructions are still owed, as `instructing` says, of the transcript's records, read once. */
+export const instructingOf = (
+  path: string,
+  records: readonly TranscriptRecord[],
+  sent: string,
+  instructions: string = INSTRUCTIONS,
+  skill: string = PLUGIN_SKILL,
 ): Instructing => {
-  const records = recordsOf(text);
   const key = conversationKey(path, records);
   const conversation = conversationOf(records);
 
@@ -213,5 +227,51 @@ export const instructing = (
       key !== sent &&
       !conversation.some((record) => carries(record, instructions)) &&
       !loadsSkill(conversation, skill),
+  };
+};
+
+/** What the hook about to add the board reads: this conversation's key, and whether the board is still owed. */
+export type Boarding = Readonly<{ key: string; isOwed: boolean }>;
+
+/** What a hook adds of the board, and the conversation it then marks as having it, if any. */
+export type BoardGiven = Readonly<{ text: string; marks?: string }>;
+
+/**
+ * What a hook adds of the board owed or not, `now`, worked out as `board`:
+ * the board, the conversation marked, once it's worked out, a board or
+ * none where no item is open; nothing, and no mark, where none is owed or
+ * it couldn't be worked out, which leaves it owed.
+ */
+export const boardGiven = (now: Boarding, board: string | undefined): BoardGiven =>
+  !now.isOwed || board === undefined ? { text: "" } : { text: board, marks: now.key };
+
+/** Whether a record brought the agent the board, in a prompt's context. */
+export const carriesBoard = (record: TranscriptRecord): boolean =>
+  record.type === "attachment" &&
+  record.isSidechain !== true &&
+  field(record.attachment, "type") === "hook_additional_context" &&
+  listed(field(record.attachment, "content")).some(
+    (text) => typeof text === "string" && text.startsWith(`${AFTER_COMPACTION}\n`),
+  );
+
+/**
+ * Whether the board of the session's items is owed to the conversation of
+ * the transcript at `path`, whose records are `records`: the conversation
+ * opened at a compaction, which leaves the items out of the agent's
+ * context while the log, read from the file, still holds them; none of its
+ * records carries the board; and no hook added the board under its key,
+ * `sent`. One opened at `/clear` holds no items to miss.
+ */
+export const boarding = (path: string, records: readonly TranscriptRecord[], sent: string): Boarding => {
+  const key = conversationKey(path, records);
+  const opening = records.findLast(isBoundary);
+
+  return {
+    key,
+    isOwed:
+      key !== sent &&
+      opening !== undefined &&
+      isCompaction(opening) &&
+      !conversationOf(records).some(carriesBoard),
   };
 };

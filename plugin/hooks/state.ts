@@ -95,6 +95,15 @@ const instructed = atom(
   "",
 );
 
+// The conversation, by `conversationKey`, a compaction opened that the
+// prompt hook last settled the board of the session's items for: it added
+// the board to a prompt there, or found no item open; the next prompt in
+// it adds none.
+const boarded = atom(
+  { plugin: "coding-agent-kanban-turns", key: "boarded" } as const,
+  "",
+);
+
 // The running turn's item tool calls the tool answered, each with the
 // events it stepped, for the next call to step onto the board while the
 // transcript holds no result for it; a call of an ended turn drops out.
@@ -106,6 +115,21 @@ const declared = atom(
   NO_CALLS,
   { shape: "declared-2" },
 );
+
+/** The running turn's item tool calls the tool answered. */
+export async function readDeclared($: EngineInterface): Promise<readonly DeclaredCall[]> {
+  return (await read($, declared)).map(keptOf);
+}
+
+/** The conversation a hook last added the board to. */
+export function readBoarded($: EngineInterface): Promise<string> {
+  return read($, boarded);
+}
+
+/** Writes the conversation a hook last added the board to as `change` makes it. */
+export function updateBoarded($: EngineInterface, change: (now: string) => string): Promise<string> {
+  return update($, boarded, change);
+}
 
 /**
  * An item tool call answered in a single update of the calls' atom, so

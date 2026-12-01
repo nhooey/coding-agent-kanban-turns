@@ -38,8 +38,9 @@ export const heldNoteText = (held: LintNote, conversation: string): string =>
 export const noteAfterCarried = (now: LintNote, carried: LintNote): LintNote =>
   now.text === carried.text && now.conversation === carried.conversation ? NO_LINT_NOTE : now;
 
-/** What a prompt's context gains: the agent's instructions while they're owed, then the lint's note where there is one. */
-export const contextAdded = (isInstructing: boolean, note: string): readonly string[] => [
+/** What a prompt's context gains: the agent's instructions while they're owed, then the board where a compaction owes it, then the lint's note where there is one. */
+export const contextAdded = (isInstructing: boolean, note: string, board: string = ""): readonly string[] => [
   ...(isInstructing ? [INSTRUCTIONS] : []),
+  ...(board === "" ? [] : [board]),
   ...(note === "" ? [] : [note]),
 ];

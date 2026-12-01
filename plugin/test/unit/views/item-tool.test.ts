@@ -9,7 +9,7 @@ import { categoryOf } from "../../../src/items/predicates.ts";
 import { CLOSED, OPEN, classOf } from "../../../src/protocol/item-model.ts";
 import { calledAs } from "../../../src/protocol/tools.ts";
 import { ITEM_TOOL, declaredBy, steppedOf } from "../../../src/protocol/item-tool.ts";
-import { PLUGIN } from "../../../src/protocol/instructions.ts";
+import { AFTER_COMPACTION, PLUGIN } from "../../../src/protocol/instructions.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import { turnsOf } from "../../../src/harness/claude-code.ts";
 import { inWords } from "../../../src/text/words.ts";
@@ -20,6 +20,7 @@ import {
   SUBAGENT_TEXT,
   answeredOn,
   boardBefore,
+  boardContext,
   callText,
   failedText,
   itemToolAnswer,
@@ -249,6 +250,48 @@ describe("failedText", () => {
     expect(failedText("the transcript couldn't be read")).toBe(
       "The item tool failed before it answered (the transcript couldn't be read), so nothing was declared; call it again.",
     );
+  });
+});
+
+describe("the board after a compaction", () => {
+  test("is the board a call with no events gives, after the line saying why, the calls not yet written among it", () => {
+    const turns = running([task("user"), task(AGENT, { summary: "Rotate the key" })]);
+    const call = { evidence: "toolu_1", in: FIRST, events: [{ ...RAISE, by: AGENT, in: FIRST, evidence: "toolu_1" }] };
+
+    expect(boardContext(viewOf(turns), true)).toBe(
+      [AFTER_COMPACTION, "2 open", "you", "  ○ ☐ #1 Run the migration · you", "agent", "  ○ ☐ #2 Rotate the key · agent"].join("\n"),
+    );
+    expect(boardContext(viewOf(turns, [call]), true)).toContain("3 open\n");
+    expect(boardContext(viewOf(turns, [call]), true)).toContain("  ○ ☐ #3 Rotate the key · agent");
+    expect(boardContext(viewOf(running([task("user")], ["toolu_1"]), [call]), true)).not.toContain("Rotate the key");
+  });
+
+  test("is nothing where no item is open", () => {
+    expect(boardContext(viewOf(running([task(AGENT)])), true)).not.toBe("");
+    expect(boardContext(viewOf(running()), true)).toBe("");
+    expect(
+      boardContext(viewOf(running([task(AGENT), { verb: "resolve", item: 1, by: AGENT, in: FIRST, args: { outcome: "done" } }])), true),
+    ).toBe("");
+  });
+
+  test("between turns, is what the next turn's call with no events gives: every turn's end in the log, and no call kept stepped", () => {
+    const ended = [turnOf(FIRST, "reassess", { events: [task(AGENT), event("reassess", "user")] as Turn["events"] & object })];
+    const next = [...ended, turnOf(SECOND, "and then")];
+    const call = { evidence: "toolu_1", in: FIRST, events: [{ ...RAISE, by: AGENT, in: FIRST, evidence: "toolu_1" }] };
+    const between = boardContext(viewOf(ended, [call]), false);
+    const { calls: _, ...view } = viewOf(next);
+    const called = answeredOn(view, {}, { id: "toolu_2" })([call]).answer.text;
+
+    expect(boardContext(viewOf(ended, [call]), true)).toContain("2 open\n");
+    expect(called).toBe(NOTHING_OPEN);
+    expect(between).toBe("");
+  });
+
+  test("between turns, lists the items open as the next turn's call with no events does", () => {
+    const ended = [turnOf(FIRST, "go", { events: [task(AGENT), task("user")] as Turn["events"] & object })];
+    const { calls: _, ...view } = viewOf([...ended, turnOf(SECOND, "and then")]);
+
+    expect(boardContext(viewOf(ended), false)).toBe(`${AFTER_COMPACTION}\n${answeredOn(view, {}, { id: "toolu_2" })([]).answer.text}`);
   });
 });
 

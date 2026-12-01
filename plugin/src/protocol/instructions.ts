@@ -34,6 +34,12 @@ export const ITEM_TOOL_CALLED = calledAs(PLUGIN, ITEM_TOOL);
 /** The context block the instructions go in, keyed by the plugin's own name. */
 export const BLOCK = "kanbanTurns";
 /**
+ * The line the board opens on in a prompt's context after a compaction,
+ * which says why it's there. Written here, as the other tools' texts of
+ * its kind are, not in the settings.
+ */
+export const AFTER_COMPACTION = `The session's items not closed, as \`${ITEM_TOOL_CALLED}\` with no events gives them: a compaction left them out of this conversation.`;
+/**
  * The skill the plugin carries, as Claude Code names a plugin's skill: the
  * plugin's name, a colon and the spec's skill name. Its Skill tool use or
  * slash command loads the same format the instructions hold.

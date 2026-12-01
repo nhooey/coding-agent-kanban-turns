@@ -84,4 +84,10 @@ describe("contextAdded", () => {
     expect(contextAdded(true, "")).toEqual([INSTRUCTIONS]);
     expect(contextAdded(false, "")).toEqual([]);
   });
+
+  test("holds the board, where there is one, after the instructions and before the note", () => {
+    expect(contextAdded(true, "note", "board")).toEqual([INSTRUCTIONS, "board", "note"]);
+    expect(contextAdded(false, "", "board")).toEqual(["board"]);
+    expect(contextAdded(false, "note", "")).toEqual(["note"]);
+  });
 });

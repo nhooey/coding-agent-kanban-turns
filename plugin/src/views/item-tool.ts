@@ -30,8 +30,11 @@
 // refusal, the reader's and the fold's, with why, in the settings' words,
 // and what was wrong where the spec says. A call with no events gives the
 // board: how many items are open, then every item not closed, at line
-// density, grouped by its owner's class. Pure.
+// density, grouped by its owner's class. After a compaction, the first
+// prompt submitted between turns that enters the conversation holds the
+// same board in its context, after a line saying why. Pure.
 
+import { AFTER_COMPACTION } from "../protocol/instructions.ts";
 import { CLOSED, OPEN, classOf, creates, roleOf, ruleOf, whenOf } from "../protocol/item-model.ts";
 import { requiredArgs } from "../protocol/primitives.ts";
 import { EVENTS, EVENT_KEYS, ITEM_ACTOR, declaredBy, steppedOf } from "../protocol/item-tool.ts";
@@ -122,31 +125,42 @@ const citedIn = (log: readonly Entry<ItemShape>[]): ReadonlySet<string> =>
  * turn's that the turns hold no result for, an error's included, and
  * none of whose events the log cites.
  */
-export const unwrittenCalls = (calls: readonly DeclaredCall[], turns: readonly Turn[]): readonly DeclaredCall[] => {
-  const running = runningOf(turns);
+export const unwrittenCalls = (calls: readonly DeclaredCall[], turns: readonly Turn[]): readonly DeclaredCall[] =>
+  unwrittenIn(calls, turns, runningOf(turns));
+
+/** The calls kept whose events are still stepped while `running` runs: none where no turn runs. */
+const unwrittenIn = (
+  calls: readonly DeclaredCall[],
+  turns: readonly Turn[],
+  running: string | undefined,
+): readonly DeclaredCall[] => {
   const written = new Set([...citedIn(logOf(turns, running)), ...turns.flatMap((turn) => turn.answeredCalls ?? [])]);
 
-  return calls.filter((call) => call.in === running && !written.has(call.evidence));
+  return running === undefined ? [] : calls.filter((call) => call.in === running && !written.has(call.evidence));
 };
 
 /**
- * The board a call is stepped onto: the session's log, the running turn
- * not ended, folded with the statuses read live as the pane merges them,
- * then the events of the calls kept whose results the transcript doesn't
- * hold yet, in the order they were answered.
+ * The board with `running` the turn that runs, or none: the session's log,
+ * that turn not ended, folded with the statuses read live as the pane
+ * merges them, then the events of its calls kept whose results the
+ * transcript doesn't hold yet, in the order they were answered.
  */
-export const boardBefore = (view: ItemToolView, context: Context = {}): Board<ItemShape> =>
-  unwrittenCalls(view.calls, view.turns)
+const boardWith = (view: ItemToolView, running: string | undefined, context: Context): Board<ItemShape> =>
+  unwrittenIn(view.calls, view.turns, running)
     .flatMap((call) => call.events)
     .reduce(
       (board, event) => step(view.model, board, event, context),
       foldStatuses(
         view.model,
-        logOf(view.turns, runningOf(view.turns)),
+        logOf(view.turns, running),
         statusesOf(view.model, view.statuses, view.turns.map((turn) => turn.id)).known,
         context,
       ),
     );
+
+/** The board a call is stepped onto: as `boardWith` folds it, the latest turn running, as it does while a tool is called. */
+export const boardBefore = (view: ItemToolView, context: Context = {}): Board<ItemShape> =>
+  boardWith(view, runningOf(view.turns), context);
 
 /** A condition in words: each fact it tests, with the values it takes, or that it's given or not. */
 const conditionWords = (when: Condition): string =>
@@ -351,6 +365,21 @@ export const boardText = (view: ItemToolView, board: Board<ItemShape>): string =
   });
 
   return groups.length === 0 ? NOTHING_OPEN : [`${open.length} ${OPEN}`, ...groups].join("\n");
+};
+
+/**
+ * The board as a prompt's context holds it after a compaction: what a
+ * call with no events gives, after the line saying why it's there; or
+ * nothing, where no item is open. Where a turn runs, the latest turn
+ * runs, as it does while a tool is called; between turns, where the
+ * prompt it goes with is submitted, none runs, so every turn's end is in
+ * the log and no call kept is stepped, as the next turn's first call
+ * finds them.
+ */
+export const boardContext = (view: ItemToolView, isRunning: boolean, context: Context = {}): string => {
+  const text = boardText(view, boardWith(view, isRunning ? runningOf(view.turns) : undefined, context));
+
+  return text === NOTHING_OPEN ? "" : `${AFTER_COMPACTION}\n${text}`;
 };
 
 /** What a call answers: its result's text, and the call as the tool keeps it, where it stepped any event; or, denied, why. */

@@ -103,6 +103,7 @@ describe("the instructions on the item tool", () => {
       "A refused event changes nothing, and the result names it by its place in the call and says why, and, where the spec says, what in it was wrong; the events around it stand.",
       `An item owned by \`${SPEC.item.invariants.unwatched.of.owner}\`, outside the session, is closed by a report or by an event such as its raiser's \`withdraw\` or one of the \`${SPEC.item.person}\`'s.`,
       "with no events to read the board",
+      "After a compaction, call it so before you name an item by its id: the plugin puts the same board in the context of the next prompt sent between turns, and neither a prompt sent while a turn runs nor",
       "a subagent's call is denied",
       "a call while no turn runs, as in a headless session, is denied too, and declares nothing",
       "a task list of the harness's holds none of the session's items",

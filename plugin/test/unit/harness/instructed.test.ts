@@ -2,7 +2,10 @@ import { describe, test } from "node:test";
 import { expect } from "expect";
 
 import {
+  boardGiven,
+  boarding,
   carries,
+  carriesBoard,
   commandNameOf,
   conversationKey,
   conversationKeyOf,
@@ -14,6 +17,7 @@ import {
   reattaches,
 } from "../../../src/harness/instructed.ts";
 import {
+  AFTER_COMPACTION,
   BLOCK,
   INSTRUCTIONS,
   PLUGIN_SKILL,
@@ -148,6 +152,46 @@ describe("a conversation's boundaries", () => {
       `${PATH}#1`,
     );
     expect(conversationKeyOf(PATH, "")).toBe(`${PATH}#0`);
+  });
+});
+
+describe("the board is owed", () => {
+  test("to a conversation a compaction opened, under its key, and once a hook has added it under that key, no more", () => {
+    const records = [prompt("a"), compaction, prompt("b")];
+
+    expect(boarding(PATH, records, "")).toEqual({ key: `${PATH}#1`, isOwed: true });
+    expect(boarding(PATH, records, `${PATH}#1`)).toEqual({ key: `${PATH}#1`, isOwed: false });
+    expect(boarding(PATH, [prompt("a"), compaction, prompt("b"), compaction], `${PATH}#1`).isOwed).toBe(true);
+  });
+
+  test("to no conversation the session opened or /clear opened, and to none a sidechain's compaction would have", () => {
+    expect(boarding(PATH, [prompt("a"), reply("b")], "").isOwed).toBe(false);
+    expect(boarding(PATH, [], "").isOwed).toBe(false);
+    expect(boarding(PATH, [prompt("a"), compaction, clear, prompt("b")], "").isOwed).toBe(false);
+    expect(boarding(PATH, [prompt("a"), { ...compaction, isSidechain: true }, prompt("b")], "").isOwed).toBe(false);
+  });
+
+  test("to no conversation a record of carries the board already, as after a resume the key's mark may not outlive, in a prompt's context", () => {
+    const board = `${AFTER_COMPACTION}\n1 open`;
+
+    expect(boarding(PATH, [prompt("a"), compaction, submitContext([board]), prompt("b")], "").isOwed).toBe(false);
+    expect(boarding(PATH, [prompt("a"), submitContext([board]), compaction, prompt("b")], "").isOwed).toBe(true);
+    expect(boarding(PATH, [prompt("a"), compaction, submitContext([AFTER_COMPACTION]), prompt("b")], "").isOwed).toBe(true);
+    expect(carriesBoard({ ...submitContext([board]), isSidechain: true })).toBe(false);
+  });
+});
+
+describe("the board a hook gives", () => {
+  const OWED = { key: `${PATH}#1`, isOwed: true };
+
+  test("marks the conversation once the board is worked out, a board or none where no item is open", () => {
+    expect(boardGiven(OWED, "the board")).toEqual({ text: "the board", marks: `${PATH}#1` });
+    expect(boardGiven(OWED, "")).toEqual({ text: "", marks: `${PATH}#1` });
+  });
+
+  test("is nothing, and marks nothing, where the board couldn't be worked out or none is owed, which leaves it owed", () => {
+    expect(boardGiven(OWED, undefined)).toEqual({ text: "" });
+    expect(boardGiven({ ...OWED, isOwed: false }, "the board")).toEqual({ text: "" });
   });
 });
 

@@ -179,8 +179,9 @@ type Options = Readonly<{
 }>;
 
 /**
- * The engine beneath the plugin: a transcript whose one turn writes `REPLY`
- * and raises `ITEM`, its records in `records`, which a test may add to, or
+ * The engine beneath the plugin: the defaults file's text in `defaults`,
+ * which a test may change, a transcript whose one turn writes `REPLY` and
+ * raises `ITEM`, its records in `records`, which a test may add to, or
  * gone where `isTranscriptGone`; the tools the plugin registers in `tools`,
  * each sent prompt's context in `contexts`, each `gh` call in `runs`, what
  * the engine answers the next prompt with in `submitAnswer`, a `drop` to
@@ -190,6 +191,7 @@ type Options = Readonly<{
 const engine = (on: On, options: Options = {}) => {
   const { gh = () => "{}", defaults = DEFAULTS, user } = options;
   const state = {
+    defaults,
     records: [human("9efb08a1", "go"), assistant(REPLY, [{ items: [ITEM] }])] as TranscriptRecord[],
     isTranscriptGone: false,
     tools: [] as Readonly<{ name: string; description: string }>[],
@@ -245,7 +247,7 @@ const engine = (on: On, options: Options = {}) => {
       return { value: user ?? "" };
     }
     if (e.path !== TRANSCRIPT) {
-      return { value: defaults };
+      return { value: state.defaults };
     }
     const offset = e.offset ?? 0;
 
@@ -869,6 +871,99 @@ test("a subagent's call of the item tool is denied, saying it declared nothing",
   expect(answer.result).toBeUndefined();
   expect(String((answer as { deny?: unknown }).deny)).toContain("a subagent's call declares nothing");
   expect(resultOf(await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i2" } as never))).toBe("No item is open.");
+});
+
+/** The board a prompt's context holds after a compaction, with the agent's task #1 open. */
+const BOARD_AFTER_COMPACTION = [
+  "The session's items not closed, as `mcp__coding-agent-kanban-turns__kanban_item` with no events gives them: a compaction left them out of this conversation.",
+  "1 open",
+  "agent",
+  "  ○ ☐ #1 Rotate the key · agent",
+].join("\n");
+
+/** A compaction's boundary, as the transcript holds it. */
+const COMPACTION: TranscriptRecord = { isSidechain: false, type: "system", subtype: "compact_boundary" };
+
+test("after a compaction, the next prompt's context holds the board, once in that conversation", async ($, on) => {
+  const state = await instructedEngine($, on);
+  const raised = resultOf(await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i1", events: [RAISE] } as never));
+  state.records.push(...itemCallRecords("toolu_i1", [RAISE], raised));
+
+  await $.prompt.submit(GO);
+  state.records.push(COMPACTION);
+  await $.prompt.submit(GO);
+  await $.prompt.submit(GO);
+
+  expect(state.contexts[0]?.includes(BOARD_AFTER_COMPACTION)).toBe(false);
+  expect(state.contexts[1]?.filter((text) => text === BOARD_AFTER_COMPACTION)).toHaveLength(1);
+  expect(state.contexts[2]?.includes(BOARD_AFTER_COMPACTION)).toBe(false);
+});
+
+test("after a compaction, a prompt the engine refuses leaves the board for the next one, and a /clear's conversation owes none", async ($, on) => {
+  const state = await instructedEngine($, on);
+  const raised = resultOf(await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i1", events: [RAISE] } as never));
+  state.records.push(...itemCallRecords("toolu_i1", [RAISE], raised), COMPACTION);
+  state.submitAnswer = { drop: "a hook refused it" };
+
+  await $.prompt.submit(GO);
+  state.submitAnswer = undefined;
+  await $.prompt.submit(GO);
+  state.records.push(COMPACTION, human("5c2d77e0", "<command-name>/clear</command-name>"));
+  await $.prompt.submit(GO);
+
+  expect(state.contexts[0]?.includes(BOARD_AFTER_COMPACTION)).toBe(true);
+  expect(state.contexts[1]?.includes(BOARD_AFTER_COMPACTION)).toBe(true);
+  expect(state.contexts[2]?.includes(BOARD_AFTER_COMPACTION)).toBe(false);
+});
+
+test("after a compaction with no item open, the next prompt's context holds no board, and one after a later compaction with one open does", async ($, on) => {
+  const state = await instructedEngine($, on);
+  state.records.push(COMPACTION);
+
+  await $.prompt.submit(GO);
+  const raised = resultOf(await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i1", events: [RAISE] } as never));
+  state.records.push(...itemCallRecords("toolu_i1", [RAISE], raised), COMPACTION);
+  await $.prompt.submit(GO);
+
+  expect(state.contexts[0]?.some((text) => text.includes("a compaction left them out"))).toBe(false);
+  expect(state.contexts[1]?.filter((text) => text === BOARD_AFTER_COMPACTION)).toHaveLength(1);
+});
+
+test("after a compaction, a prompt submitted while a turn runs leaves the board for the next one submitted between turns", async ($, on) => {
+  const state = await instructedEngine($, on);
+  const raised = resultOf(await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i1", events: [RAISE] } as never));
+  state.records.push(...itemCallRecords("toolu_i1", [RAISE], raised), COMPACTION);
+
+  await $.prompt.submit({ ...GO, turnId: "t2" });
+  await $.prompt.submit(GO);
+
+  expect(state.contexts[0]?.includes(BOARD_AFTER_COMPACTION)).toBe(false);
+  expect(state.contexts[1]?.filter((text) => text === BOARD_AFTER_COMPACTION)).toHaveLength(1);
+});
+
+test("after a compaction, a prompt submitted between turns gets a board that steps no call kept, though the pane's Submit still says a turn runs", async ($, on) => {
+  const state = await instructedEngine($, on);
+  await $.turn.start({ text: "go", turnId: "t1" });
+  await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i1", events: [RAISE] } as never);
+  state.records.push(COMPACTION);
+
+  await $.prompt.submit(GO);
+
+  expect(state.contexts[0]?.some((text) => text.includes("a compaction left them out"))).toBe(false);
+});
+
+test("after a compaction, where the settings can't be used, the prompt still takes the instructions, and the board waits for a prompt once they can", async ($, on) => {
+  const state = engine(on, { defaults: "counts: [" });
+  state.records.push(...itemCallRecords("toolu_i1", [RAISE], "1 item\n○ ☐ #1 Rotate the key · agent"), COMPACTION);
+
+  await $.prompt.submit(GO);
+  state.defaults = DEFAULTS;
+  await settingsRead($);
+  await $.prompt.submit(GO);
+
+  expect(state.contexts[0]).toHaveLength(1);
+  expect(state.contexts[0]?.[0]?.startsWith("This block is the")).toBe(true);
+  expect(state.contexts[1]).toEqual([BOARD_AFTER_COMPACTION]);
 });
 
 test("the instructions name the tools, as the agent calls them", async ($, on) => {

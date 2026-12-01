@@ -878,6 +878,7 @@ declare module "claude-code" {
       noting: string;
       pane: Shaped<PaneState>;
       instructed: string;
+      boarded: string;
       lintNote: Shaped<LintNote>;
       declared: Shaped<readonly StoredCall[]>;
     };
