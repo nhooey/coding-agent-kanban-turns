@@ -4,7 +4,7 @@ state: approved
 kind: implementation
 part-of: items-events-views
 needs: [item-event-reducer, item-reference-grammar]
-touches: [plugin/src/views/pane-state.ts, plugin/src/views/pane-events.ts, plugin/src/views/pane-submit.ts, plugin/src/views/pane-refresh.ts, plugin/src/views/pane-settings.ts, plugin/src/views/pane-view.ts, plugin/src/items/draft-references.ts, plugin/hooks/, plugin/defaults/config.yaml, plugin/types/index.d.ts, plugin/test/unit/views/, plugin/test/unit/items/, plugin/test/engine/, plugin/test/oracle/, plugin/test/fixtures/]
+touches: [plugin/src/views/pane-state.ts, plugin/src/views/pane-events.ts, plugin/src/views/pane-submit.ts, plugin/src/views/pane-refresh.ts, plugin/src/views/pane-settings.ts, plugin/src/views/pane-view.ts, plugin/src/items/draft-references.ts, plugin/src/config/config.ts, plugin/hooks/, plugin/defaults/config.yaml, plugin/types/index.d.ts, plugin/skills/, AGENTS.md, README.md, plugin/test/unit/views/, plugin/test/unit/items/, plugin/test/engine/, plugin/test/oracle/, plugin/test/fixtures/]
 ---
 
 # The view state, the facet order, the folded nodes, the draft and the focus, is part of the pane's one state, and only its step function moves it
@@ -64,7 +64,9 @@ This node moves them in, in the shape the item model gives them.
 
 Checks:
 
-- `plugin/test/unit/views/pane-state.test.ts` drives `step` through: a control pressed and unpressed; a press the writer refuses, the footer naming its reason; a take-back that fell short, the footer naming the row and the references that stayed; a queued line changed by hand, deleted by hand and typed by hand; a Submit sent, then read; a Submit after a pick was deleted by hand, which sends no event for it; a Submit refused; a facet moved, with a folded node whose filter survives and one whose filter doesn't; the ring moving past a folded node;
+- `plugin/test/unit/views/pane-view.test.ts` drives `step` through: a control pressed and unpressed; a press the writer refuses, the footer naming its reason; a take-back that fell short, the footer naming the row and the references that stayed; a queued line changed by hand, deleted by hand and typed by hand; a facet moved, with a folded node whose filter survives and one whose filter doesn't; the ring moving past a folded node;
+- `plugin/test/unit/views/pane-submit.test.ts` drives it through: a Submit sent, then read; a Submit after a pick was deleted by hand, which sends no event for it; a Submit refused;
+- `plugin/test/unit/views/pane-state.test.ts` checks that `step` gives, for each event, what the one part that takes it gives;
 - a property test over random mixes of presses and edits to the draft's text that the queued marks always equal the accepted events of `eventsOf(draft)`, whatever produced the text, and that the projected items equal the fold of the log with those events after it;
 - a property test that the events Submit keeps as sent equal `eventsOf` of the text it sent, whatever was pressed before;
 - a property test over random event sequences that the view never names an item the log doesn't hold after the next read, that the sent events are empty once a read holds their prompt, and that a reorder changes no fold whose filter exists before and after;

@@ -27,8 +27,9 @@ import {
   withRange,
 } from "../src/harness/turns.ts";
 import type { Effect, Event, Found, Stepped } from "../src/views/pane-events.ts";
+import { droppedOf } from "../src/views/pane-refresh.ts";
 import { loadedOf } from "../src/views/pane-settings.ts";
-import { INITIAL_PANE, droppedOf } from "../src/views/pane-state.ts";
+import { INITIAL_PANE } from "../src/views/pane-state.ts";
 import { failingPress } from "../src/views/pane-submit.ts";
 import { PANE_NAME } from "../src/views/view.ts";
 import type { Loaded, StatusRead, Turn } from "../types/index.d.ts";

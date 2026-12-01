@@ -13,7 +13,7 @@ import fc from "fast-check";
 import { problemsOf } from "../../../src/items/raised.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import type { Event, Found, Stepped } from "../../../src/views/pane-events.ts";
-import { facetProblemsOf, loadedOf, paneFacetsOf, settingsFrom, settingsOf } from "../../../src/views/pane-settings.ts";
+import { facetProblemsOf, loadedOf, paneFacetsOf, settingsAfter, settingsFrom, settingsOf } from "../../../src/views/pane-settings.ts";
 import { INITIAL_PANE, step } from "../../../src/views/pane-state.ts";
 import type { Loaded, PaneState, Settings } from "../../../types/index.d.ts";
 import { BOXES, START, startArb } from "../../fixtures/submit.ts";
@@ -78,6 +78,23 @@ describe("the settings", () => {
     expect(settingsFrom(BROKEN, 1, 1)).toEqual({ tag: "broken", asked: 1, read: 1, problems: [MISSING] });
     expect(loadedOf(settingsFrom(BROKEN, 1, 1))).toEqual(BROKEN);
     expect(settingsOf(settingsFrom(BROKEN, 1, 1))).toBeNull();
+  });
+});
+
+describe("settingsAfter", () => {
+  test("takes a read's answer newer than the read the settings are, and asked for", () => {
+    expect(settingsAfter({ tag: "unread", asked: 2 }, 1, CLEAN)).toEqual(settingsFrom(CLEAN, 2, 1));
+    expect(settingsAfter(settingsFrom(CLEAN, 3, 1), 3, WARNED)).toEqual(settingsFrom(WARNED, 3, 3));
+    expect(settingsAfter(settingsFrom(CLEAN, 2, 1), 2, BROKEN)).toEqual(settingsFrom(BROKEN, 2, 2));
+  });
+
+  test("drops an answer no newer than the read the settings are, or to a read never asked for", () => {
+    const now = settingsFrom(CLEAN, 3, 2);
+
+    expect(settingsAfter(now, 2, WARNED)).toBe(now);
+    expect(settingsAfter(now, 1, WARNED)).toBe(now);
+    expect(settingsAfter(now, 4, WARNED)).toBe(now);
+    expect(settingsAfter({ tag: "unread", asked: 0 }, 1, CLEAN)).toEqual({ tag: "unread", asked: 0 });
   });
 });
 

@@ -93,7 +93,8 @@ export type Event = SubmitEvent | SettingsEvent | RefreshEvent | ViewEvent;
  * prompt answer with an event, under the number of the press that asked;
  * reading the transcript and asking `gh` answer under the refresh's
  * number, and reading the settings files under the read's; the rest answer
- * nothing. `set-draft` writes the atom of an area not moved yet.
+ * nothing. `set-draft` writes the hooks' draft atom, the prompt box's
+ * text as the plugin last wrote it.
  */
 export type Effect = Readonly<
   | { kind: "read-prompt"; press: number; purpose: ReadPurpose }
@@ -127,8 +128,15 @@ export type Steps<E extends Event> = Readonly<{
   [T in E["type"]]: (state: PaneState, event: Extract<E, Readonly<{ type: T }>>) => Stepped;
 }>;
 
-/** The step a table of steps gives: the state after `event`, by the step its type names. */
+/**
+ * The step a table of steps gives: the state after `event`, by the step
+ * its type names among the table's own keys; for a type the table doesn't
+ * hold, the state as it is, asking nothing, a name such as `constructor`
+ * that only an object's prototype holds among them.
+ */
 export const stepBy =
   <E extends Event>(steps: Steps<E>) =>
   (state: PaneState, event: E): Stepped =>
-    (steps[event.type as E["type"]] as (state: PaneState, event: E) => Stepped)(state, event);
+    Object.hasOwn(steps, event.type)
+      ? (steps[event.type as E["type"]] as (state: PaneState, event: E) => Stepped)(state, event)
+      : { state, effects: [] };

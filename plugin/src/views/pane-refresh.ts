@@ -23,7 +23,7 @@ import { forSession, refreshed, seen, unread, unseen, withItems, withoutRead } f
 import { readPlace, statusesOf, unreadText } from "../items/statuses.ts";
 import { isFinal, undoes } from "../protocol/targets.ts";
 import { SPEC } from "../protocol/spec.ts";
-import type { Effect, RefreshEvent, Stepped, Steps } from "./pane-events.ts";
+import type { Effect, Event, RefreshEvent, Stepped, Steps } from "./pane-events.ts";
 import { stepBy } from "./pane-events.ts";
 import { settingsAfter, settingsAsked, settingsOf, settingsProblemsOf } from "./pane-settings.ts";
 
@@ -235,6 +235,18 @@ const readDropped = (state: PaneState, refresh: number): PaneState => {
     ? state
     : { ...state, refresh: withoutReading(state.refresh, reading) };
 };
+
+/**
+ * What a read's answer that fails to step drops in its place, so no
+ * refresh waits on it: a transcript read's, its refresh; a settings read's,
+ * that read. None for any other event.
+ */
+export const droppedOf = (event: Event): Event | undefined =>
+  event.type === "transcript-read"
+    ? { type: "read-dropped", refresh: event.refresh }
+    : event.type === "settings-read"
+      ? { type: "settings-dropped", read: event.read }
+      : undefined;
 
 /** Whether a kept read stands in the turns given: the turn its stamp names, else its own, among them; or no turn at all. */
 const standsIn = (read: KnownRead, turns: ReadonlySet<string>): boolean => {

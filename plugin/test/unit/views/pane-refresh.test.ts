@@ -15,7 +15,7 @@ import fc from "fast-check";
 import { countLine } from "../../../src/items/outstanding.ts";
 import { problemsOf, unseen } from "../../../src/items/raised.ts";
 import type { Event, Found, Stepped } from "../../../src/views/pane-events.ts";
-import { mergedOf } from "../../../src/views/pane-refresh.ts";
+import { droppedOf, mergedOf } from "../../../src/views/pane-refresh.ts";
 import { INITIAL_PANE, step } from "../../../src/views/pane-state.ts";
 import { shownOf } from "../../../src/views/pane-submit.ts";
 import type { Loaded, PaneState, StatusRead, Turn } from "../../../types/index.d.ts";
@@ -117,6 +117,21 @@ const FIRST_SENT = {
   letters: ["B"],
   note: "",
 } as const;
+
+describe("droppedOf", () => {
+  test("drops a transcript read's refresh, and a settings read's read", () => {
+    expect(droppedOf({ type: "transcript-read", refresh: 3, found: { problem: "gone" } })).toEqual({ type: "read-dropped", refresh: 3 });
+    expect(droppedOf({ type: "settings-read", read: 2, loaded: { settings: null, effective: [], problems: [] } })).toEqual({
+      type: "settings-dropped",
+      read: 2,
+    });
+  });
+
+  test("drops nothing for any other event", () => {
+    expect(droppedOf({ type: "submit-pressed" })).toBeUndefined();
+    expect(droppedOf({ type: "refresh-asked", releases: false })).toBeUndefined();
+  });
+});
 
 describe("a refresh", () => {
   test("asks for the transcript under its number, beside any read still out, once its settings read answers", () => {

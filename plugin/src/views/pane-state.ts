@@ -43,15 +43,3 @@ const STEPS: Steps<Event> = { ...SUBMIT_STEPS, ...SETTINGS_STEPS, ...REFRESH_STE
 
 /** The pane's state after `event`, and the effects to run for it, in order, as the part that takes it steps it. */
 export const step = stepBy<Event>(STEPS);
-
-/**
- * What a read's answer that fails to step drops in its place, so no
- * refresh waits on it: a transcript read's, its refresh; a settings read's,
- * that read. None for any other event.
- */
-export const droppedOf = (event: Event): Event | undefined =>
-  event.type === "transcript-read"
-    ? { type: "read-dropped", refresh: event.refresh }
-    : event.type === "settings-read"
-      ? { type: "settings-dropped", read: event.read }
-      : undefined;
