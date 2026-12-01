@@ -57,8 +57,44 @@ describe("step", () => {
 });
 
 describe("the fold's refusals", () => {
+  test("an argument or a field named as an object's own property, `constructor` or `__proto__`, which no rule or field names", () => {
+    const named = (name: string): Readonly<Record<string, Json>> => JSON.parse(`{"${name}": "x"}`) as Readonly<Record<string, Json>>;
+
+    expect(
+      ["constructor", "__proto__", "toString"].flatMap((name) =>
+        reasons([
+          task(AGENT, named(name)),
+          task(),
+          event("resolve", AGENT, { item: 1, args: { outcome: "done", ...named(name) } }),
+          event("note", AGENT, { item: 1, args: { words: "seen", ...named(name) } }),
+        ]),
+      ),
+    ).toEqual(["payload", "payload", "payload", "payload", "payload", "payload", "payload", "payload", "payload"]);
+  });
+
+  test("a link, or a raise's links, whose relation an object's prototype holds, `constructor`, `__proto__` or `toString`, which no relation names", () => {
+    expect(
+      ["constructor", "__proto__", "toString"].flatMap((rel) =>
+        reasons([
+          task(),
+          event("link", AGENT, { item: 1, args: { link: { rel, to: "shell:b1" } } }),
+          event("link", AGENT, { item: 1, args: { link: { rel, to: "item:1" } } }),
+          task(AGENT, { links: [{ rel, to: "item:1" }] }),
+        ]),
+      ),
+    ).toEqual(Array.from({ length: 9 }, () => "payload"));
+  });
+
   test("a verb the table doesn't hold", () => {
     expect(reasons([event("shout", AGENT)])).toEqual(["verb"]);
+  });
+
+  test("a verb an object's prototype holds, `constructor`, `__proto__` or `toString`, which the table doesn't", () => {
+    expect(
+      ["constructor", "__proto__", "toString", "hasOwnProperty"].flatMap((verb) =>
+        reasons([task(), event(verb, AGENT, { item: 1 }), event(verb, AGENT)]),
+      ),
+    ).toEqual(Array.from({ length: 8 }, () => "verb"));
   });
 
   test("no such item, for the event's own item and for one its arguments name", () => {

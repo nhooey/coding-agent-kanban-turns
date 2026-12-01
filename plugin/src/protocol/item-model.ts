@@ -360,13 +360,21 @@ const factsOf = (event: EventRule, firing: Firing): Facts => ({
 });
 
 /**
+ * The model's rule for a verb, by its own keys alone: none for a name the
+ * model doesn't give, such as `constructor`, which an object's prototype
+ * holds and an event's input may name.
+ */
+export const ruleOf = (item: ItemShape, verb: string): EventRule | undefined =>
+  Object.hasOwn(item.events, verb) ? item.events[verb] : undefined;
+
+/**
  * Whether an event's guards let a firing through: the event fires from
  * the item's state on its kind, and its condition, and that of a role the
  * actor holds, hold, `evidence` holding where the firing gives the
  * event's argument of evidence.
  */
 export const mayFire = (item: ItemShape, verb: string, firing: Firing): boolean => {
-  const event = item.events[verb];
+  const event = ruleOf(item, verb);
   const kind = item.kinds[firing.kind];
 
   return (
@@ -443,7 +451,7 @@ export const guardRefusal = (
   verb: string,
   firing: Firing,
 ): "state" | "role" | "condition" | undefined => {
-  const event = item.events[verb];
+  const event = ruleOf(item, verb);
   const kind = item.kinds[firing.kind];
 
   return event === undefined ||

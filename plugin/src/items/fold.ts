@@ -29,6 +29,7 @@ import {
   hasEffect,
   isSession,
   mayLink,
+  ruleOf,
   someRole,
 } from "../protocol/item-model.ts";
 import type { SpecItem } from "../protocol/item-model.ts";
@@ -166,6 +167,10 @@ const argOfType = (rule: EventRule, event: LEvent, type: string): Json | undefin
 /** Whether a rule takes an argument of `type`. */
 const takes = (rule: EventRule, type: string): boolean => Object.values(rule.args ?? {}).includes(type);
 
+/** The type of the argument a rule takes by `name`, by its own arguments alone; none for a name it doesn't take, `constructor` among them. */
+const argType = (rule: EventRule, name: string): string | undefined =>
+  rule.args !== undefined && Object.hasOwn(rule.args, name) ? rule.args[name] : undefined;
+
 /**
  * Why an event's arguments are refused, none where they aren't: an
  * argument its rule doesn't take, unless `fields` names it; an outcome the
@@ -181,24 +186,23 @@ const argsRefusal = (
   count: number,
   fields: readonly string[],
 ): Reason | undefined => {
-  const given = Object.entries(argsOf(event));
-  const types = rule.args ?? {};
+  const given = Object.entries(argsOf(event)).map(([name, value]) => [name, value, argType(rule, name)] as const);
   const effects = rule.effects ?? [];
   const isIdle =
     effects.length > 0 &&
     effects.every((effect) => typeof effect === "string" && ARG_BORNE[effect] !== undefined) &&
     effects.every((effect) => argOfType(rule, event, ARG_BORNE[effect as string] ?? "") === undefined);
 
-  return given.some(([name]) => types[name] === undefined && !fields.includes(name))
+  return given.some(([name, , type]) => type === undefined && !fields.includes(name))
     ? "payload"
     : given.some(
-          ([name, value]) =>
-            types[name] === ARG.outcome && !(typeof value === "string" && Object.hasOwn(model.outcomes, value)),
+          ([, value, type]) =>
+            type === ARG.outcome && !(typeof value === "string" && Object.hasOwn(model.outcomes, value)),
         )
       ? "outcome"
-      : given.some(([name, value]) => types[name] !== undefined && !isArg(model, types[name] ?? "", value))
+      : given.some(([, value, type]) => type !== undefined && !isArg(model, type, value))
         ? "payload"
-        : given.some(([name, value]) => namedIds(types[name] ?? "", value).some((id) => id > count))
+        : given.some(([, value, type]) => namedIds(type ?? "", value).some((id) => id > count))
           ? "item"
           : isIdle
             ? "payload"
@@ -207,7 +211,7 @@ const argsRefusal = (
 
 /** The ids an event's arguments name, through its rule's types. */
 const argIds = (rule: EventRule, event: LEvent): readonly number[] =>
-  Object.entries(argsOf(event)).flatMap(([name, value]) => namedIds(rule.args?.[name] ?? "", value));
+  Object.entries(argsOf(event)).flatMap(([name, value]) => namedIds(argType(rule, name) ?? "", value));
 
 /** The ids of the items links name. */
 const linkIds = (links: readonly Link<L>[]): readonly number[] =>
@@ -546,7 +550,7 @@ const onceEach = (links: readonly Link<L>[]): readonly Link<L>[] =>
  * field out of its type's shape or one the fold sets itself.
  */
 const raised = (model: L, rule: EventRule, event: LEvent, id: number): Draft | Reason => {
-  const fieldArgs = Object.fromEntries(Object.entries(argsOf(event)).filter(([name]) => rule.args?.[name] === undefined));
+  const fieldArgs = Object.fromEntries(Object.entries(argsOf(event)).filter(([name]) => argType(rule, name) === undefined));
   const preset = presetOf(model, fieldArgs);
   const presetField = fieldOfType(model, FIELD_TYPE.preset);
   const shape = preset === undefined ? undefined : model.presets[preset];
@@ -557,7 +561,7 @@ const raised = (model: L, rule: EventRule, event: LEvent, id: number): Draft | R
   const kind = merged[FIELD.kind] ?? shape?.kind;
   const owner = merged[FIELD.owner];
   const fits = Object.entries(merged).every(([name, value]) => {
-    const type = model.fields[name];
+    const type = Object.hasOwn(model.fields, name) ? model.fields[name] : undefined;
 
     return (
       type !== undefined &&
@@ -789,7 +793,7 @@ const isActorOf = (model: L, by: string): boolean => isArg(model, ARG.actor, by)
 
 /** An event's verdict, by its rule: refused for a verb the table doesn't hold or an actor out of shape. */
 const judged = (model: L, board: LBoard, event: LEvent, context: Context): Verdict => {
-  const rule = model.events[event.verb];
+  const rule = ruleOf(model, event.verb);
 
   return rule === undefined
     ? refusal("verb")
@@ -1152,7 +1156,7 @@ const linkedStep = (model: L, board: LBoard, event: LEvent, context: Context): L
  * judged on the board as it was, and undoes nothing.
  */
 const eventStepped = (model: L, board: LBoard, event: LEvent, context: Context): LBoard => {
-  const rule = model.events[event.verb];
+  const rule = ruleOf(model, event.verb);
   const target = watchedBy(rule, event);
   const reason = rule === undefined || target === undefined ? undefined : reportRefusal(model, board, rule, event, target);
   const status = rule === undefined ? undefined : reportedStatus(rule, event);

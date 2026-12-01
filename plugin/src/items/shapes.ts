@@ -112,10 +112,12 @@ export type LinkArg = Readonly<{ rel: string; to: string; remove?: boolean }>;
  * target types, of its form, whose class the relation names. A target
  * that opens as an item's but names no whole id, such as `item:01`, is no
  * link, rather than another's target; nor is one of a type no relation
- * names, a record's.
+ * names, a record's; nor one whose relation the model gives by no own
+ * key, `constructor`.
  */
 export const isLink = (model: ItemShape, value: unknown): value is LinkArg => {
-  const relation = isObject(value) && typeof value["rel"] === "string" ? model.relations[value["rel"]] : undefined;
+  const rel = isObject(value) ? value["rel"] : undefined;
+  const relation = typeof rel === "string" && Object.hasOwn(model.relations, rel) ? model.relations[rel] : undefined;
   const to = isObject(value) ? value["to"] : undefined;
 
   return (

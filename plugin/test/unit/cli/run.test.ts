@@ -33,6 +33,9 @@ import {
   toolResult,
 } from "../../fixtures/records.ts";
 import { pluginFile } from "../../fixtures/cli.ts";
+import { TURNS, wildEventArb } from "../../fixtures/events.ts";
+import { SPEC } from "../../../src/protocol/spec.ts";
+import fc from "fast-check";
 import type { Turn } from "../../../types/index.d.ts";
 
 const DEFAULTS = readFileSync(pluginFile(DEFAULTS_FILE), "utf8");
@@ -207,6 +210,22 @@ describe("requestOf", () => {
     const request = requestOf(["count", "--wndow", "3"]);
 
     expect("problems" in request && request.problems[0]).toContain("--wndow");
+  });
+});
+
+describe("the commands on stdin's events of any shape", () => {
+  test("never throw, whatever an event's verb, arguments or links name, the prototype's names among them", () => {
+    fc.assert(
+      fc.property(fc.array(wildEventArb(SPEC.item), { maxLength: 8 }), (events) => {
+        const text = JSON.stringify([{ ...turn(TURNS[0], [CLEAN]), events }]);
+        const codes = (["count", "rollup", "due", "lint"] as const).map(
+          (command) => answer(requested([command]), inputs(text)).code,
+        );
+
+        expect(codes.every((code) => (Object.values(EXIT) as readonly number[]).includes(code))).toBe(true);
+      }),
+      { numRuns: 200 },
+    );
   });
 });
 

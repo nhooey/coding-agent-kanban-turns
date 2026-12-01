@@ -209,6 +209,68 @@ export const eventArb = (model: ItemShape): fc.Arbitrary<EventOf<ItemShape>> =>
       ),
     );
 
+/** The names an object's prototype holds, which input may name where the model names none. */
+export const PROTOTYPE_NAMES = ["constructor", "__proto__", "toString", "hasOwnProperty", "valueOf"] as const;
+
+/** A name: one of `names`, one the prototype holds, or any string. */
+const nameArb = (names: readonly string[]): fc.Arbitrary<string> =>
+  fc.oneof(
+    { weight: 3, arbitrary: fc.constantFrom(...names) },
+    { weight: 2, arbitrary: fc.constantFrom(...PROTOTYPE_NAMES) },
+    { weight: 1, arbitrary: fc.string({ maxLength: 6 }) },
+  );
+
+/** An object of the entries given, each key its own property, `__proto__` too, as JSON.parse makes it. */
+const ownObject = <V>(entries: readonly (readonly [string, V])[]): Readonly<Record<string, V>> => Object.fromEntries(entries);
+
+/** A random value an argument or a field may hold, of any shape: JSON, a link of a relation the model names or not, or a list of them. */
+const wildValueArb = (model: ItemShape): fc.Arbitrary<Json> => {
+  const link = fc
+    .tuple(
+      nameArb(Object.keys(model.relations)),
+      fc.oneof(fc.constantFrom("item:1", "item:2", "item:01", "shell:b1", "ci:o/r/7", "pr:o/r/1"), fc.string({ maxLength: 8 })),
+      fc.option(fc.boolean(), { nil: undefined }),
+    )
+    .map(([rel, to, remove]): Json => ({ rel, to, ...(remove === undefined ? {} : { remove }) }));
+  const named = fc.constantFrom(
+    ...Object.keys(model.kinds),
+    ...Object.keys(model.presets),
+    ...Object.keys(model.outcomes),
+    ...model.actors,
+    `${model.observer}:ci`,
+    AGENT,
+  );
+
+  return fc.oneof(fc.jsonValue({ maxDepth: 2 }) as fc.Arbitrary<Json>, link, fc.array(link, { maxLength: 3 }), named);
+};
+
+/**
+ * A random event of any shape the fold may be handed, as the CLI's stdin or
+ * the item tool's input gives it: a verb, arguments and fields the model
+ * names or not, the prototype's names among them, of any value.
+ */
+export const wildEventArb = (model: ItemShape): fc.Arbitrary<EventOf<ItemShape>> => {
+  const keys = [
+    ...new Set([
+      ...Object.values(model.events).flatMap((rule) => Object.keys(rule.args ?? {})),
+      ...Object.keys(model.fields),
+    ]),
+  ];
+
+  return fc
+    .record(
+      {
+        verb: nameArb(Object.keys(model.events)),
+        item: fc.integer({ min: 0, max: 4 }),
+        by: fc.oneof(byArb(model), fc.string({ maxLength: 6 })),
+        in: fc.constantFrom(...TURNS),
+        args: fc.array(fc.tuple(nameArb(keys), wildValueArb(model)), { maxLength: 5 }).map(ownObject),
+      },
+      { requiredKeys: ["verb", "by", "in"] },
+    )
+    .map((event) => event as EventOf<ItemShape>);
+};
+
 /** A random pending entry: mostly an event, now and then words about an item. */
 export const pendingArb = (model: ItemShape): fc.Arbitrary<EventOf<ItemShape> | ItemWords> =>
   fc.oneof({ weight: 4, arbitrary: eventArb(model) }, { weight: 1, arbitrary: wordsArb(model) });

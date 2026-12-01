@@ -29,7 +29,7 @@ import type { EventOf, ItemOf, ItemShape, ItemWords } from "../../../types/index
 import { plainBoard, scannedIndexes, keptIndexes } from "../../fixtures/boards.ts";
 import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
 import { ANSWER_WORDS, ARG_TYPE, LINK, WORDS_FORM, answerRuleOf, argOfType } from "../../../src/protocol/item-model.ts";
-import { AGENT, TURNS, actorsOf, event, eventArb, logArb, pendingArb, task } from "../../fixtures/events.ts";
+import { AGENT, TURNS, actorsOf, event, eventArb, logArb, pendingArb, task, wildEventArb } from "../../fixtures/events.ts";
 
 const MODELS: readonly Readonly<{ name: string; model: ItemShape }>[] = [
   { name: "the spec's", model: SPEC.item },
@@ -108,6 +108,21 @@ const removalLogArb = (model: ItemShape): fc.Arbitrary<readonly Entry<ItemShape>
     },
   );
 };
+
+describe("the fold on input of any shape", () => {
+  for (const { name, model } of MODELS) {
+    test(`never throws, over ${name} item model, whatever a log's events name, and accepts or refuses each`, () => {
+      fc.assert(
+        fc.property(fc.array(fc.oneof(eventArb(model), wildEventArb(model)), { maxLength: 20 }), (log) => {
+          const board = fold(model, log);
+
+          expect(acceptedCount(board) + refusedCount(board)).toBe(log.length);
+        }),
+        { numRuns: 300 },
+      );
+    });
+  }
+});
 
 describe("the fold's invariants", () => {
   for (const { name, model } of MODELS) {
