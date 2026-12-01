@@ -16,7 +16,7 @@ touches: [plugin/hooks/, plugin/src/protocol/tools.ts, plugin/src/transcript/cla
   The tool's input schema is built from the generated module: the verbs, the kinds, the presets and each event's arguments.
   A kind added to the spec is in the schema with no code changed.
 - **Checked when written.**
-  The tool folds the transcript's log, then steps each event of the call through [the fold](item-event-reducer.md)'s `step`, as `agent:main`.
+  The tool folds the transcript's log, then steps each event of the call through [the fold](../closed/item-event-reducer.md)'s `step`, as `agent:main`.
   An event the table refuses changes nothing, and the result says which rule refused it, so the agent corrects the call and nothing is linted after the fact.
   The events before and after a refused one stand.
 - **What the tool refuses on top of the table.**

@@ -79,7 +79,7 @@ touches: [AGENTS.md, plugin/spec/kanban.yaml, plugin/spec/kanban.schema.yaml, pl
   The line naming the plugin that opens a draft is left out first.
 - **One parser.**
   `eventsOf(text)` parses the text into candidate entries, each `by: user`, with the line it came from, by a parser over the grammar and never a regular expression per form.
-  `12: words` is one entry of the person's words, with no verb, which [the fold](../open/item-event-reducer.md) decides by the item's kind; whether an entry is legal is the fold's to say, not the parser's.
+  `12: words` is one entry of the person's words, with no verb, which [the fold](item-event-reducer.md) decides by the item's kind; whether an entry is legal is the fold's to say, not the parser's.
 - **A writer of the draft by the same grammar.**
   `withEvent(draft, entry, { board, context? })` in `plugin/src/items/draft-references.ts` writes an entry's reference into a draft's text, `withoutEvent(draft, entry, { board })` takes back the reference that reads as an entry, `withoutWords(draft, entry, { board })` takes an answer's words off the references that read as it, `withoutLetter` and `withoutAnswerWords` take a letter or the words back from every answer of an item, and `withoutItem(draft, item)` takes an item's references out, each keeping what the person typed around them where it was.
   The board is the one the draft's entries are stepped onto, and is required: the item on it gives its kind, which decides what the person's words are, its response, which decides whether words that are exactly a pick are its letters, as the fold reads them by `answerReadingOf`, and its state, which decides whether the fold accepts a press at all.

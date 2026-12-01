@@ -15,7 +15,7 @@ It follows the item model as it follows every change: nothing in it is written b
 - **`SKILL.md`** is the instructions' fragments, filled in from the spec, with the CLI in place of the plugin's tools: the item model, when to raise an item and how to change it, how a reply refers to items, and how the person answers.
   Its frontmatter's description says the same, and names no list.
 - **The CLI declares events.**
-  `kanban item` takes the item tool's input, as JSON or as arguments, folds the session's log, steps each event through [the fold](item-event-reducer.md) and prints what the tool's result says: each accepted item's line with its id, and each refusal with its rule.
+  `kanban item` takes the item tool's input, as JSON or as arguments, folds the session's log, steps each event through [the fold](../closed/item-event-reducer.md) and prints what the tool's result says: each accepted item's line with its id, and each refusal with its rule.
   It exits 0 when every event is accepted, and 1 when one is refused.
 - **The log stays in the transcript.**
   For each accepted event the CLI prints one marked line of JSON, and the Claude Code adapter reads those lines from the command's result into the turn's `events`, as it reads the item tool's calls (open question 10 in [the end state](items-events-views.md)).

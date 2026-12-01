@@ -41,7 +41,7 @@ This node moves them in, in the shape the item model gives them.
   A line changed by hand, `12.B` to `12.A`, changes the item's queued mark and its place in the tree at once; a line deleted returns its item to where the log has it, open and outstanding; a line typed by hand queues its item as a press would.
   A line that no longer parses is the person's prose and queues nothing; a line that parses and that the fold refuses, such as an option the question doesn't have, queues nothing and the footer names it.
 - **The items every view draws are projected.**
-  They are [the fold](item-event-reducer.md)'s `project` over the transcript's items, with the sent events and then the draft's events as pending: the items as they will be.
+  They are [the fold](../closed/item-event-reducer.md)'s `project` over the transcript's items, with the sent events and then the draft's events as pending: the items as they will be.
   So a press changes the item's state in every view at once, and the tree moves it to the node its new state belongs in, marked queued until it's sent.
   Each view also has the items as the log alone has them, for the controls: a queued item keeps the controls it had, so its pick can be changed or taken back with one press.
 - **Submit cements what the prompt holds.**

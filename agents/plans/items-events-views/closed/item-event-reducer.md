@@ -1,6 +1,7 @@
 ---
 title: One pure fold over the event log gives the session's items, and refuses an event the transition table doesn't allow
-state: approved
+state: implemented
+implemented-by: items-events-views-build
 kind: implementation
 part-of: items-events-views
 needs: [item-model-in-spec, core-folders-are-layers]
@@ -10,7 +11,7 @@ touches: [plugin/src/items/, plugin/src/protocol/item-model.ts, plugin/src/proto
 # One pure fold over the event log gives the session's items, and refuses an event the transition table doesn't allow
 
 - **The types.**
-  `plugin/types/index.d.ts` holds `ItemOf<M>` and `EventOf<M>`, as [the end state](items-events-views.md) gives them, typed by the item model `M` they're given; it stays self-contained, as `claude plugin validate` asks.
+  `plugin/types/index.d.ts` holds `ItemOf<M>` and `EventOf<M>`, as [the end state](../open/items-events-views.md) gives them, typed by the item model `M` they're given; it stays self-contained, as `claude plugin validate` asks.
   `plugin/src/protocol/item-model.ts` gives one `Item` and one `Event`, the two typed by the spec's own model.
   An item is a sum over the state's category: an open item has no resolution field and a closed one must have one, so an item closed without saying why can't be built.
   Its kind, preset, state, outcome and verb are the model's names, typed from the generated module for the spec's, never a union written by hand.

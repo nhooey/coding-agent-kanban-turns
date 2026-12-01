@@ -156,7 +156,7 @@ Beside them, [the refactor plan](../../items-events-views-refactor/open/items-ev
 This plan's nodes wait on them across the two plans:
 
 - [item-model-in-spec](../closed/item-model-in-spec.md) on [compatibility-code-deleted](../../items-events-views-refactor/closed/compatibility-code-deleted.md);
-- [item-event-reducer](item-event-reducer.md) on [core-folders-are-layers](../../items-events-views-refactor/closed/core-folders-are-layers.md);
+- [item-event-reducer](../closed/item-event-reducer.md) on [core-folders-are-layers](../../items-events-views-refactor/closed/core-folders-are-layers.md);
 - [item-tool-declares-events](item-tool-declares-events.md) and [item-renderer-densities](../closed/item-renderer-densities.md) on [hooks-split-by-concern](../../items-events-views-refactor/closed/hooks-split-by-concern.md);
 - [reply-prose-readers-retired](reply-prose-readers-retired.md) on [unused-exports-checked](../../items-events-views-refactor/open/unused-exports-checked.md).
 
@@ -166,7 +166,7 @@ The 1,100 lines of settlers in `items/outstanding.ts` aren't tidied at all: [rep
 Then, each `needs` the ones it builds on:
 
 - [item-model-in-spec](../closed/item-model-in-spec.md): the spec's schema for kinds, states, events and facets.
-- [item-event-reducer](item-event-reducer.md): the fold over the log.
+- [item-event-reducer](../closed/item-event-reducer.md): the fold over the log.
 - [item-tool-declares-events](item-tool-declares-events.md): the item tool.
 - [item-reference-grammar](../closed/item-reference-grammar.md): `12.B` and the person's other references.
 - [item-renderer-densities](../closed/item-renderer-densities.md): the one renderer, at chip, line and card density.
@@ -193,7 +193,7 @@ Each node below is superseded by the part that holds what it described:
 | [pane-every-list](../../pane-every-list/closed/pane-every-list.md)                                      | this node                                             | every list's items are items, and the lists are filters                                                    |
 | [pane-state-reducer](../../pane-every-list/closed/pane-state-reducer.md)                                | [pane-view-state](pane-view-state.md)                 | Submit, the refresh and the settings are in `PaneState`; the pane's own fields and the draft move as view state |
 | [pane-submit-moves-to-done](../../pane-every-list/closed/pane-submit-moves-to-done.md)                  | [pane-view-state](pane-view-state.md)                 | a sent answer is a pending event folded ahead of the transcript's read                                     |
-| [items-of-every-list](../../pane-every-list/closed/items-of-every-list.md)                              | [item-event-reducer](item-event-reducer.md)           | items come from the fold, never from a reply's lists                                                       |
+| [items-of-every-list](../../pane-every-list/closed/items-of-every-list.md)                              | [item-event-reducer](../closed/item-event-reducer.md)           | items come from the fold, never from a reply's lists                                                       |
 | [kanban-skill-list-answers](../../pane-every-list/closed/kanban-skill-list-answers.md)                  | [item-reference-grammar](../closed/item-reference-grammar.md)   | a settling word is the word of a transition the person may fire                                            |
 | [answers-grouped-by-turn-and-list](../../pane-every-list/closed/answers-grouped-by-turn-and-list.md)    | [item-reference-grammar](../closed/item-reference-grammar.md)   | one line per item, its context in parentheses kept                                                         |
 | [list-actions](../../pane-every-list/closed/list-actions.md)                                            | [item-renderer-densities](../closed/item-renderer-densities.md) | a card's controls come from the transition table                                                           |

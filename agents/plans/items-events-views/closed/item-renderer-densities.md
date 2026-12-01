@@ -28,7 +28,7 @@ touches: [plugin/src/views/, plugin/src/items/, plugin/src/protocol/, plugin/hoo
   The summary and the body as text, with their code spans; an actor as its class's label, `you`, `agent` or the external's name; a link as its status clause; a question's `response` as its options.
   The card draws the item's fields, in the item's order, and no field is copied into another shape first.
 - **The controls come from the transition table.**
-  A card draws one control for each of the spec's `controls` drawn on the item's kind, every kind or those its `when` names, whose event the person may fire on the item, as [the fold](../open/item-event-reducer.md)'s guards say, in the spec's order: the note's on a task alone, as the person may note any kind but a question's words answer it, its note being a line that asks a question, typed.
+  A card draws one control for each of the spec's `controls` drawn on the item's kind, every kind or those its `when` names, whose event the person may fire on the item, as [the fold](item-event-reducer.md)'s guards say, in the spec's order: the note's on a task alone, as the person may note any kind but a question's words answer it, its note being a line that asks a question, typed.
   The guards are asked of the item as the log has it, so a queued item, drawn in the state its pending event gives it, keeps the controls it had, and its pick is changed or taken back with one press.
   A press gives what its row stands for, and nothing else: the renderer writes no draft and sends nothing.
   `Press` is one of:
@@ -52,7 +52,7 @@ touches: [plugin/src/views/, plugin/src/items/, plugin/src/protocol/, plugin/hoo
   A take-back reaches answers the fold didn't read, so what shows picked after one can be a pick the fold read nowhere before: after `1.A` then `1.{A,C}`, a press on A leaves `1.C`, and C shows picked though the fold read only A before.
   A press on an option the draft picks takes the answer's words back with it, `2: fine`, then B, then B again leaving the draft empty; while a closed item's reopen is queued, its card offers Reopen alone, the one control a closed item has; and once a note is queued, the note's row is its take-back.
   A row the draft picks says so, `chosen`, and the renderer decides what its press is.
-  A person's control the spec's guards let them fire is offered even where it changes nothing, `🔀 To agent` on a task the agent already owns among them: the guard on `assign` is [the fold](../open/item-event-reducer.md)'s to tighten, and the card follows it with no change of its own.
+  A person's control the spec's guards let them fire is offered even where it changes nothing, `🔀 To agent` on a task the agent already owns among them: the guard on `assign` is [the fold](item-event-reducer.md)'s to tighten, and the card follows it with no change of its own.
 - **One shape for every control.**
   Each control is a line of its own that opens on its emoji, then its label, and a card's controls are a column of such lines, whatever the item's kind:
 
