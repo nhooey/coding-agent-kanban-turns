@@ -708,9 +708,21 @@ const typedIn = (draft: string): readonly Typed[] =>
     ),
   );
 
-/** Whether words on an item are exactly a pick on a question with options, which the fold reads as letters. */
-const isPickWords = (item: number | undefined, words: string): boolean =>
-  kindOf(item) === "question" && "letters" in answerReadingOf(responseOf(item))(words);
+/**
+ * Whether a typed reference's words on an item are a pick the fold reads
+ * as letters: words alone, with neither letters nor a control's word, the
+ * only words the fold reads as an answer, exactly a pick on a question
+ * with options. A control's words, `5 withdraw: A`, are its own, never a pick.
+ */
+const isPickWords = (item: number | undefined, typed: Typed): boolean =>
+  typed.reference.letters === undefined &&
+  typed.reference.word === undefined &&
+  kindOf(item) === "question" &&
+  "letters" in answerReadingOf(responseOf(item))(typed.reference.words ?? "");
+
+/** The words typed on references, but those the fold reads as a pick on an item. */
+const ownWordsOf = (item: number | undefined, typed: readonly Typed[]): readonly string[] =>
+  typed.flatMap((each) => (each.reference.words === undefined || isPickWords(item, each) ? [] : [each.reference.words]));
 
 /** A draft with a line put in before row `at`, or at its end. */
 const putIn = (draft: string, at: number, text: string): string =>
@@ -812,9 +824,7 @@ const placesFor = ({ board, draft, entry, ordinals }: PressCase, text: string): 
     carried:
       wordsIn(entry) === undefined &&
       takesWords(entry) &&
-      replacedTyped(draft, entry, ordinals)
-        .flatMap((each) => each.reference.words ?? [])
-        .some((words) => !isPickWords(entry.item, words)),
+      ownWordsOf(entry.item, replacedTyped(draft, entry, ordinals)).length > 0,
   };
 };
 
@@ -1165,14 +1175,27 @@ describe("a press, judged by the fold", () => {
     );
   });
 
+  test("of an entry that moves the item's state may be refused where the words it carries from a control's reference would run on into prose, a control's words being no pick", () => {
+    // The agent's tasks open, and 7 superseding 5: `5 withdraw: A` comes off, `5.A` can't, as `2 done`'s words would run on into `b`, and the
+    // press in its place carries the withdraw's words, `A`, which run on there; at the end 7 is closed by `5.A`.
+    const board = fold(MODEL, [...boardEvents(Array.from({ length: ITEM_COUNT }, () => ({ state: "open", owner: AGENT }))), SUPERSEDING]);
+    const pressCase: PressCase = { board, draft: "5 withdraw: A\n2 done: A, 5.A, b\n", entry: { verb: "withdraw", item: HEAD, by: "user" }, ordinals: [5, HEAD] };
+    const text = partOf(pressCase.entry).text;
+
+    expect([pressed(pressCase.draft, pressCase.entry, writingOn(board)), mayRefuse(pressCase, placesFor(pressCase, text), text)]).toEqual([
+      { refused: "unaccepted" },
+      true,
+    ]);
+  });
+
   test("of an entry that moves the item's state, whose event takes words and that gives none, keeps the words typed on the references it replaces", () => {
     fc.assert(
       fc.property(BOARD, MOVING_PRESS.filter(([, entry]) => wordsIn(entry) === undefined && takesWords(entry)), (board, [draft, entry]) => {
         const result = pressed(draft, entry, writingOn(board));
-        const typed = typedIn(draft)
-          .filter((each) => each.entry.item === entry.item && moves(each.entry) && shareFrom(each.entry, entry))
-          .flatMap((each) => each.reference.words ?? [])
-          .filter((words) => !isPickWords(entry.item, words));
+        const typed = ownWordsOf(
+          entry.item,
+          typedIn(draft).filter((each) => each.entry.item === entry.item && moves(each.entry) && shareFrom(each.entry, entry)),
+        );
 
         expect("draft" in result ? typed.filter((words) => !result.draft.includes(words)) : []).toEqual([]);
       }),
@@ -1270,17 +1293,13 @@ describe("a press, judged by the fold", () => {
         moves(entry) &&
         wordsIn(entry) === undefined &&
         ((replaced) =>
-          replaced
-            .slice(0, -1)
-            .flatMap((each) => each.reference.words ?? [])
-            .filter((words) => !isPickWords(entry.item, words))
-            .some((words) =>
-              ((last) => last !== undefined && (wordsIn(last) ?? "").includes(words))(
-                read(result.draft)
-                  .filter((each) => each.item === entry.item && moves(each))
-                  .at(-1),
-              ),
-            ))(typedIn(draft).filter((each) => each.entry.item === entry.item && moves(each.entry) && shareFrom(each.entry, entry))),
+          ownWordsOf(entry.item, replaced.slice(0, -1)).some((words) =>
+            ((last) => last !== undefined && (wordsIn(last) ?? "").includes(words))(
+              read(result.draft)
+                .filter((each) => each.item === entry.item && moves(each))
+                .at(-1),
+            ),
+          ))(typedIn(draft).filter((each) => each.entry.item === entry.item && moves(each.entry) && shareFrom(each.entry, entry))),
     );
     // A reference the press replaces, then the item's reopen after it.
     const replacedThenReopen = cases.some(
