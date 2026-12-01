@@ -11,7 +11,8 @@ import { USAGE } from "../../cli/run.ts";
 import type { Command } from "../../cli/run.ts";
 import { FRAGMENTS } from "../../src/protocol/fragments.ts";
 import type { FragmentName } from "../../src/protocol/fragments.ts";
-import { PLUGIN, TOOL_CALLED } from "../../src/protocol/instructions.ts";
+import { ITEM_TOOL_CALLED, PLUGIN, TOOL_CALLED } from "../../src/protocol/instructions.ts";
+import { INPUT_IN_WORDS } from "../../src/protocol/item-tool.ts";
 import { filled, placeholderValues } from "../../src/protocol/prose.ts";
 import type { OwnValues } from "../../src/protocol/prose.ts";
 import { SPEC } from "../../src/protocol/spec.ts";
@@ -59,12 +60,19 @@ export const SKILL_FRAGMENTS: readonly FragmentName[] = [
 /** The fragment the skill's description, in its frontmatter, is. */
 export const SKILL_DESCRIPTION: FragmentName = "skill-description";
 
-/** The plugin's own values, for the skill: its script in place of the tools that read and check final responses. */
+/**
+ * The plugin's own values, for the skill: its script in place of the tools
+ * that read and check final responses. The item tool keeps the plugin's
+ * name, and its input the reader's keys, as the buttons' tool does: no
+ * fragment the skill holds names them.
+ */
 export const SKILL_OWN: OwnValues = {
   plugin: PLUGIN,
   tool: TOOL_CALLED,
   "outstanding-tool": SCRIPT,
   "lint-tool": SCRIPT,
+  "item-tool": ITEM_TOOL_CALLED,
+  ...INPUT_IN_WORDS,
   "roll-up-drafter": `The commands ${ROLL_UP_COMMANDS.map((command) => `\`${command}\``).join(" and ")} of \`${SCRIPT}\` draft`,
 };
 

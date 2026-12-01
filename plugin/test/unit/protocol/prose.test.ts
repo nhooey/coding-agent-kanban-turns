@@ -18,6 +18,8 @@ import {
 } from "../../../src/protocol/prose.ts";
 import type { ProseSpec } from "../../../src/protocol/prose.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
+import { inWords } from "../../../src/text/words.ts";
+import { RENAMED_ACTOR, RENAMED_ITEM } from "../../fixtures/item-spec.ts";
 import { decideItemsOfText, itemsOfText } from "../../../src/items/outstanding.ts";
 
 const own = {
@@ -25,6 +27,10 @@ const own = {
   tool: "the_tool",
   "outstanding-tool": "the_outstanding",
   "lint-tool": "the_lint",
+  "item-tool": "the_item",
+  "item-tool.input": "the input",
+  "item-tool.event": "an event",
+  "item-tool.item-key": "the_key",
   "roll-up-drafter": "The drafter drafts",
 };
 const values = placeholderValues(SPEC, own);
@@ -142,6 +148,38 @@ describe("placeholderValues", () => {
     expect(values["reference.turn-after.0"]).toBe("of");
     expect(values["characters.separator"]).toBe("⠀");
     expect(values["options.kinds.radio.picks"]).toBe("one");
+  });
+
+  test("names the item model's kinds and presets, each with its kind, and the verbs the item tool's actor may fire, in the model's order", () => {
+    expect(values["item.kinds.names"]).toBe("`task` or `question`");
+    expect(values["item.presets.names"]).toBe("`decision` (a question), `approval` (a question) or `review` (a task)");
+    expect(values["item-tool.verbs"]).toBe(
+      "`raise`, `start`, `pause`, `assign`, `resolve`, `assume`, `withdraw`, `reopen`, `link`, `note` and `keep`",
+    );
+    expect(values["item-tool.creates"]).toBe("`raise`");
+    expect(values["item-tool.raiser-closes"]).toBe("`withdraw`");
+  });
+
+  test("reads the item tool's verbs, and those that create an item, from the model and the actor the spec gives", () => {
+    const renamed = placeholderValues({ ...SPEC, item: RENAMED_ITEM, "item-tool": { ...SPEC["item-tool"], actor: RENAMED_ACTOR } }, own);
+
+    expect(renamed["item-tool.verbs"]).toBe(
+      "`file`, `begin`, `hold`, `park`, `hand`, `settle`, `presume`, `retract`, `revive`, `tie`, `remark` and `retain`",
+    );
+    expect(renamed["item-tool.creates"]).toBe("`file`");
+    expect(renamed["item-tool.raiser-closes"]).toBe("`retract`");
+    expect(renamed["item.kinds.names"]).toBe(inWords(Object.keys(RENAMED_ITEM.kinds).map((kind) => `\`${kind}\``), "or"));
+  });
+
+  test("names a closing verb any actor may fire among those the raiser closes with, and none only the person may", () => {
+    const withdrawBy = (by: readonly string[]) =>
+      placeholderValues(
+        { ...SPEC, item: { ...SPEC.item, events: { ...SPEC.item.events, withdraw: { ...SPEC.item.events.withdraw, by } } } },
+        own,
+      )["item-tool.raiser-closes"];
+
+    expect(withdrawBy(["any"])).toBe("`withdraw`");
+    expect(withdrawBy(["user"])).toBe("");
   });
 
   test("leaves out the spec's booleans, which prose says in words", () => {
@@ -357,6 +395,15 @@ describe("fragmentProblems", () => {
     expect(
       fragmentProblems({ a: "{{command.reassess.prefix}}" }, placeholderValues(prefixRuns(false), own)),
     ).toEqual(["a: no value in the spec for {{command.reassess.prefix}}"]);
+  });
+
+  test("names a placeholder the spec fills with no words, as a list of nothing, which would leave its sentence with a gap", () => {
+    const noPresets = placeholderValues({ ...SPEC, item: { ...SPEC.item, presets: {} } }, own);
+
+    expect(noPresets["item.presets.names"]).toBe("");
+    expect(fragmentProblems({ a: "a preset: {{item.presets.names}}." }, noPresets)).toEqual([
+      "a: the spec gives {{item.presets.names}} no words, as a list of nothing",
+    ]);
   });
 });
 

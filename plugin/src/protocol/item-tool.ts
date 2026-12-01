@@ -29,15 +29,29 @@ export const ITEM_ACTOR = SPEC["item-tool"].actor;
 /** A JSON Schema, as a tool's input schema is given. */
 export type Schema = Readonly<Record<string, unknown>>;
 
-/** The keys an event of a call may give, each with what it must be: its verb, the item it's about, and its arguments. */
+/** The keys an event of a call gives: its verb, the item it's about, and its arguments. */
+export const EVENT_KEY = { verb: "verb", item: "item", args: "args" } as const;
+
+/** The keys an event of a call may give, each with what it must be. */
 export const EVENT_KEYS: Readonly<Record<string, string>> = {
-  verb: "a verb, as text",
-  item: "an item's id, as a number",
-  args: "an object of its arguments",
+  [EVENT_KEY.verb]: "a verb, as text",
+  [EVENT_KEY.item]: "an item's id, as a number",
+  [EVENT_KEY.args]: "an object of its arguments",
 };
 
 /** The key a call's input gives its events by. */
 export const EVENTS = "events";
+
+/**
+ * The input as the agent's instructions show it, by the keys the reader
+ * reads: the input, an event of it, and the key an event names its item
+ * by, each the value of the placeholder of its name.
+ */
+export const INPUT_IN_WORDS = {
+  "item-tool.input": `{${JSON.stringify(EVENTS)}: [...]}`,
+  "item-tool.event": `{${JSON.stringify(EVENT_KEY.verb)}: ..., ${JSON.stringify(EVENT_KEY.item)}: ..., ${JSON.stringify(EVENT_KEY.args)}: {...}}`,
+  "item-tool.item-key": EVENT_KEY.item,
+} as const;
 
 /** The keyword the schema holds each verb's shape under, which describes an event and validates none. */
 const SHAPES = "$defs";
@@ -191,13 +205,17 @@ const verbDescription = (verb: string, rule: EventRule): string =>
 /** One verb's event: the verb, the item it names where it names one, and its arguments, those it needs required. */
 const verbSchema = (model: ItemShape, verb: string, rule: EventRule): Schema => ({
   type: "object",
-  required: ["verb", ...(namesItem(rule) ? ["item"] : []), ...(requiredArgs(rule).length === 0 ? [] : ["args"])],
+  required: [
+    EVENT_KEY.verb,
+    ...(namesItem(rule) ? [EVENT_KEY.item] : []),
+    ...(requiredArgs(rule).length === 0 ? [] : [EVENT_KEY.args]),
+  ],
   properties: {
-    verb: { const: verb, description: verbDescription(verb, rule) },
+    [EVENT_KEY.verb]: { const: verb, description: verbDescription(verb, rule) },
     ...(namesItem(rule)
-      ? { item: { type: "integer", minimum: 1, description: `The item's id, ${model["id-mark"]}12 as 12.` } }
+      ? { [EVENT_KEY.item]: { type: "integer", minimum: 1, description: `The item's id, ${model["id-mark"]}12 as 12.` } }
       : {}),
-    args: argsSchema(model, rule),
+    [EVENT_KEY.args]: argsSchema(model, rule),
   },
 });
 
@@ -253,27 +271,27 @@ export type Declared =
  * an event's shape, or one that's no object.
  */
 const faultOf = (entry: unknown): string | undefined => {
-  const verb = field(entry, "verb");
-  const item = field(entry, "item");
-  const args = field(entry, "args");
+  const verb = field(entry, EVENT_KEY.verb);
+  const item = field(entry, EVENT_KEY.item);
+  const args = field(entry, EVENT_KEY.args);
 
   return !isObject(entry)
     ? undefined
     : (Object.keys(entry).find((key) => !Object.hasOwn(EVENT_KEYS, key)) ??
         (typeof verb !== "string"
-          ? "verb"
+          ? EVENT_KEY.verb
           : item !== undefined && typeof item !== "number"
-            ? "item"
+            ? EVENT_KEY.item
             : args !== undefined && !isObject(args)
-              ? "args"
+              ? EVENT_KEY.args
               : undefined));
 };
 
 /** One entry of a call read: the event it declares, stamped, or why it's no event. */
 const declared = (entry: unknown, stamp: Stamp): Declared => {
-  const verb = field(entry, "verb");
-  const item = field(entry, "item");
-  const args = field(entry, "args");
+  const verb = field(entry, EVENT_KEY.verb);
+  const item = field(entry, EVENT_KEY.item);
+  const args = field(entry, EVENT_KEY.args);
   const fault = faultOf(entry);
   const event: EventOf | undefined =
     isObject(entry) && fault === undefined && typeof verb === "string" && (item === undefined || typeof item === "number")

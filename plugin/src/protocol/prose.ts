@@ -19,8 +19,10 @@ import {
   optionGlyphs,
 } from "./kinds.ts";
 import type { Kinds } from "./kinds.ts";
+import { ROLE, allowedBy, classOf, closesItem, creates, ruleOf, verbsFor } from "./item-model.ts";
 import { cellWidth } from "../text/cells.ts";
 import { capitalized, inWords } from "../text/words.ts";
+import type { ItemShape } from "../../types/index.d.ts";
 
 /** What opens and closes a placeholder. */
 const OPEN = "{{";
@@ -34,15 +36,20 @@ const EXAMPLE_TURN = "0f311c94a7d2b5e8";
 
 /**
  * The placeholders the plugin fills itself, not from the spec: its name,
- * its tools' names as the agent calls them, the buttons' `tool` and the
- * other two, and what drafts the roll-up, as a sentence's subject and verb:
- * the plugin's tool, or the derived skill's script's commands.
+ * its tools' names as the agent calls them, the buttons' `tool`, the
+ * other two and the item tool, the item tool's input by the keys its
+ * reader reads, and what drafts the roll-up, as a sentence's subject and
+ * verb: the plugin's tool, or the derived skill's script's commands.
  */
 export const OWN_PLACEHOLDERS = [
   "plugin",
   "tool",
   "outstanding-tool",
   "lint-tool",
+  "item-tool",
+  "item-tool.input",
+  "item-tool.event",
+  "item-tool.item-key",
   "roll-up-drafter",
 ] as const;
 
@@ -87,6 +94,8 @@ export type ProseSpec = Readonly<{
   }>;
   tag: Readonly<{ glyph: string; digits: string; minus: string }>;
   characters: Readonly<Record<string, string>>;
+  item: ItemShape;
+  "item-tool": Readonly<{ name: string; actor: string }>;
 }>;
 
 /** One piece of a fragment: text as it's written, or a placeholder by its name. */
@@ -342,6 +351,53 @@ const characterValues = (spec: ProseSpec): Entries =>
     codepoint(char),
   ]);
 
+/**
+ * The item model's kinds and presets in words, each preset with its kind;
+ * the verbs the item tool's actor may fire; those of them that create
+ * an item; and those it closes an item it raised with, as its raiser or
+ * as any actor, whatever the item's kind, and with no evidence or default
+ * given.
+ */
+const itemValues = (spec: ProseSpec): Entries => {
+  const actor = spec["item-tool"].actor;
+  const verbs = verbsFor(spec.item, actor);
+  const raiserCloses = verbs.filter((verb) => {
+    const rule = ruleOf(spec.item, verb);
+
+    return (
+      rule !== undefined &&
+      closesItem(rule) &&
+      Object.keys(spec.item.kinds).every((kind) =>
+        allowedBy(rule, [ROLE.raiser, ROLE.any], { actor: classOf(actor), kind, evidence: false, hasDefault: false }),
+      )
+    );
+  });
+
+  return [
+    ["item.kinds.names", inWords(Object.keys(spec.item.kinds).map(coded), "or")],
+    [
+      "item.presets.names",
+      inWords(
+        Object.entries(spec.item.presets).map(([name, preset]) => `${coded(name)} (a ${preset.kind})`),
+        "or",
+      ),
+    ],
+    ["item-tool.verbs", inWords(verbs.map(coded))],
+    [
+      "item-tool.creates",
+      inWords(
+        verbs.filter((verb) => {
+          const rule = ruleOf(spec.item, verb);
+
+          return rule !== undefined && creates(rule);
+        }).map(coded),
+        "or",
+      ),
+    ],
+    ["item-tool.raiser-closes", inWords(raiserCloses.map(coded), "or")],
+  ];
+};
+
 /** Each name more than one entry gives a value for, once. */
 const twice = (entries: Entries): readonly string[] => {
   const names = entries.map(([name]) => name);
@@ -359,6 +415,7 @@ export const placeholderEntries = (spec: ProseSpec, own: OwnValues): Entries => 
   ...commandValues(spec),
   ...optionValues(spec),
   ...characterValues(spec),
+  ...itemValues(spec),
   ...Object.entries(own),
 ];
 
@@ -379,8 +436,10 @@ export const valuesOf = (entries: Entries): Readonly<Record<string, string>> => 
  * The value of every placeholder a fragment may name: each string and
  * number in the spec by its path, `lists.decide.header`; the values worked
  * out from them, a header as drawn, `header.decide`, the lists' names in
- * words, `names.lists`, the examples, `example.count-line`; and the
- * plugin's own, `plugin`, `tool`, `outstanding-tool` and `lint-tool`. Throws where two of them name one
+ * words, `names.lists`, the examples, `example.count-line`, the verbs the
+ * item tool's actor may fire, `item-tool.verbs`; and the plugin's own,
+ * `plugin`, `tool`, `outstanding-tool`, `lint-tool`, `item-tool` and the
+ * item tool's input, `item-tool.input`. Throws where two of them name one
  * placeholder.
  */
 export const placeholderValues = (
@@ -406,7 +465,11 @@ export const filled = (
         .join("");
 };
 
-/** What's wrong with each fragment, by its name: why it doesn't read, or each placeholder with no value. */
+/**
+ * What's wrong with each fragment, by its name: why it doesn't read, or
+ * each placeholder with no value, or whose value is empty, as a list in
+ * words of nothing is, which would leave its sentence with a gap.
+ */
 export const fragmentProblems = (
   fragments: Readonly<Record<string, string>>,
   values: Readonly<Record<string, string>>,
@@ -417,9 +480,13 @@ export const fragmentProblems = (
     return "problem" in read
       ? [`${name}: ${read.problem}`]
       : read.pieces.flatMap((piece) =>
-          "name" in piece && values[piece.name] === undefined
-            ? [`${name}: no value in the spec for ${OPEN}${piece.name}${CLOSE}`]
-            : [],
+          !("name" in piece)
+            ? []
+            : values[piece.name] === undefined
+              ? [`${name}: no value in the spec for ${OPEN}${piece.name}${CLOSE}`]
+              : values[piece.name] === ""
+                ? [`${name}: the spec gives ${OPEN}${piece.name}${CLOSE} no words, as a list of nothing`]
+                : [],
         );
   });
 

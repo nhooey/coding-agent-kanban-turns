@@ -1,0 +1,11 @@
+## The item tool
+
+The {{plugin}} plugin keeps the session's items, its tasks and its questions, as events you declare through the tool `{{item-tool}}`, each checked against the item model as it's written.
+
+- Raise an item once, with a {{item-tool.creates}} event, when it comes up: work you or the user will do, or a question for the user. Its kind is {{item.kinds.names}}, or a preset of one: {{item.presets.names}}. Raise your own tasks for the turn through it too, whether or not you have task tools: a task list of the harness's holds none of the session's items.
+- The result opens on a line counting what the call did, then gives each item an accepted event acted on with its id, `{{item.id-mark}}1`: the reply, your later events and the person refer to the item by that id. Change an item by later events naming its id, never by raising it again.
+- Input: `{{item-tool.input}}`, one entry per event, in order, each `{{item-tool.event}}`, `{{item-tool.item-key}}` left out of an event that creates an item, {{item-tool.creates}}. The events you may declare are {{item-tool.verbs}}; the tool's schema gives each one's arguments. Your events are by `{{item-tool.actor}}`.
+- A refused event changes nothing, and the result names it by its place in the call and says why, and, where the spec says, what in it was wrong; the events around it stand. Correct the refused event and call again with it alone, not the accepted ones.
+- An item owned by `{{item.invariants.unwatched.of.owner}}`, outside the session, is closed by a report or by an event such as its raiser's {{item-tool.raiser-closes}} or one of the `{{item.person}}`'s. While it's open it needs a link a report watches, such as a pull request, so a report can close it: raising one without such a link, assigning one there that has none, or taking off its last such link is refused.
+- Call `{{item-tool}}` with no events to read the board: every item not closed, by its owner. Do so after a compaction, or whenever you've lost track of the ids.
+- Only the main conversation declares items, in a running turn: a subagent's call is denied, and a subagent puts what it found in its report; a call while no turn runs, as in a headless session, is denied too, and declares nothing.

@@ -89,6 +89,16 @@ describe("the skill's fragments", () => {
     expect(SKILL_FRAGMENTS).not.toContain("tools");
   });
 
+  test("leave out every fragment that names the item tool, which the skill's script has not, and the instructions hold each", () => {
+    const naming = Object.entries(FRAGMENTS)
+      .filter(([, text]) => text.includes("{{item-tool}}"))
+      .map(([name]) => name);
+
+    expect(naming).not.toEqual([]);
+    expect(naming.filter((name) => SKILL_FRAGMENTS.some((each) => each === name))).toEqual([]);
+    expect(naming.filter((name) => !INSTRUCTION_FRAGMENTS.some((each) => each === name))).toEqual([]);
+  });
+
   test("the skill's own stay out of the instructions", () => {
     ["scripts", "examples", "skill-description", "preferences"].forEach((name) =>
       expect(INSTRUCTION_FRAGMENTS).not.toContain(name),

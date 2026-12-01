@@ -7983,6 +7983,7 @@ var FRAGMENTS = {
   "decide-items": '## A {{lists.decide.header}} item\n\n- **Options:** they follow the item\'s summary and its note, recommended first, each on one line, as `glyph letter. **name**: consequence`. The letter is a capital, {{letters.example}}, never a number or a lower-case letter: an answer like `1.B` then cannot be misread, since the number always names the item and the capital the option, and a typo lands on no option instead of the wrong one. The AskUserQuestion picker, when it opens, lists the same options in the same order.\n- **Pros and cons:** every option carries, indented under it, a {{options.pro}} line for what it gains and a {{options.con}} line for what it costs; the recommended option\'s {{options.pro}} says why. {{lists.done.glyph}} and \u274C are kept for the {{lists.done.header}} header and the done and failed states, so a pro line never reads as finished work.\n- **Notes:** a note on the whole item is the line under its summary, and a note on one option goes under that option, in plain lines at its {{options.pro}} and {{options.con}} lines\' indent. A note among the options is never a `-` or `1.` list: the option lines are plain lines of the item\'s paragraph, so a list there captures every line after it, the later options among them, and prints them at its own indent.\n- **Each item and option stands alone.** Read with nothing above it, the summary names the thing decided and each option names what it acts on and what it does to it: the entry number and its title in a few words, the file, branch, table or step, the count. A label that only points back, "the 4 gate bugs", "the fix above", "part S", says what it points at in the same line, "entries 0819, 1375, 0988 and 1374, the stale-database and stale-render bugs".\n\nAn item\'s kind is the glyph its options open with:\n\n| Glyph | Kind | Options chosen | Letters |\n| --- | --- | --- | --- |\n| {{options.kinds.radio.glyph}} | {{kind.radio.name}} | {{options.kinds.radio.picks}} | {{letters.radio}} |\n| {{options.kinds.checkbox.glyph}} | {{kind.checkbox.name}} | {{options.kinds.checkbox.picks}}, none included | {{letters.checkbox}} |\n\nA pair of courses answered with a label is a {{kind.radio}} item. A yes-or-no question is a {{kind.radio}} item too, with both answers written as options, {{letters.pair}}, the recommended one first, each naming what it does, never a bare "yes" or "no": with one answer form for every item, `{{lists.decide.header}}.2: B` names an option the same way whatever the question.\n\nA {{lists.decide.header}} list in this shape, a {{kind.checkbox.name}} item and a yes-or-no question as a {{kind.radio.name}} item, its recommended answer first as `A`:\n\n```text\n{{header.decide}}  \n{{rule.decide}}\n1. **Backlog cleanups to start, of 260 entries in the backlog**  \n   Any of 2. Note on the whole decision: the figures, the words at issue.\n   {{options.kinds.checkbox.glyph}} A. **Entry 1411, the 4 quotation matchers made one**: one matcher for the loader, the render and the checks.\n      {{options.pro}} A citation lands or fails the same way everywhere.\n      {{options.con}} About 1M tokens, and it waits for `case-law-load`, which edits the same code.\n   {{options.kinds.checkbox.glyph}} B. **Entries 0550 and 0455, dead code**: delete `findings_sources.py`.\n      {{options.pro}} About 0.1M tokens.\n      {{options.con}} Nothing gained but tidiness.\n   {{characters.separator}}\n2. **Ship the 2.4 release tonight?**  \n   The release notes are written and the checks pass.\n   {{options.kinds.radio.glyph}} A. **Ship it tonight**: tag `v2.4` and publish.\n      {{options.pro}} Users get the tokenizer fix a day sooner.\n      {{options.con}} Nobody watches the rollout overnight.\n   {{options.kinds.radio.glyph}} B. **Hold it for the morning**: tag and publish at 9.\n      {{options.pro}} The rollout is watched.\n      {{options.con}} The fix waits a day.\n```',
   "examples": "## Worked examples\n\nEach file in this skill's `examples/` folder is one of the {{plugin}} plugin's golden cases: a transcript of turns, each prompt and response as written, then what the plugin's core gives for it: what is still outstanding under {{roll-up.glyph}}, the count line, and what each item's `{{frees.label}}:` line frees. The plugin's tests run every case through its core and its lint, so each response holds the format as this skill gives it.",
   "frees": "## What an item frees\n\nAn item that blocks other work ends on a line naming, by reference, the items it frees, in place of saying in words what it frees: `{{frees.label}}:`, then each item's reference, parted by `{{frees.separator}}` and a space, `{{example.frees}}`.\n\n- **Which items:** each is an item of the {{names.rolled-up}} lists, of this turn or an earlier one, that can't go ahead until this item settles, never the item itself. Work that no listed item names is said in words in the item's body.\n- **After {{command.reassess.name}}:** a turn that ran {{command.reassess.name}} replaced every earlier item, so name the item that took an earlier one in, never the earlier one, which frees nothing.\n- **Each reference** is `<turn>.<List>.<n>`, the turn id always written, this turn's included, in full or as its first {{reference.turn-id.shortest}} characters or more, with no letters and no note.\n- **Where:** the line is the item's last, at the column its summary starts at, under its body, a {{lists.decide.header}} item's under its last option, and directly above its separator line. An item that frees no listed item has no such line.\n\nA {{lists.todo.header}} item that frees a {{lists.decide.header}} item and a {{lists.review.header}} item:\n\n```text\n{{header.todo}}  \n{{rule.todo}}\n1. **Paste the release prompt into the deploy session**  \n   It is in `prompts/release.md`.\n   {{example.frees}}\n```",
+  "item-tool": "## The item tool\n\nThe {{plugin}} plugin keeps the session's items, its tasks and its questions, as events you declare through the tool `{{item-tool}}`, each checked against the item model as it's written.\n\n- Raise an item once, with a {{item-tool.creates}} event, when it comes up: work you or the user will do, or a question for the user. Its kind is {{item.kinds.names}}, or a preset of one: {{item.presets.names}}. Raise your own tasks for the turn through it too, whether or not you have task tools: a task list of the harness's holds none of the session's items.\n- The result opens on a line counting what the call did, then gives each item an accepted event acted on with its id, `{{item.id-mark}}1`: the reply, your later events and the person refer to the item by that id. Change an item by later events naming its id, never by raising it again.\n- Input: `{{item-tool.input}}`, one entry per event, in order, each `{{item-tool.event}}`, `{{item-tool.item-key}}` left out of an event that creates an item, {{item-tool.creates}}. The events you may declare are {{item-tool.verbs}}; the tool's schema gives each one's arguments. Your events are by `{{item-tool.actor}}`.\n- A refused event changes nothing, and the result names it by its place in the call and says why, and, where the spec says, what in it was wrong; the events around it stand. Correct the refused event and call again with it alone, not the accepted ones.\n- An item owned by `{{item.invariants.unwatched.of.owner}}`, outside the session, is closed by a report or by an event such as its raiser's {{item-tool.raiser-closes}} or one of the `{{item.person}}`'s. While it's open it needs a link a report watches, such as a pull request, so a report can close it: raising one without such a link, assigning one there that has none, or taking off its last such link is refused.\n- Call `{{item-tool}}` with no events to read the board: every item not closed, by its owner. Do so after a compaction, or whenever you've lost track of the ids.\n- Only the main conversation declares items, in a running turn: a subagent's call is denied, and a subagent puts what it found in its report; a call while no turn runs, as in a headless session, is denied too, and declares nothing.",
   "lists": "## The final response's lists\n\nThe final response's lists, in the order it prints them: {{names.lists}}.\n\n| Header, written exactly so | Holds, from this turn only | Waits on |\n| --- | --- | --- |\n| {{header.done}} | one item per change, with its file and commit; a clean check, with what it checked and the count | nobody |\n| {{header.pending}} | the agent's own work started and not finished, scope left out, a hold that will not announce itself when it lifts | the agent |\n| {{header.logged}} | one item per entry written into the project's backlog, by index and title | the next agent |\n| {{header.waiting}} | a background shell, subagent, hand-off or expected message, and what the session does with its result | the thing itself |\n| {{header.answers}} | one item per question the user asked that names no listed item, the question as the summary, shortened or reworded where that reads better, the answer under it | nobody |\n| {{header.authorizations}} | one item per grant only the user can give: a 1Password, SecretSpec or SSH signing prompt, an approval for actions the harness or a classifier refused, a `sudo` password | the user |\n| {{header.review}} | one item per thing put in front of the user to read, listen to or look at, a pull request to review or merge among them, with where to open it and what to look for | the user |\n| {{header.todo}} | one item per action asked of the user that is not a choice, reading or grant: a file to mark up, a prompt to paste, a command to run; each says what to do and where, by its path, and ends on its `{{frees.label}}:` line where it frees a listed item | the user |\n| {{header.decide}} | one item per decision raised, and per judgement call taken instead of asked, its reversal an option | the user |\n\nThe {{names.rolled-up}} lists' items roll up into {{roll-up.glyph}} until something settles them: an {{lists.authorizations.header}} item until it is granted or withdrawn, a {{lists.review.header}} item until the user's reply shows they reviewed it, and a {{lists.todo.header}} item until the user's reply writes its reference, a colon and {{words.todo}}, a note after the word or not; a note alone settles nothing. The {{names.not-rolled-up}} lists' items never roll up.\n\nAn empty list is left out, and the final response opens on a line of prose. An answer takes the shape its information has: a comparison is a table, a sequence is numbered steps, parallel items are a list. A table never goes inside an item, where it prints as raw pipe rows: it goes after its list's last line and blank line, under a line naming the item, such as `{{lists.answers.header}}.3:`, then a blank line, the table, and a blank line before the next list's header. A table always has a blank line above and below it, since a line directly under its last row is drawn as one more row.\n\n**A list holds only what is new this turn.** An item an earlier turn printed, unchanged since, is not printed in its list again; it rolls up into {{roll-up.glyph}}. An item whose state changed this turn, a {{lists.waiting.header}} agent that reported, a {{lists.todo.header}} item whose prompt is now ready or an item whose question was answered, is new again and is printed in its list with the change.\n\n**Which list.** A review that is itself a choice goes in {{list.decide}}, a task that is not a reading goes in {{list.todo}}, and a grant only the user can give goes in {{list.authorizations}}.\n\n**An authorization is a grant, not a task or a choice.** A {{list.todo}} item asks the user to do something, a command to run or a file to mark up, and a {{list.decide}} item asks them to choose. A {{list.authorizations}} item asks for what only the user can give, a password, a touch or an approval, often against a prompt that times out, and the work behind it stops until they give it. A `sudo` command or a system switch the user runs for their password is an authorization, since what it waits on is the password, and the command goes on a line of its own after `{{command-markers.glyphs.terminal}} {{command-markers.prompt}}`. The summary leads with what the grant unblocks, the tag, branch, token or command, never only the kind of prompt, so two grants of one kind stay two items in the {{roll-up.glyph}} roll-up. Each item says where to grant it, the prompt's window or the approval message to send, how long the prompt stays open and what granting it frees, and lists what it covers, such as the pull requests or commands one grant covers, as a nested list under its summary; the prompt's state goes in the item's body, never its summary, which the roll-up reprints. The {{lists.authorizations.header}} list leads the lists that wait on the user, since what it holds blocks running agents.\n\n**A pull request is a {{lists.review.header}} item.** A pull request the user is asked to review or merge goes in {{list.review}}, by its canonical label, its number and title, linked, with what to check in it. When this turn's work opened it, the {{list.done}} item for that work names the change in a line and points at the {{lists.review.header}} item by reference, `see {{lists.review.header}}.1`, without repeating the pull request's label, link or contents, so the pull request is described once.\n\n**A turn reply is a delta.** Each {{list.done}} item states the state reached, such as \"`retries`: 3 \u2192 5 in `config.toml`\", never the actions taken to reach it.\n\n**An item that reports on many things is grouped and layered.** The result of a run over many repositories, files or checks opens on its totals and names what needs action, then gives the groups with their counts, the groups that need the user first. A group that needs nothing from the user is its count and the file or command that lists it, and its items are printed when the user asks for them.",
   "overview": `A project may extend the format with a skill of its own, or with its preferences file for this skill, adding its own backlog path or link rules; the project's wins where the two differ.
 
@@ -8017,6 +8018,81 @@ var firstLetters = (first3, count2 = EXAMPLE_LETTERS) => Array.from(
 );
 var lettersInWords = (first3, mark = (letter) => letter) => firstLetters(first3).map(mark).join(", ");
 var glyphsInWords = (kinds) => inWords(optionGlyphs(kinds), "or");
+
+// src/protocol/item-model.ts
+var ROLE = {
+  any: "any",
+  owner: "owner",
+  raiser: "raiser",
+  user: "user",
+  observer: "observer"
+};
+var ACTOR_SEPARATOR = ":";
+var classOf = (actor) => actor.split(ACTOR_SEPARATOR)[0] ?? actor;
+var FIELD = {
+  kind: "kind",
+  owner: "owner",
+  links: "links"
+};
+var CLOSED = "closed";
+var SESSION = "session";
+var CREATE = "create";
+var NOTE = "note";
+var WATCH = "watch";
+var LINK = "link";
+var EVIDENCE_ARG = "evidence";
+var PICKS = { one: "one", any: "any" };
+var CONDITION_TESTS = ["kind", "outcome", "actor"];
+var roleOf = (entry) => typeof entry === "string" ? entry : entry.role;
+var whenOf = (entry) => typeof entry === "string" ? void 0 : entry.when;
+var mayHold = (condition, facts) => CONDITION_TESTS.every((test) => {
+  const values2 = condition?.[test];
+  const fact = facts[test];
+  return values2 === void 0 || fact === void 0 || values2.includes(fact);
+}) && (condition?.evidence !== true || facts.evidence !== false) && (condition?.["has-default"] !== true || facts.hasDefault !== false);
+var effectObjects = (event) => (event.effects ?? []).flatMap((effect) => typeof effect === "string" ? [] : [effect]);
+var effectValues = (event, key) => effectObjects(event).flatMap((effect) => {
+  const value = effect[key];
+  return value === void 0 ? [] : [value];
+});
+var hasEffect = (event, primitive) => (event.effects ?? []).includes(primitive);
+var creates = (event) => hasEffect(event, CREATE);
+var closingArg = (event) => effectValues(event, "close-with")[0];
+var closesItem = (event) => effectValues(event, "close").length > 0 || closingArg(event) !== void 0;
+var isSession = (event) => event.scope === SESSION;
+var allowedBy = (event, roles, facts) => mayHold(event.when, facts) && event.by.some((entry) => roles.includes(roleOf(entry)) && mayHold(whenOf(entry), facts));
+var rolesFor = (model, event, actorClass) => [
+  ROLE.any,
+  ...actorClass === model.person ? [ROLE.user] : [],
+  ...isSession(event) ? [] : [ROLE.owner, ROLE.raiser, ...actorClass === model.observer ? [ROLE.observer] : []]
+];
+var verbsFor = (model, actor) => Object.entries(model.events).filter(([, event]) => allowedBy(event, rolesFor(model, event, classOf(actor)), { actor: classOf(actor) })).map(([verb]) => verb);
+var WORDS = { answer: "answer", note: "note" };
+var ANSWER_WORDS = WORDS.answer;
+var ANSWER_PAYLOAD = "answer";
+var WORDS_FORM = "words";
+var PAYLOAD_ARG = "payload";
+var WORDS_ARG = "words";
+var argOfType = (rule, type) => Object.entries(rule.args ?? {}).find(([, each]) => each === type)?.[0];
+var ruleOf = (item, verb) => Object.hasOwn(item.events, verb) ? item.events[verb] : void 0;
+var ARG_TYPE = { outcome: "outcome", payload: PAYLOAD_ARG, words: WORDS_ARG };
+var personRaises = (item) => Object.values(item.events).some(
+  (event) => creates(event) && event.by.some(
+    (entry) => (roleOf(entry) === ROLE.user || roleOf(entry) === ROLE.any) && mayHold(whenOf(entry), { actor: item.person })
+  )
+);
+var personRoles = (item) => [
+  ROLE.user,
+  ROLE.any,
+  ROLE.owner,
+  ...personRaises(item) ? [ROLE.raiser] : []
+];
+var personMay = (item, event, facts) => allowedBy(event, personRoles(item), { ...facts, actor: item.person });
+var answerRuleOf = (item) => Object.entries(item.events).flatMap(([verb, event]) => {
+  const outcomeArg = closingArg(event);
+  const payloadArg = argOfType(event, ARG_TYPE.payload);
+  return isSession(event) || creates(event) || outcomeArg === void 0 || payloadArg === void 0 ? [] : Object.entries(item.outcomes).filter(([outcome, { payload }]) => payload === ANSWER_PAYLOAD && personMay(item, event, { outcome })).map(([outcome]) => ({ verb, outcome, outcomeArg, payloadArg }));
+}).at(0);
 
 // src/text/cells.ts
 var ZERO_WIDTH = /^[\p{Mn}\p{Me}\p{Cf}]$/u;
@@ -8212,6 +8288,38 @@ var characterValues = (spec) => Object.entries(spec.characters).map(([key, char]
   `codepoint.${key}`,
   codepoint(char)
 ]);
+var itemValues = (spec) => {
+  const actor = spec["item-tool"].actor;
+  const verbs = verbsFor(spec.item, actor);
+  const raiserCloses = verbs.filter((verb) => {
+    const rule = ruleOf(spec.item, verb);
+    return rule !== void 0 && closesItem(rule) && Object.keys(spec.item.kinds).every(
+      (kind) => allowedBy(rule, [ROLE.raiser, ROLE.any], { actor: classOf(actor), kind, evidence: false, hasDefault: false })
+    );
+  });
+  return [
+    ["item.kinds.names", inWords(Object.keys(spec.item.kinds).map(coded), "or")],
+    [
+      "item.presets.names",
+      inWords(
+        Object.entries(spec.item.presets).map(([name, preset]) => `${coded(name)} (a ${preset.kind})`),
+        "or"
+      )
+    ],
+    ["item-tool.verbs", inWords(verbs.map(coded))],
+    [
+      "item-tool.creates",
+      inWords(
+        verbs.filter((verb) => {
+          const rule = ruleOf(spec.item, verb);
+          return rule !== void 0 && creates(rule);
+        }).map(coded),
+        "or"
+      )
+    ],
+    ["item-tool.raiser-closes", inWords(raiserCloses.map(coded), "or")]
+  ];
+};
 var twice = (entries3) => {
   const names = entries3.map(([name]) => name);
   return [...new Set(names.filter((name, n) => names.indexOf(name) !== n))];
@@ -8225,6 +8333,7 @@ var placeholderEntries = (spec, own) => [
   ...commandValues(spec),
   ...optionValues(spec),
   ...characterValues(spec),
+  ...itemValues(spec),
   ...Object.entries(own)
 ];
 var valuesOf = (entries3) => {
@@ -8266,73 +8375,6 @@ var NO_DRAFT = `No draft was given, so there is nothing to lint: call ${LINT_TOO
 
 // src/text/patterns.ts
 var escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-// src/protocol/item-model.ts
-var ROLE = {
-  any: "any",
-  owner: "owner",
-  raiser: "raiser",
-  user: "user",
-  observer: "observer"
-};
-var ACTOR_SEPARATOR = ":";
-var FIELD = {
-  kind: "kind",
-  owner: "owner",
-  links: "links"
-};
-var CLOSED = "closed";
-var SESSION = "session";
-var CREATE = "create";
-var NOTE = "note";
-var WATCH = "watch";
-var LINK = "link";
-var EVIDENCE_ARG = "evidence";
-var PICKS = { one: "one", any: "any" };
-var CONDITION_TESTS = ["kind", "outcome", "actor"];
-var roleOf = (entry) => typeof entry === "string" ? entry : entry.role;
-var whenOf = (entry) => typeof entry === "string" ? void 0 : entry.when;
-var mayHold = (condition, facts) => CONDITION_TESTS.every((test) => {
-  const values2 = condition?.[test];
-  const fact = facts[test];
-  return values2 === void 0 || fact === void 0 || values2.includes(fact);
-}) && (condition?.evidence !== true || facts.evidence !== false) && (condition?.["has-default"] !== true || facts.hasDefault !== false);
-var effectObjects = (event) => (event.effects ?? []).flatMap((effect) => typeof effect === "string" ? [] : [effect]);
-var effectValues = (event, key) => effectObjects(event).flatMap((effect) => {
-  const value = effect[key];
-  return value === void 0 ? [] : [value];
-});
-var hasEffect = (event, primitive) => (event.effects ?? []).includes(primitive);
-var creates = (event) => hasEffect(event, CREATE);
-var closingArg = (event) => effectValues(event, "close-with")[0];
-var closesItem = (event) => effectValues(event, "close").length > 0 || closingArg(event) !== void 0;
-var isSession = (event) => event.scope === SESSION;
-var allowedBy = (event, roles, facts) => mayHold(event.when, facts) && event.by.some((entry) => roles.includes(roleOf(entry)) && mayHold(whenOf(entry), facts));
-var WORDS = { answer: "answer", note: "note" };
-var ANSWER_WORDS = WORDS.answer;
-var ANSWER_PAYLOAD = "answer";
-var WORDS_FORM = "words";
-var PAYLOAD_ARG = "payload";
-var WORDS_ARG = "words";
-var argOfType = (rule, type) => Object.entries(rule.args ?? {}).find(([, each]) => each === type)?.[0];
-var ARG_TYPE = { outcome: "outcome", payload: PAYLOAD_ARG, words: WORDS_ARG };
-var personRaises = (item) => Object.values(item.events).some(
-  (event) => creates(event) && event.by.some(
-    (entry) => (roleOf(entry) === ROLE.user || roleOf(entry) === ROLE.any) && mayHold(whenOf(entry), { actor: item.person })
-  )
-);
-var personRoles = (item) => [
-  ROLE.user,
-  ROLE.any,
-  ROLE.owner,
-  ...personRaises(item) ? [ROLE.raiser] : []
-];
-var personMay = (item, event, facts) => allowedBy(event, personRoles(item), { ...facts, actor: item.person });
-var answerRuleOf = (item) => Object.entries(item.events).flatMap(([verb, event]) => {
-  const outcomeArg = closingArg(event);
-  const payloadArg = argOfType(event, ARG_TYPE.payload);
-  return isSession(event) || creates(event) || outcomeArg === void 0 || payloadArg === void 0 ? [] : Object.entries(item.outcomes).filter(([outcome, { payload }]) => payload === ANSWER_PAYLOAD && personMay(item, event, { outcome })).map(([outcome]) => ({ verb, outcome, outcomeArg, payloadArg }));
-}).at(0);
 
 // src/protocol/targets.ts
 var PAYLOAD_ARG2 = "payload";
@@ -8495,12 +8537,18 @@ var ARG_BORNE = { [NOTE]: ARG.words, [LINK]: ARG.link };
 // src/protocol/item-tool.ts
 var ITEM_TOOL = SPEC["item-tool"].name;
 var ITEM_ACTOR = SPEC["item-tool"].actor;
+var EVENT_KEY = { verb: "verb", item: "item", args: "args" };
 var EVENT_KEYS = {
-  verb: "a verb, as text",
-  item: "an item's id, as a number",
-  args: "an object of its arguments"
+  [EVENT_KEY.verb]: "a verb, as text",
+  [EVENT_KEY.item]: "an item's id, as a number",
+  [EVENT_KEY.args]: "an object of its arguments"
 };
 var EVENTS = "events";
+var INPUT_IN_WORDS = {
+  "item-tool.input": `{${JSON.stringify(EVENTS)}: [...]}`,
+  "item-tool.event": `{${JSON.stringify(EVENT_KEY.verb)}: ..., ${JSON.stringify(EVENT_KEY.item)}: ..., ${JSON.stringify(EVENT_KEY.args)}: {...}}`,
+  "item-tool.item-key": EVENT_KEY.item
+};
 var RESPONSE_SCHEMA = {
   type: "object",
   required: ["picks", "options"],
@@ -8524,15 +8572,15 @@ var RESPONSE_SCHEMA = {
   }
 };
 var faultOf = (entry) => {
-  const verb = field(entry, "verb");
-  const item = field(entry, "item");
-  const args = field(entry, "args");
-  return !isObject(entry) ? void 0 : Object.keys(entry).find((key) => !Object.hasOwn(EVENT_KEYS, key)) ?? (typeof verb !== "string" ? "verb" : item !== void 0 && typeof item !== "number" ? "item" : args !== void 0 && !isObject(args) ? "args" : void 0);
+  const verb = field(entry, EVENT_KEY.verb);
+  const item = field(entry, EVENT_KEY.item);
+  const args = field(entry, EVENT_KEY.args);
+  return !isObject(entry) ? void 0 : Object.keys(entry).find((key) => !Object.hasOwn(EVENT_KEYS, key)) ?? (typeof verb !== "string" ? EVENT_KEY.verb : item !== void 0 && typeof item !== "number" ? EVENT_KEY.item : args !== void 0 && !isObject(args) ? EVENT_KEY.args : void 0);
 };
 var declared = (entry, stamp) => {
-  const verb = field(entry, "verb");
-  const item = field(entry, "item");
-  const args = field(entry, "args");
+  const verb = field(entry, EVENT_KEY.verb);
+  const item = field(entry, EVENT_KEY.item);
+  const args = field(entry, EVENT_KEY.args);
   const fault = faultOf(entry);
   const event = isObject(entry) && fault === void 0 && typeof verb === "string" && (item === void 0 || typeof item === "number") ? {
     verb,
@@ -8654,9 +8702,10 @@ var INSTRUCTION_FRAGMENTS = [
   "commands",
   "around",
   "tool",
-  "tools"
+  "tools",
+  "item-tool"
 ];
-var instructionsFor = (tool, outstanding = OUTSTANDING_CALLED, lint = LINT_CALLED) => assembled(
+var instructionsFor = (tool, outstanding = OUTSTANDING_CALLED, lint = LINT_CALLED, item = ITEM_TOOL_CALLED) => assembled(
   FRAGMENTS,
   INSTRUCTION_FRAGMENTS,
   placeholderValues(SPEC, {
@@ -8664,6 +8713,8 @@ var instructionsFor = (tool, outstanding = OUTSTANDING_CALLED, lint = LINT_CALLE
     tool,
     "outstanding-tool": outstanding,
     "lint-tool": lint,
+    "item-tool": item,
+    ...INPUT_IN_WORDS,
     "roll-up-drafter": `The tool \`${outstanding}\` drafts`
   })
 );

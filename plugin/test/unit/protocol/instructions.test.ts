@@ -7,6 +7,7 @@ import {
   INSTRUCTIONS,
   INSTRUCTION_FRAGMENTS,
   ITEM_SCHEMA,
+  ITEM_TOOL_CALLED,
   KINDS,
   LINT_CALLED,
   OUTSTANDING_CALLED,
@@ -27,6 +28,9 @@ import {
   unusedFragments,
 } from "../../../src/protocol/prose.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
+import { verbsFor } from "../../../src/protocol/item-model.ts";
+import { INPUT_IN_WORDS } from "../../../src/protocol/item-tool.ts";
+import { inWords } from "../../../src/text/words.ts";
 import { itemsOf } from "../../../src/protocol/options-input.ts";
 
 const engineBlocks: readonly Readonly<{ name: string; text: string }>[] = [
@@ -78,6 +82,34 @@ describe("the instructions", () => {
   });
 });
 
+describe("the instructions on the item tool", () => {
+  test("come last, naming the tool as the agent calls it, or as they are given it", () => {
+    expect(INSTRUCTION_FRAGMENTS.at(-1)).toBe("item-tool");
+    expect(INSTRUCTIONS).toContain(`the tool \`${ITEM_TOOL_CALLED}\``);
+    expect(instructionsFor("t", "o", "l", "the_item")).toContain("the tool `the_item`");
+    expect(instructionsFor("t", "o", "l", "the_item")).not.toContain(ITEM_TOOL_CALLED);
+  });
+
+  test("teach a raise once and changes by id, the result's count line, the events the tool's actor may fire, a refusal, the watched link, the board, and a subagent's call and one while no turn runs", () => {
+    [
+      "Raise an item once, with a `raise` event",
+      "The result opens on a line counting what the call did",
+      "`item` left out of an event that creates an item, `raise`.",
+      `The events you may declare are ${inWords(verbsFor(SPEC.item, SPEC["item-tool"].actor).map((verb) => `\`${verb}\``))};`,
+      `Your events are by \`${SPEC["item-tool"].actor}\`.`,
+      `\`${SPEC.item["id-mark"]}1\``,
+      "Change an item by later events naming its id, never by raising it again.",
+      "Input: `{\"events\": [...]}`, one entry per event, in order, each `{\"verb\": ..., \"item\": ..., \"args\": {...}}`,",
+      "A refused event changes nothing, and the result names it by its place in the call and says why, and, where the spec says, what in it was wrong; the events around it stand.",
+      `An item owned by \`${SPEC.item.invariants.unwatched.of.owner}\`, outside the session, is closed by a report or by an event such as its raiser's \`withdraw\` or one of the \`${SPEC.item.person}\`'s.`,
+      "with no events to read the board",
+      "a subagent's call is denied",
+      "a call while no turn runs, as in a headless session, is denied too, and declares nothing",
+      "a task list of the harness's holds none of the session's items",
+    ].forEach((phrase) => expect(INSTRUCTIONS).toContain(phrase));
+  });
+});
+
 describe("PLUGIN_SKILL", () => {
   test("is the plugin's name and the spec's skill name, as Claude Code names a plugin's skill", () => {
     expect(PLUGIN_SKILL).toBe(`${PLUGIN}:${SPEC.skill.name}`);
@@ -105,6 +137,8 @@ const values = placeholderValues(SPEC, {
   tool: TOOL_CALLED,
   "outstanding-tool": OUTSTANDING_CALLED,
   "lint-tool": LINT_CALLED,
+  "item-tool": ITEM_TOOL_CALLED,
+  ...INPUT_IN_WORDS,
   "roll-up-drafter": `The tool \`${OUTSTANDING_CALLED}\` drafts`,
 });
 

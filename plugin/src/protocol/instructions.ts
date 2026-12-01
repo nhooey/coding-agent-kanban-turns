@@ -17,7 +17,7 @@ import {
   OUTSTANDING_TOOL,
   calledAs,
 } from "./tools.ts";
-import { ITEM_TOOL } from "./item-tool.ts";
+import { INPUT_IN_WORDS, ITEM_TOOL } from "./item-tool.ts";
 import type { DecideKind } from "../../types/index.d.ts";
 
 /** The plugin's name, which the engine puts in its tools' names. */
@@ -139,9 +139,10 @@ export const TOOL_DESCRIPTION = [
 /**
  * The fragments the instructions hold, in their order: the line naming the
  * plugin's skill as the block's content, so the agent needn't load it, then
- * the title, the format, then the plugin's buttons' tool and its other two.
- * The derived skill holds the title and the format too, with its scripts in
- * place of the tools, and its description names the block's line.
+ * the title, the format, then the plugin's buttons' tool, its other two
+ * and the item tool. The derived skill holds the title and the format too,
+ * with its scripts in place of the tools, and its description names the
+ * block's line.
  */
 export const INSTRUCTION_FRAGMENTS: readonly FragmentName[] = [
   "block",
@@ -158,17 +159,19 @@ export const INSTRUCTION_FRAGMENTS: readonly FragmentName[] = [
   "around",
   "tool",
   "tools",
+  "item-tool",
 ];
 
 /**
- * The instructions, for the buttons' tool the agent calls as `tool` and
- * the other two as `outstanding` and `lint`: the format's fragments and the
- * tools', filled in from the spec.
+ * The instructions, for the buttons' tool the agent calls as `tool`, the
+ * other two as `outstanding` and `lint`, and the item tool as `item`: the
+ * format's fragments and the tools', filled in from the spec.
  */
 export const instructionsFor = (
   tool: string,
   outstanding: string = OUTSTANDING_CALLED,
   lint: string = LINT_CALLED,
+  item: string = ITEM_TOOL_CALLED,
 ): string =>
   assembled(
     FRAGMENTS,
@@ -178,6 +181,8 @@ export const instructionsFor = (
       tool,
       "outstanding-tool": outstanding,
       "lint-tool": lint,
+      "item-tool": item,
+      ...INPUT_IN_WORDS,
       "roll-up-drafter": `The tool \`${outstanding}\` drafts`,
     }),
   );
