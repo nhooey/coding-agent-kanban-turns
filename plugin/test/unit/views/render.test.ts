@@ -3,11 +3,14 @@
 // from the spec and the settings, what's special by the spec's `special`
 // entries, and what the draft queues from the draft's text alone.
 
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { expect } from "expect";
 
+import { parseYaml } from "../../../src/config/config.ts";
 import { acceptedCount, boardItems, itemAt } from "../../../src/items/board.ts";
-import type { Entry } from "../../../src/items/board.ts";
+import type { Entry, Reason } from "../../../src/items/board.ts";
+import { field } from "../../../src/json/fields.ts";
 import { pressedIn, withoutAnswerWordsIn, withoutEventIn, withoutLetterIn } from "../../../src/items/draft-references.ts";
 import type { TakenBack } from "../../../src/items/draft-references.ts";
 import { GRAMMAR } from "../../../src/protocol/reference-grammar.ts";
@@ -15,7 +18,7 @@ import { fold, step } from "../../../src/items/fold.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import { targetType, unblockedThrough } from "../../../src/protocol/targets.ts";
 import { cellWidth } from "../../../src/text/cells.ts";
-import { askedWith, controlRow, render, renderSettingsOf, sceneOf, shownMark, SPECIAL } from "../../../src/views/render.ts";
+import { askedWith, controlRow, refusedOn, render, renderSettingsOf, sceneOf, shownMark, SPECIAL } from "../../../src/views/render.ts";
 import type { Control, Density, Layout, Press, RenderView, Target } from "../../../src/views/render.ts";
 import { itemText, layoutText, leadOf, leadPieces, leadText, rowLeadText, rowName, spansText, underCells } from "../../../src/views/render-text.ts";
 import type { ItemShape, Settings } from "../../../types/index.d.ts";
@@ -124,6 +127,16 @@ const cleanups = event("raise", AGENT, {
   },
 });
 const answered = event("resolve", "user", { item: 1, args: { outcome: "answered", payload: { letters: ["B"] } } });
+
+/** The reasons the golden cases' schema lets a refusal give. */
+const schemaReasons = (schema: unknown): readonly string[] => {
+  const reasons = field(field(field(field(field(schema, "definitions"), "refusal"), "properties"), "reason"), "enum");
+
+  return Array.isArray(reasons) ? reasons.filter((reason): reason is string => typeof reason === "string") : [];
+};
+
+/** A decision with the loader's options that supersedes item 1, its head. */
+const replacement = decision({ summary: "Which loader to keep, now both are built", supersedes: [1] });
 
 describe("a task", () => {
   test("open: a chip, a line and a card, its controls the transitions the person may fire, in the spec's order", () => {
@@ -932,6 +945,54 @@ describe("the special cases", () => {
   });
 });
 
+describe("an entry of the draft the fold refuses", () => {
+  test("is drawn in the status clause, what was typed and why: a letter the question offers no option for, and more letters than it picks", () => {
+    expect(textOf([loader], 1, "line", { draft: "1.C" })).toBe("○ 🧠 #1 Which loader to keep · you · refused: C (no such option)");
+    expect(textOf([loader], 1, "line", { draft: "1.{A,B}" })).toBe("○ 🧠 #1 Which loader to keep · you · refused: {A,B} (too many picks)");
+    expect(textOf([loader], 1, "line", { draft: "1: c" })).toBe("○ 🧠 #1 Which loader to keep · you · refused: C (no such option)");
+  });
+
+  test("is drawn on the line and the card alike, and not on the chip, which draws no status clause; the question stays open, its rows unpicked", () => {
+    const card = layoutOf([loader], 1, "card", { draft: "1.C" });
+
+    expect(textOf([loader], 1, "card", { draft: "1.C" }).split("\n")[0]).toBe(textOf([loader], 1, "line", { draft: "1.C" }));
+    expect(textOf([loader], 1, "chip", { draft: "1.C" })).toBe("○ 🧠 #1 Which loader to keep");
+    expect([card.dim, card.controls.some((target) => target.chosen)]).toEqual([false, false]);
+  });
+
+  test("follows the queued clause, each refused entry once, parted as the clause's items are", () => {
+    expect(textOf([loader], 1, "line", { draft: "1.C\n1.A" })).toBe(
+      "● 🧠 #1 Which loader to keep · you · queued: A · refused: C (no such option)",
+    );
+    expect(textOf([cleanups], 1, "line", { draft: "1.D\n1.E" })).toBe("○ ? #1 Which cleanups · you · refused: D (no such option), E (no such option)");
+  });
+
+  test("judged on a superseded question's head is drawn on the head's card, after the id of the question typed, and not on the question's", () => {
+    expect(textOf([decision(), replacement], 2, "line", { draft: "1.C" })).toBe(
+      "○ 🧠 #2 Which loader to keep, now both are built · you · supersedes #1 · refused: #1 C (no such option)",
+    );
+    expect(textOf([decision(), replacement], 1, "line", { draft: "1.C" })).not.toContain("refused");
+    expect(textOf([loader, replacement], 2, "line", { draft: "1.A" })).toBe(
+      "○ 🧠 #2 Which loader to keep, now both are built · you · supersedes #1 · refused: #1 A (replaced by a question that takes other answers)",
+    );
+  });
+
+  test("says why by the reason's label, or by the reason itself where the settings give it none", () => {
+    const settings = renderSettingsOf(SETTINGS);
+    const unlabelled = { ...settings, labels: { ...settings.labels, refused: "turned down", refusals: {} } };
+
+    expect(textOf([loader], 1, "line", { draft: "1.C", settings: unlabelled })).toBe("○ 🧠 #1 Which loader to keep · you · turned down: C (option)");
+  });
+
+  test("is drawn on the head it was judged on, else on the item it names, and on none where it names none", () => {
+    const refusal = { event: event("resolve", "user", { item: 1 }), reason: "option" as const };
+
+    expect(refusedOn({ entry: { item: 1, by: "user", words: "C" }, refusal })).toBe(1);
+    expect(refusedOn({ entry: { item: 1, by: "user", words: "C" }, refusal: { ...refusal, head: 4 } })).toBe(4);
+    expect(refusedOn({ entry: { verb: "raise", by: "user" }, refusal })).toBeUndefined();
+  });
+});
+
 describe("the settings a card is drawn with", () => {
   test("give every control of the spec that fires an item's event its emoji and label, by the control's name", () => {
     const { controls } = renderSettingsOf(SETTINGS);
@@ -947,6 +1008,29 @@ describe("the settings a card is drawn with", () => {
 
   test("hold no list's actions among the controls", () => {
     expect(Object.keys(renderSettingsOf(SETTINGS).controls)).not.toContain("todo");
+  });
+
+  test("give every reason the fold refuses for a label, each of the fold's `Reason` type and each the golden cases' schema names", () => {
+    // Fails to type-check where the fold gains a reason this table lacks.
+    const reasons: Readonly<Record<Reason, true>> = {
+      verb: true,
+      item: true,
+      state: true,
+      role: true,
+      condition: true,
+      outcome: true,
+      payload: true,
+      option: true,
+      picks: true,
+      cycle: true,
+      superseded: true,
+    };
+    const schema = parseYaml(readFileSync(new URL("../../../spec/cases/case.schema.yaml", import.meta.url), "utf8"));
+    const named = "value" in schema ? schemaReasons(schema.value) : [];
+    const labels: Readonly<Record<string, string>> = renderSettingsOf(SETTINGS).labels.refusals;
+
+    expect(named.length).toBeGreaterThan(0);
+    expect([...new Set([...Object.keys(reasons), ...named])].filter((reason) => (labels[reason] ?? "") === "")).toEqual([]);
   });
 });
 

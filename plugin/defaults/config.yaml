@@ -203,6 +203,44 @@ labels:
   # What opens the clause naming what the draft queues for the item,
   # `queued: B` or `queued: done`.
   queued: queued
+  # What opens the clause naming what the draft holds that the protocol
+  # refused, after the queued clause: each refused entry as the queued
+  # clause names an event, an answer's letters and words or a control's
+  # word, or its spec key where it has none, or words that decide no
+  # event as they are, then why in brackets, `refused: D (no such
+  # option)`. A refusal judged on a
+  # replaced question's newest replacement shows on the replacement's
+  # card, after the id of the question typed, `refused: #12 D (no such
+  # option)`.
+  refused: refused
+  # Why the protocol refused what the draft holds, by its reason.
+  refusals:
+    # The protocol has no such action, or the item takes no words.
+    verb: no such action
+    # The draft names an item the session doesn't hold.
+    item: no such item
+    # The action doesn't fire from the item's state.
+    state: not in this state
+    # You hold no role that lets you fire it.
+    role: not yours to do
+    # A condition the action needs is unmet.
+    condition: a condition is unmet
+    # The item's kind has no such outcome.
+    outcome: no such outcome
+    # An argument or a field of the wrong shape.
+    payload: not in the right shape
+    # A letter the question offers no option for, `12.D` on a question
+    # with A to C.
+    option: no such option
+    # More letters than a question that picks one takes, `12.{A,C}` on a
+    # question with A to C.
+    picks: too many picks
+    # A link that would close a cycle.
+    cycle: would close a cycle
+    # An answer to a replaced question whose replacement takes other
+    # answers: it picks otherwise, or its options aren't the question's
+    # own.
+    superseded: replaced by a question that takes other answers
   # What parts the pieces of a row's words.
   separators:
     # A name from what it says: an option's name from its consequence,

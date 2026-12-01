@@ -734,14 +734,29 @@ export type Settings = Readonly<{
   /**
    * The words an item's row says: an actor's class by its name, a link's
    * relation by its name or its inverse's, a special case's clause by its
-   * name, what opens the clause naming what the draft queues, and what
-   * parts the pieces of a row's words.
+   * name, what opens the clause naming what the draft queues, what opens
+   * the clause naming what the fold refused of the draft, why it refused
+   * each, by the fold's reason, and what parts the pieces of a row's words.
    */
   labels: Readonly<{
     actors: Readonly<{ user: string; agent: string }>;
     relations: Readonly<{ "blocked-by": string; frees: string; supersedes: string; about: string; after: string }>;
     special: Readonly<{ "blocks-agent": string; reassessing: string }>;
     queued: string;
+    refused: string;
+    refusals: Readonly<{
+      verb: string;
+      item: string;
+      state: string;
+      role: string;
+      condition: string;
+      outcome: string;
+      payload: string;
+      option: string;
+      picks: string;
+      cycle: string;
+      superseded: string;
+    }>;
     separators: Readonly<{ label: string; list: string; word: string }>;
   }>;
   marks: Readonly<{

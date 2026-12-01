@@ -11,12 +11,12 @@
 // the one function, `controlRow`, that takes a control, its mark and the
 // blank after it, and nothing of the item. What's special is looked up by
 // the model's `special` names in `SPECIAL`, and nothing else branches on
-// what an item is. What the draft queues comes from the parse of its text
-// alone, read once for every item a site draws, with the board, into a
-// scene. Pure.
+// what an item is. What the draft queues, and what the fold refuses of it
+// and why, come from the parse of its text alone, read once for every
+// item a site draws, with the board, into a scene. Pure.
 
-import { acceptedCount, boardAccepted, boardItems, boardStatuses, linkersOf } from "../items/board.ts";
-import type { Accepted, Board } from "../items/board.ts";
+import { acceptedCount, boardAccepted, boardItems, boardRefused, boardStatuses, linkersOf, refusedCount } from "../items/board.ts";
+import type { Accepted, Board, Refusal } from "../items/board.ts";
 import { classOf, rolesOf } from "../items/actors.ts";
 import { derivedByItem } from "../items/derived.ts";
 import type { View } from "../items/derived.ts";
@@ -180,8 +180,9 @@ export const controlRow = (control: Control, mark: string, pad: number): Target 
 /**
  * What the renderer draws with of the settings, keyed by the model's names:
  * each control's emoji and label, by its name; the answer in words'; the
- * chosen mark and the warning mark; and the labels an actor's class, a relation, a special case
- * and the queued clause are drawn with, and what parts a row's words.
+ * chosen mark and the warning mark; and the labels an actor's class, a
+ * relation, a special case, the queued clause, the refused clause and each
+ * reason the fold refuses for are drawn with, and what parts a row's words.
  */
 export type RenderSettings = Readonly<{
   controls: Readonly<Record<string, ControlLabel>>;
@@ -192,6 +193,8 @@ export type RenderSettings = Readonly<{
     relations: Readonly<Record<string, string>>;
     special: Readonly<Record<string, string>>;
     queued: string;
+    refused: string;
+    refusals: Readonly<Record<string, string>>;
     separators: Settings["labels"]["separators"];
   }>;
 }>;
@@ -240,40 +243,71 @@ type LEvent = EventOf<L>;
 export type Queued<M extends ItemShape = SpecItem> = Readonly<{ entry: PersonEntry<M>; event: EventOf<M> }>;
 
 /**
+ * An entry of the draft the fold refuses: the entry as the draft's parse
+ * read it, and the fold's refusal of it, with why, and the superseded
+ * question's head where the fold judged it there.
+ */
+export type Refused<M extends ItemShape = SpecItem> = Readonly<{ entry: PersonEntry<M>; refusal: Refusal<M> }>;
+
+/**
+ * The item whose card draws a refused entry: the head the fold judged it
+ * on, where it judged it on a superseded question's head, as an accepted
+ * entry redirected there is queued on the head; else the item it names;
+ * none for an entry that names none.
+ */
+export const refusedOn = <M extends ItemShape>(refused: Refused<M>): number | undefined =>
+  refused.refusal.head ?? refused.entry.item;
+
+/**
  * A view read once for every item a site draws: the view; the board's
  * items by id; each item as the draft's entries leave it; the draft's
- * entries the fold accepts, by the item they're on; and each item's
- * derived fields. The items linking to each are read from the board's own
- * index.
+ * entries the fold accepts, by the item they're on; those it refuses, by
+ * the item `refusedOn` draws each on; and each item's derived fields. The
+ * items linking to each are read from the board's own index.
  */
 export type Scene<M extends ItemShape = SpecItem> = Readonly<{
   view: RenderView<M>;
   items: ReadonlyMap<number, ItemOf<M>>;
   drawn: ReadonlyMap<number, ItemOf<M>>;
   pending: ReadonlyMap<number, readonly Queued<M>[]>;
+  refused: ReadonlyMap<number, readonly Refused<M>[]>;
   derived: ReadonlyMap<number, Readonly<Record<string, boolean>>>;
 }>;
 
 /** An accepted event of the draft's, beside the entry it came from. */
 type Walked = Readonly<{ entry: PersonEntry<L>; accepted: Accepted<L> }>;
 
+/** What one entry of the draft gave: the events the fold accepted of it, and its refusals. */
+type Run = Readonly<{ accepted: readonly Walked[]; refused: readonly Refused<L>[] }>;
+
 /** The board after the draft's entries so far, and what each of them gave, a run per entry, in order. */
-type Walk = Readonly<{ board: Board<L>; runs: readonly (readonly Walked[])[] }>;
+type Walk = Readonly<{ board: Board<L>; runs: readonly Run[] }>;
 
 /**
  * The draft's entries, read by the model's own words, stepped onto the
  * board each in the running turn, as the fold reads pending entries, and
- * each accepted event beside the entry it came from. Each entry adds its
- * own run to the list of runs, and the runs are flattened once at the
- * end, so the accepted events so far are never copied at an entry.
+ * each accepted event and each refusal beside the entry it came from. Each
+ * entry adds its own run to the list of runs, and the runs are flattened
+ * once at the end, so what the entries so far gave is never copied at an
+ * entry.
  */
-const walked = (view: RenderView<L>): Readonly<{ board: Board<L>; accepted: readonly Walked[] }> =>
-  ((walk) => ({ board: walk.board, accepted: walk.runs.flat() }))(
+const walked = (view: RenderView<L>): Readonly<{ board: Board<L>; accepted: readonly Walked[]; refused: readonly Refused<L>[] }> =>
+  ((walk) => ({
+    board: walk.board,
+    accepted: walk.runs.flatMap((run) => run.accepted),
+    refused: walk.runs.flatMap((run) => run.refused),
+  }))(
     eventsIn(view.model, GRAMMAR, view.draft).reduce<Walk>(
       (sofar, { entry }) =>
         ((after) => ({
           board: after,
-          runs: [...sofar.runs, boardAccepted(after, acceptedCount(sofar.board)).map((accepted) => ({ entry, accepted }))],
+          runs: [
+            ...sofar.runs,
+            {
+              accepted: boardAccepted(after, acceptedCount(sofar.board)).map((accepted) => ({ entry, accepted })),
+              refused: boardRefused(after, refusedCount(sofar.board)).map((refusal) => ({ entry, refusal })),
+            },
+          ],
         }))(step(view.model, sofar.board, { ...entry, in: view.running ?? "" } as LEvent | ItemWords, view)),
       { board: view.board, runs: [] },
     ),
@@ -292,6 +326,9 @@ export const sceneOf = <M extends ItemShape = SpecItem>(view: RenderView<M>): Sc
         accepted.item === undefined ? [] : [[accepted.item, { entry, event: accepted.event }] as const],
       ),
     ),
+    refused: groupedBy(
+      walk.refused.flatMap((refused) => ((on) => (on === undefined ? [] : [[on, refused] as const]))(refusedOn(refused))),
+    ),
     derived: derivedByItem(loose.model, loose.board, {
       ...loose,
       queued: new Set(walk.accepted.flatMap(({ accepted }) => accepted.names)),
@@ -308,7 +345,11 @@ const own = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined
 /** A text as its spans; none for no text. */
 const spansOf = (text: string): readonly Span[] => codeSpans(text);
 
-/** What a drawing knows of the item: the scene, the item as the log has it and as the draft's events leave it, those events, and its derived fields. */
+/**
+ * What a drawing knows of the item: the scene, the item as the log has it
+ * and as the draft's events leave it, those events, the draft's refused
+ * entries its card draws, and its derived fields.
+ */
 type Seen = Readonly<{
   scene: Scene<L>;
   model: L;
@@ -316,6 +357,7 @@ type Seen = Readonly<{
   item: LItem;
   drawn: LItem;
   pending: readonly Queued<L>[];
+  refused: readonly Refused<L>[];
   derived: Readonly<Record<string, boolean>>;
 }>;
 
@@ -327,6 +369,7 @@ const seenOf = (item: LItem, scene: Scene<L>): Seen => ({
   item,
   drawn: scene.drawn.get(item.id) ?? item,
   pending: scene.pending.get(item.id) ?? [],
+  refused: scene.refused.get(item.id) ?? [],
   derived: scene.derived.get(item.id) ?? {},
 });
 
@@ -828,13 +871,42 @@ const queuedClause = (seen: Seen): readonly string[] => {
     : [`${seen.view.settings.labels.queued}${label}${seen.pending.map(({ event }) => pendingText(seen, event)).join(list)}`];
 };
 
-/** The status clause's parts: what closed the item, what makes it special, what its links point at, what links to it, and what the draft queues. */
+/**
+ * A refused entry as the refused clause names it: what was typed, an event
+ * as the queued clause names one, the words as they are where they decide
+ * none, after the id of the item it names where that isn't the item drawn,
+ * `#12 D` on a superseded question's head; then why, by the reason's label,
+ * or the reason itself where the settings give it none, in brackets.
+ */
+const refusedText = (seen: Seen, { entry, refusal }: Refused<L>): string => {
+  const typed = "verb" in refusal.event ? pendingText(seen, refusal.event) : refusal.event.words;
+  const named =
+    entry.item === undefined || entry.item === seen.item.id ? "" : `${idText(seen, entry.item)}${seen.view.settings.labels.separators.word}`;
+
+  return `${named}${typed} (${own(seen.view.settings.labels.refusals, refusal.reason) ?? refusal.reason})`;
+};
+
+/** What the draft holds that the fold refused, drawn on the item: `refused: D (no such option)`. */
+const refusedClause = (seen: Seen): readonly string[] => {
+  const { label, list } = seen.view.settings.labels.separators;
+
+  return seen.refused.length === 0
+    ? []
+    : [`${seen.view.settings.labels.refused}${label}${seen.refused.map((refused) => refusedText(seen, refused)).join(list)}`];
+};
+
+/**
+ * The status clause's parts: what closed the item, what makes it special,
+ * what its links point at, what links to it, what the draft queues, and
+ * what the draft holds that the fold refused.
+ */
 const clauses = (seen: Seen): readonly string[] => [
   ...resolutionClause(seen),
   ...specialsOf(seen).flatMap(({ name, rule }) => rule.clause(seen, name)),
   ...linkClauses(seen),
   ...inverseClauses(seen),
   ...queuedClause(seen),
+  ...refusedClause(seen),
 ];
 
 /** The model's fields of the text type, in its order: the first is the item's summary, the rest its body. */

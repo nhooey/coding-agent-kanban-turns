@@ -109,6 +109,14 @@ touches: [plugin/src/views/, plugin/src/items/, plugin/src/protocol/, plugin/hoo
   The warning mark follows every status that warns, whether or not it unblocks: a status that warns without unblocking keeps its relation's word, `blocked by github:o/r#12 (closed) ❗`, `about github:o/r#12 (closed) ❗`.
   The clause naming what links to an item reads the linker's end the same way: a closed item that waited on it is freed by nothing, and is left out, unless its relation is one that closes its target.
   The clause names an item target by its id, and a harness or artefact target as the link holds it, in its type's form from the spec's `item.targets`, `shell:b1`, with its latest status in brackets, `blocked by shell:b1 (running)`.
+- **What the fold refuses of the draft** is drawn in the status clause, after what is queued: each refused entry, then why in brackets, `refused: D (no such option)` for `12.D` on a question with A and B, `refused: {A,B} (too many picks)` for `12.{A,B}` on one with A and B that picks one.
+  A refused event is named as the queued clause names one: an answer by its letters and words, a control's event by the control's word, or its spec key where it has none; words that decide no event are drawn as they were typed.
+  The question stays open, and none of its rows is chosen.
+  The words for each reason are the `labels.refusals` setting, keyed by the fold's reason, and the clause's opening is `labels.refused`; a reason the settings give no words draws as itself.
+  A refusal the fold judged on a superseded question's head is drawn on the head's card, as an answer redirected there is queued on it, after the id of the question typed, `refused: #12 D (no such option)`, and not on the question's.
+  Every other refusal is drawn on the card of the item it names, so each refused entry is drawn on one card: the head's, or the item's own where the fold names no head.
+  An entry naming an item the board doesn't hold, refused as `item`, has no card to draw it.
+  The line and the card draw it, as they draw the whole status clause; the chip, which draws none, doesn't.
 - **Marks.**
   A kind's, a preset's and a state's glyph and the mark an id opens on, `#`, the spec's `item.id-mark`, are the protocol's, from the spec; the marks the pane adds, such as the chosen mark, the separators the clauses are joined by, `labels.separators`, and every colour are settings.
   A card's row's emoji is padded to the widest of its card's emojis and, where the card has an option, the chosen mark, so a pick moves no text.
@@ -135,4 +143,7 @@ Checks:
 - the fixture spec with other names, and a kind, a state and a control added, is drawn with no code changed;
 - engine tests in `plugin/test/engine/` that press a control and read its event, and press an option and read its mark;
 - engine tests that each row a press reaches is one pressable element, so one focus stop, holding its lead, its emoji or mark and its letter, then its text, with no pressable element of a lead's alone, and that a press on it gives the row's event, for a control, an option with its ➕ and ➖ lines inside its one pressable element, and a row that opens its item;
-- a unit test that the layout of every row with a press holds its lead inside the row's target.
+- a unit test that the layout of every row with a press holds its lead inside the row's target;
+- unit tests in `plugin/test/unit/views/render.test.ts` that a letter no option has, more letters than a question picks, and words naming a letter no option has draw a refused clause with the reason's label, the question open and no row chosen; that a queued and a refused entry draw both clauses; that a refusal judged on a head is drawn on the head's card after the id of the question typed, and not on the question's; that the line draws the clause and the chip doesn't; and that every reason the fold refuses for, and every reason the schema lists, has a label in the shipped defaults;
+- a property test over random views that every refused entry is drawn once, in the refused clause of the head the fold judged it on, else of the item it names, as the id of the item typed where that isn't the item drawn, what was typed and its reason's label, and that nothing else is drawn as refused, with a reach test that the views refuse a letter no option has, more letters than a question picks, and an answer judged on a head;
+- engine tests in `plugin/test/engine/item-renderer.test.tsx` that a card's head draws the refused clause, no option row of the questions it names underlined, and that a refusal judged on a head is drawn on the head's card.

@@ -38,6 +38,20 @@ const SETTINGS: RenderSettings = {
     relations: { "blocked-by": "blocked by", frees: "frees", supersedes: "supersedes", about: "about", after: "after" },
     special: { "blocks-agent": "blocks the agent", reassessing: "being reassessed" },
     queued: "queued",
+    refused: "refused",
+    refusals: {
+      verb: "no such action",
+      item: "no such item",
+      state: "not in this state",
+      role: "not yours to do",
+      condition: "a condition is unmet",
+      outcome: "no such outcome",
+      payload: "not in the right shape",
+      option: "no such option",
+      picks: "too many picks",
+      cycle: "would close a cycle",
+      superseded: "replaced by a question that takes other answers",
+    },
     separators: { label: ": ", list: ", ", word: " " },
   },
 };
@@ -91,6 +105,43 @@ const BOARD = fold(SPEC.item, [
           { letter: "C", name: "The package cache" },
         ],
       },
+    },
+  },
+]);
+
+/** A question of the person's, and a second with its options that supersedes it, its head. */
+const SUPERSEDED = fold(SPEC.item, [
+  {
+    verb: "raise",
+    by: AGENT,
+    in: "t1",
+    args: {
+      preset: "decision",
+      summary: "Which loader to keep",
+      response: {
+        picks: "one",
+        options: [
+          { letter: "A", name: "Keep the fast loader" },
+          { letter: "B", name: "Keep the small loader" },
+        ],
+      },
+    },
+  },
+  {
+    verb: "raise",
+    by: AGENT,
+    in: "t1",
+    args: {
+      preset: "decision",
+      summary: "Which loader to keep, now both are built",
+      response: {
+        picks: "one",
+        options: [
+          { letter: "A", name: "Keep the fast loader" },
+          { letter: "B", name: "Keep the small loader" },
+        ],
+      },
+      supersedes: [1],
     },
   },
 ]);
@@ -200,16 +251,16 @@ const PANE = {
 
 /**
  * The test's own pane, beneath the plugin's, which draws only its own: the
- * items as cards, by the hooks' mapping of the renderer's layout, keeping
- * each press and writing the draft as a caller would. An inline plugin is
- * loaded from its source alone, so the drawing is the test's, which can
- * import.
+ * items of `board`, the test's board unless it says otherwise, as cards,
+ * by the hooks' mapping of the renderer's layout, keeping each press and
+ * writing the draft as a caller would. An inline plugin is loaded from its
+ * source alone, so the drawing is the test's, which can import.
  */
-const drawsItems = (on: On, model: ItemShape = SPEC.item, settings: RenderSettings = SETTINGS) =>
+const drawsItems = (on: On, model: ItemShape = SPEC.item, settings: RenderSettings = SETTINGS, board = BOARD) =>
   on("ui.render", { component: "Pane", requestId: REQUEST }, ($, e) => {
     const elements = $.ui.resolve(e);
     const { Box } = elements;
-    const scene = sceneOf<ItemShape>({ site: SITE, model, board: BOARD, draft: held.draft, settings });
+    const scene = sceneOf<ItemShape>({ site: SITE, model, board, draft: held.draft, settings });
     const onPress = (press: Press, key: string) => {
       const result = written(model, held.draft, press, key);
 
@@ -221,7 +272,7 @@ const drawsItems = (on: On, model: ItemShape = SPEC.item, settings: RenderSettin
 
     return (
       <Box flexDirection="column">
-        {boardItems(BOARD).map((item) => itemDrawing(elements, COLORS, render(item, "card", scene), onPress))}
+        {boardItems(board).map((item) => itemDrawing(elements, COLORS, render(item, "card", scene), onPress))}
       </Box>
     );
   });
@@ -763,6 +814,36 @@ test("an option's ➕ and ➖ lines are part of its row's one target", async ($,
   expect((await ui.findAll({ type: "Button", text: /faster cold starts/ })).map((found) => found.key)).toEqual([
     keyOf("item-2.option.A"),
   ]);
+  await ui.unmount();
+});
+
+test("a card's head draws the draft's answer the fold refused, what was typed and why, and each question it names stays open, every option row of it drawn and none chosen", async ($, on) => {
+  drawsItems(on);
+  begin("2.C\n4.{A,D}");
+  const ui = await $.ui.mount(PANE);
+  const options = await Promise.all(
+    ["item-2.option.A", "item-2.option.B", "item-4.option.A", "item-4.option.B", "item-4.option.C"].map(async (part) =>
+      drawnRow(await ui.find({ type: "Button", key: keyOf(part) })),
+    ),
+  );
+
+  expect((await ui.find({ type: "Button", key: keyOf("item-2") }))?.text).toBe("○ 🧠 #2 Which loader to keep · you · refused: C (no such option)");
+  expect((await ui.find({ type: "Button", key: keyOf("item-4") }))?.text).toBe(
+    "○ 🧠 #4 Which caches to clear · you · refused: {A,D} (no such option)",
+  );
+  expect(options.map((row) => [row.text.length > 0, row.anyUnderlined])).toEqual(options.map(() => [true, false]));
+  await ui.unmount();
+});
+
+test("an answer to a superseded question the fold judged on its head is drawn on the head's card, after the id of the question typed, and not on the question's", async ($, on) => {
+  drawsItems(on, SPEC.item, SETTINGS, SUPERSEDED);
+  begin("1.C");
+  const ui = await $.ui.mount(PANE);
+
+  expect((await ui.find({ type: "Button", key: keyOf("item-2") }))?.text).toBe(
+    "○ 🧠 #2 Which loader to keep, now both are built · you · supersedes #1 · refused: #1 C (no such option)",
+  );
+  expect((await ui.find({ type: "Button", key: keyOf("item-1") }))?.text).not.toContain("refused");
   await ui.unmount();
 });
 

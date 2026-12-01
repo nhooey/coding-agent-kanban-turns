@@ -16,8 +16,9 @@ import { expect } from "expect";
 import fc from "fast-check";
 
 import { acceptedCount, boardAccepted, boardItems, boardRefused, itemAt, itemCount, refusedCount } from "../../../src/items/board.ts";
-import type { Board } from "../../../src/items/board.ts";
+import type { Board, Entry, Refusal } from "../../../src/items/board.ts";
 import { derived } from "../../../src/items/derived.ts";
+import { closingRelations } from "../../../src/items/links.ts";
 import {
   pressedIn,
   referenceOf,
@@ -30,7 +31,8 @@ import type { TakenBack } from "../../../src/items/draft-references.ts";
 import { fold, step } from "../../../src/items/fold.ts";
 import { answerReadingOf, lettersOf } from "../../../src/items/shapes.ts";
 import { isObject } from "../../../src/json/fields.ts";
-import { ARG_TYPE, answerRuleOf, argOfType, eventOfWords } from "../../../src/protocol/item-model.ts";
+import type { Fields } from "../../../src/json/fields.ts";
+import { ANSWER_WORDS, ARG_TYPE, answerRuleOf, argOfType, creates, eventOfWords } from "../../../src/protocol/item-model.ts";
 import { GRAMMAR } from "../../../src/protocol/reference-grammar.ts";
 import { eventsIn } from "../../../src/protocol/references.ts";
 import type { PersonEntry } from "../../../src/protocol/references.ts";
@@ -41,7 +43,7 @@ import type { Layout, PersonEvent, Press, RenderSettings, RenderView, Target } f
 import { layoutText, leadOf, rowLeadText, spansText } from "../../../src/views/render-text.ts";
 import { cellWidth, widestCells } from "../../../src/text/cells.ts";
 import type { EventOf, ItemOf, ItemShape, ItemWords, Json } from "../../../types/index.d.ts";
-import { TURNS, logArb } from "../../fixtures/events.ts";
+import { TURNS, actorsOf, logArb } from "../../fixtures/events.ts";
 import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
 import { RENAMED_SETTINGS, SPEC_SETTINGS } from "../../fixtures/render.ts";
 
@@ -140,6 +142,63 @@ const queuedOn = (model: ItemShape, board: Board<ItemShape>, view: RenderView<It
     { board, queued: [] },
   ).queued;
 
+/** An entry of the draft the fold refuses, and its refusal. */
+type Rejected = Readonly<{ entry: PersonEntry<ItemShape>; refusal: Refusal<ItemShape> }>;
+
+/** The draft's entries the fold refuses, each stepped onto the board in turn, in the draft's order. */
+const refusedIn = (model: ItemShape, view: RenderView<ItemShape>): readonly Rejected[] =>
+  eventsIn(model, GRAMMAR, view.draft).reduce<Readonly<{ board: Board<ItemShape>; refused: readonly Rejected[] }>>(
+    (sofar, { entry }) => {
+      const after = step(model, sofar.board, { ...entry, in: view.running ?? "" } as EventOf<ItemShape> | ItemWords, view);
+
+      return { board: after, refused: [...sofar.refused, ...boardRefused(after, refusedCount(sofar.board)).map((refusal) => ({ entry, refusal }))] };
+    },
+    { board: view.board, refused: [] },
+  ).refused;
+
+/** The status clause's parts of an item's head, as its text holds them after its summary. */
+const clausesOf = (layout: Layout): readonly string[] =>
+  layout.head.text
+    .filter((span) => !span.isCode)
+    .map((span) => span.text)
+    .filter((text) => text.startsWith(LAYOUT.divider))
+    .map((text) => text.slice(LAYOUT.divider.length));
+
+/** The answer an event gives, by the model's answer rule: its payload; none for any other event. */
+const answerPayloadOf = (model: ItemShape, event: EventOf<ItemShape>): Fields | undefined =>
+  ((rule) =>
+    ((payload) => (isObject(payload) ? payload : undefined))(
+      rule === undefined || event.verb !== rule.verb || event.args?.[rule.outcomeArg] !== rule.outcome ? undefined : event.args?.[rule.payloadArg],
+    ))(answerRuleOf(model));
+
+/** An answer as typed: its letters, one alone or in the grammar's braces parted by its separator, then its words after the label separator. */
+const answerTyped = (settings: RenderSettings, payload: Fields): string =>
+  ((letters) =>
+    [
+      letters.length < 2 ? letters.join("") : `${GRAMMAR.letters.braces.open}${letters.join(GRAMMAR.letters.separator)}${GRAMMAR.letters.braces.close}`,
+      typeof payload["words"] === "string" ? payload["words"] : "",
+    ]
+      .filter((part) => part !== "")
+      .join(settings.labels.separators.label))(Array.isArray(payload["letters"]) ? payload["letters"].map(String) : []);
+
+/** An event as typed by the control that gives it: the control's word, or its name where it has none; the verb where no control gives it. */
+const controlTyped = (model: ItemShape, event: EventOf<ItemShape>): string =>
+  ((control) => (control === undefined ? event.verb : (control[1].word ?? control[0])))(
+    Object.entries(model.controls).find(
+      ([, each]) => each.event === event.verb && Object.entries(each.args ?? {}).every(([name, value]) => event.args?.[name] === value),
+    ),
+  );
+
+/**
+ * What a refused entry's part of the refused clause says was typed, by the
+ * test's own reading: words that decide no event as they are; an answer as
+ * `answerTyped` reads it; any other event as `controlTyped` reads it.
+ */
+const typedOf = (model: ItemShape, settings: RenderSettings, event: EventOf<ItemShape> | ItemWords): string =>
+  !("verb" in event)
+    ? event.words
+    : ((payload) => (payload === undefined ? controlTyped(model, event) : answerTyped(settings, payload)))(answerPayloadOf(model, event));
+
 /** Whether a special case that holds an item to a line holds of it, by its derived field. */
 const isHeld = (model: ItemShape, board: Board<ItemShape>, view: RenderView<ItemShape>, item: Item): boolean => {
   const fields = derived(model, board, item.id, { ...view, pending: pendingOf(model, view.draft, view.running) });
@@ -167,21 +226,24 @@ const WHY = "why";
 
 /**
  * A line the person types by hand, as the writer never writes it, by the
- * pick's remainder by six: a transition's reference alone, which may
+ * pick's remainder by seven: a transition's reference alone, which may
  * repeat one the draft already holds; an option's letter typed as words,
  * `1: A`; an answer in other words, `1: other words`; an answer picking
  * two letters, its first two options', `1.{A,B}`, whatever the response
  * picks; a transition's reference between another item's words and more,
  * `2: rotated it, 1 done, thanks`, which the writer can't take off its
- * line without running the words on; or the same with words of its own,
- * `2: rotated it, 1 done: why, thanks`, where its event takes words; none
- * where the item has none of these.
+ * line without running the words on; the same with words of its own,
+ * `2: rotated it, 1 done: why, thanks`, where its event takes words; or
+ * the letter after its last option's typed as words, `1: C`, which the
+ * fold refuses as no option; none where the item has none of these.
  */
 const typedLine = (model: ItemShape, board: Board<ItemShape>, item: Item, pick: number): readonly string[] => {
   const choices = firable(model, board, item);
   const choice = choices[pick % Math.max(1, choices.length)];
   const options = item.response?.options ?? [];
   const letter = options[pick % Math.max(1, options.length)]?.letter;
+  const last = options.at(-1)?.letter;
+  const past = last === undefined ? undefined : String.fromCodePoint((last.codePointAt(0) ?? 0) + 1);
   const rule = answerRuleOf(model);
   const wordsOn = (id: number, text: string) => referenceOf(model, GRAMMAR, { item: id, by: model.person, words: text }, { board });
   const words = (text: string) => wordsOn(item.id, text);
@@ -214,20 +276,59 @@ const typedLine = (model: ItemShape, board: Board<ItemShape>, item: Item, pick: 
           ),
     () => between(choice === undefined ? undefined : referenceOf(model, GRAMMAR, choice.entry, { board })),
     () => between(withWords),
-  ][pick % 6]?.();
+    () => (past === undefined ? undefined : words(STAND_IN)?.replace(STAND_IN, past)),
+  ][pick % 7]?.();
 
   return line === undefined ? [] : [line];
 };
 
 /**
- * A random view of a random log: a draft of the person's entries on its
- * items, each one they may fire, written by the writer, then lines typed
- * by hand after them; and a running turn or none.
+ * The opening of a log a superseded question gives: a question of the
+ * person's with two options, raised by an agent, then a second with the
+ * same options, which picks as the first does or not, raised by the same
+ * agent superseding it through the creating verb's argument that links by
+ * a closing relation; so the person's answer to the first is redirected to
+ * its head, or refused naming it. None where the model has no such verb,
+ * argument or kind of question.
+ */
+const supersededArb = (model: ItemShape): fc.Arbitrary<readonly Entry<ItemShape>[]> => {
+  const raising = Object.entries(model.events).find(([, rule]) => creates(rule));
+  const closing = closingRelations(model);
+  const arg = (raising?.[1].effects ?? []).flatMap((effect) =>
+    typeof effect !== "string" && effect["link-to"] !== undefined && closing.includes(effect.rel ?? "") ? [effect["link-to"]] : [],
+  )[0];
+  const kind = Object.entries(model.kinds).find(([, each]) => each.words === ANSWER_WORDS)?.[0];
+  const by = actorsOf(model).find((actor) => actor !== model.person);
+  const options = [
+    { letter: "A", name: "First" },
+    { letter: "B", name: "Second" },
+  ];
+  const raise = (picks: string, more: Readonly<Record<string, Json>>): Entry<ItemShape> =>
+    ({
+      verb: raising?.[0],
+      by,
+      in: TURNS[0],
+      args: { kind, owner: model.person, summary: "Which loader to keep", response: { picks, options }, ...more },
+    }) as Entry<ItemShape>;
+
+  return raising === undefined || arg === undefined || kind === undefined || by === undefined
+    ? fc.constant([])
+    : fc.constantFrom("one", "any").map((picks) => [raise("one", {}), raise(picks, { [arg]: [1] })]);
+};
+
+/**
+ * A random view of a random log, which opens now and then on a superseded
+ * question: a draft of the person's entries on its items, each one they
+ * may fire, written by the writer, then lines typed by hand after them;
+ * and a running turn or none.
  */
 const viewArb = (model: ItemShape, settings: RenderSettings): fc.Arbitrary<RenderView<ItemShape>> =>
   fc
     .tuple(
-      logArb(model),
+      fc.oneof(
+        { weight: 3, arbitrary: logArb(model) },
+        { weight: 1, arbitrary: fc.tuple(supersededArb(model), logArb(model)).map(([opening, rest]) => [...opening, ...rest]) },
+      ),
       fc.array(fc.nat(), { maxLength: 4 }),
       fc.array(fc.nat(), { maxLength: 4 }),
       fc.option(fc.constantFrom(...TURNS), { nil: undefined }),
@@ -836,6 +937,53 @@ describe("the renderer's invariants", () => {
                 );
               }),
             );
+          }),
+          RUNS,
+        );
+      });
+
+      test("the random views refuse a letter no option has, more letters than a question picks, and an answer judged on a superseded question's head, and draw a card that queues one entry and refuses another", () => {
+        const views = fc.sample(viewArb(model, settings), { numRuns: 300, seed: 1 });
+        const refused = views.flatMap((view) => refusedIn(model, view));
+        const opens = (text: string, label: string) => text.startsWith(`${label}${settings.labels.separators.label}`);
+        const both = views.some((view) => {
+          const scene = sceneOf(view);
+
+          return boardItems(view.board).some((item) => {
+            const parts = clausesOf(render(item, "line", scene));
+
+            return parts.some((part) => opens(part, settings.labels.queued)) && parts.some((part) => opens(part, settings.labels.refused));
+          });
+        });
+
+        expect(refused.some(({ refusal }) => refusal.reason === "option")).toBe(true);
+        expect(refused.some(({ refusal }) => refusal.reason === "picks")).toBe(true);
+        expect(refused.some(({ refusal }) => refusal.head !== undefined)).toBe(true);
+        expect(both).toBe(true);
+      });
+
+      test("every refused entry of the draft is drawn once, in the refused clause of the head the fold judged it on, else of the item it names: the id of the item typed where that isn't the item drawn, what was typed, and its reason's label; and nothing else is drawn as refused", () => {
+        fc.assert(
+          fc.property(viewArb(model, settings), (view) => {
+            const scene = sceneOf(view);
+            const refused = refusedIn(model, view);
+            const { label, list, word } = settings.labels.separators;
+            const opener = `${settings.labels.refused}${label}`;
+
+            return boardItems(view.board).every((item) => {
+              const expected = refused
+                .filter(({ entry, refusal }) => (refusal.head ?? entry.item) === item.id)
+                .map(({ entry, refusal }) =>
+                  [
+                    entry.item === item.id ? "" : `${model["id-mark"]}${entry.item}${word}`,
+                    typedOf(model, settings, refusal.event),
+                    ` (${settings.labels.refusals[refusal.reason] ?? refusal.reason})`,
+                  ].join(""),
+                );
+              const clause = clausesOf(render(item, "line", scene)).filter((part) => part.startsWith(opener));
+
+              return isDeepStrictEqual(clause, expected.length === 0 ? [] : [`${opener}${expected.join(list)}`]);
+            });
           }),
           RUNS,
         );

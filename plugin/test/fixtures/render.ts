@@ -29,6 +29,8 @@ export const RENAMED_SETTINGS: RenderSettings = {
     relations: { "waits-on": "waits on", unblocks: "unblocks", replaces: "replaces", concerns: "concerns", cleared: "past" },
     special: { "blocks-agent": "holds the bot up", reassessing: "being rethought" },
     queued: "on hold",
+    refused: "turned down",
+    refusals: { option: "no option by that letter", picks: "one pick only", superseded: "replaced, other answers taken" },
     separators: { label: " — ", list: " & ", word: " " },
   },
 };

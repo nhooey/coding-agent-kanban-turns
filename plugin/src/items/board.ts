@@ -25,8 +25,9 @@ import type { EventOf, ItemOf, ItemShape, ItemWords, Link } from "../../types/in
  * an answer's letter its question offers no option for; `picks`, more of
  * an answer's letters than its question picks; `cycle`, a link that would
  * close a cycle of a relation that holds none; and `superseded`, the
- * person's event on a superseded question whose head's options aren't
- * letter for letter its own, with the head's id.
+ * person's event on a superseded question whose head takes other answers,
+ * picking otherwise or with options that aren't letter for letter and word
+ * for word its own, with the head's id.
  */
 export type Reason =
   | "verb"

@@ -30,6 +30,8 @@ const SETTINGS: RenderSettings = {
     relations: { "blocked-by": "blocked by", frees: "frees", supersedes: "supersedes", about: "about", after: "after" },
     special: { "blocks-agent": "blocks the agent", reassessing: "being reassessed" },
     queued: "queued",
+    refused: "refused",
+    refusals: {},
     separators: { label: ": ", list: ", ", word: " " },
   },
 };
