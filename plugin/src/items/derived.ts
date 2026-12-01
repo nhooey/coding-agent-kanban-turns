@@ -7,12 +7,12 @@
 
 import { NOTE, hasEffect } from "../protocol/item-model.ts";
 import type { SpecItem } from "../protocol/item-model.ts";
+import { ARG } from "../protocol/primitives.ts";
 import type { EventOf, ItemShape, ItemWords, Note, Settings } from "../../types/index.d.ts";
 import { boardItems, touchesOf } from "./board.ts";
 import type { Board, Context } from "./board.ts";
 import { queued } from "./fold.ts";
 import { holds } from "./predicates.ts";
-import { ARG } from "./shapes.ts";
 
 /** A minute, in milliseconds. */
 const MINUTE_MS = 60_000;

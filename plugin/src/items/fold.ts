@@ -78,15 +78,10 @@ import { closesCycle, closingRelations, headOf, itemOfTarget, itemTarget } from 
 import type { Added } from "./links.ts";
 import { categoryOf, holds, touchedSince } from "./predicates.ts";
 import { knownIn, statusIn, undoneIn, withReport } from "./statuses.ts";
+import { ARG, FIELD_TYPE, FOLD_SET, PAYLOAD, RAISED, fieldOfType } from "../protocol/primitives.ts";
 import {
-  ARG,
-  FIELD_TYPE,
-  FOLD_SET,
-  PAYLOAD,
-  RAISED,
   answerFault,
   answerReadingOf,
-  fieldOfType,
   isArg,
   isFieldValue,
   isPayload,

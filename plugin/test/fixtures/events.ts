@@ -5,7 +5,7 @@
 import fc from "fast-check";
 
 import type { Entry } from "../../src/items/board.ts";
-import { FIELD_TYPE, fieldOfType } from "../../src/items/shapes.ts";
+import { FIELD_TYPE, fieldOfType } from "../../src/protocol/primitives.ts";
 import type { Event } from "../../src/protocol/item-model.ts";
 import { RECORD, formParts, targetOf } from "../../src/protocol/targets.ts";
 import type { EventOf, ItemShape, ItemWords, Json } from "../../types/index.d.ts";

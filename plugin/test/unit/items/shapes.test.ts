@@ -12,12 +12,10 @@ import {
   isLink,
   isPayload,
   isSameOptions,
-  fieldOfType,
   lettersOf,
   linkedItems,
   namedIds,
 } from "../../../src/items/shapes.ts";
-import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import type { Response } from "../../../types/index.d.ts";
 
@@ -61,16 +59,6 @@ describe("lettersOf and isSameOptions", () => {
       isSameOptions(RESPONSE, pro),
       isSameOptions(undefined, undefined),
     ]).toEqual([true, false, false, true]);
-  });
-});
-
-describe("fieldOfType", () => {
-  test("names the model's field of a type, by its own name", () => {
-    expect([fieldOfType(MODEL, "preset"), fieldOfType(RENAMED_ITEM, "preset"), fieldOfType(MODEL, "nothing")]).toEqual([
-      "preset",
-      "template",
-      undefined,
-    ]);
   });
 });
 

@@ -21,7 +21,8 @@ import {
 } from "../../../src/items/board.ts";
 import type { Board, Entry, Refusal } from "../../../src/items/board.ts";
 import { rolesOf } from "../../../src/items/actors.ts";
-import { ARG, FIELD_TYPE, answerFault, fieldOfType } from "../../../src/items/shapes.ts";
+import { ARG, FIELD_TYPE, fieldOfType } from "../../../src/protocol/primitives.ts";
+import { answerFault } from "../../../src/items/shapes.ts";
 import { headOf } from "../../../src/items/links.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import type { EventOf, ItemOf, ItemShape, ItemWords } from "../../../types/index.d.ts";

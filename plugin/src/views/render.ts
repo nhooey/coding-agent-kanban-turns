@@ -24,7 +24,7 @@ import { step } from "../items/fold.ts";
 import { groupedBy } from "../items/grouped.ts";
 import { itemOfTarget, itemTarget } from "../items/links.ts";
 import { categoryOf } from "../items/predicates.ts";
-import { FIELD_TYPE, fieldOfType } from "../items/shapes.ts";
+import { FIELD_TYPE, fieldOfType } from "../protocol/primitives.ts";
 import { statusOf } from "../items/statuses.ts";
 import {
   ARG_TYPE,
