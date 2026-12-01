@@ -37,9 +37,15 @@
 // the end. Else it goes on a line of its own at the draft's end, after
 // them, or before a fenced code block left open there. The words and
 // context typed on references the press took off go with the new one,
-// where one reference states them. A note goes at the latest place the
-// fold, stepping the draft's entries, accepts it: after the item's last
-// reference that opens it, or before the first that closes it.
+// where one reference states them.
+//
+// The note rule: a note goes on a line of its own at the latest place
+// where the fold, stepping the draft's entries onto the board, accepts it
+// and the draft reads it, every other line reading as it did: the draft's
+// end, or else before a line. Which item the fold applies it to there,
+// the item or a superseded question's head, doesn't choose the place: with
+// 12 superseded by 15, in the draft `15: why not?` then `12 reopen, 12.A`,
+// a note on 12 goes after the first line and before the second.
 //
 // The fold is the judge: a press is written only where, the draft's
 // entries stepped onto the board, the fold accepts the entry written, as
@@ -722,90 +728,46 @@ const othersAccepted = (model: ItemShape, grammar: Grammar, on: On, press: Entry
 const queuedOf = (entry: Entry): EventOf<ItemShape> | ItemWords => ({ ...entry, in: "" }) as EventOf<ItemShape> | ItemWords;
 
 /**
- * The place a note's press goes: on a line of its own at the latest place
- * the fold accepts it, stepping the draft's entries onto the board, the
- * draft's end, where the draft reads a line there, or a line holding a
- * reference the fold applies to the item it applies the note to put
- * before that line, before it: the item the note names, or the head of a
- * superseded question it names, as the board stands at that line, so a
- * note on a superseded question goes by the head's references before a
- * reopen of the question typed in the draft, and by the question's own
- * after it. Where neither the end nor such a line takes it, the latest
- * line the fold accepts it before, as before a reopen of a superseded
- * question on a line with no reference of its head's; the draft's end
- * where none does. And whether the item, at any of those places, is in a
- * state the fold accepts the note in.
+ * The place a note's press goes, by the header's note rule: the draft's
+ * end, where the fold accepts the note there, stepping the draft's
+ * entries onto the board, or before a fenced code block left open there,
+ * as `readEnd` puts it; else before the latest line holding a reference
+ * the fold accepts it before, as a line with no reference leaves the
+ * board as it is. A line holding a reference is one the draft reads, so
+ * it reads the note put before it too.
  */
-const notePlaced = (
-  model: ItemShape,
-  grammar: Grammar,
-  on: On,
-  draft: string,
-  written: Readonly<{ text: string; said: Said }>,
-): Readonly<{ placement: Placement; inState: boolean }> => {
+const notePlaced = (model: ItemShape, grammar: Grammar, on: On, draft: string, written: Readonly<{ text: string; said: Said }>): Placement => {
   const note = eventsIn(model, grammar, written.text)[0]?.entry as Entry | undefined;
   const want = note === undefined ? undefined : decided(model, on, note);
   const lines = linesOf(model, grammar, draft);
   const placed = allPlaced(model, grammar, lines);
-  // The items the fold applies each row's references to.
-  const rowItems = ((targets) => (row: number): readonly number[] => placed.flatMap((each, n) => (each.row === row ? [targets[n] ?? on.item] : [])))(
-    appliedTo(model, on.board, placed),
+  // Whether the fold, the note stepped onto a board, accepts it as the note.
+  const accepts = (board: Board<ItemShape>): boolean =>
+    note !== undefined &&
+    ((after) => acceptedCount(after) > acceptedCount(board) && sameJson(stated(boardAccepted(after, acceptedCount(board)).at(-1)?.event), want))(
+      step(model, board, queuedOf(note)),
+    );
+  // The latest row whose first reference the fold accepts the note before, and the board once every reference is stepped.
+  const scan = placed.reduce<Readonly<{ board: Board<ItemShape>; latest: number | undefined; row: number }>>(
+    (sofar, each) => ({
+      board: step(model, sofar.board, queuedOf(each.entry)),
+      latest: each.row !== sofar.row && accepts(sofar.board) ? each.row : sofar.latest,
+      row: each.row,
+    }),
+    { board: on.board, latest: undefined, row: -1 },
   );
-  // Where the note, stepped onto a board, lands: the item the fold applies it to, and whether it accepts it as the note.
-  const landing = (board: Board<ItemShape>): Readonly<{ item: number; accepted: boolean }> =>
-    note === undefined
-      ? { item: on.item, accepted: false }
-      : ((after) => ({
-          item: targetOf(board, after, on.item),
-          accepted: acceptedCount(after) > acceptedCount(board) && sameJson(stated(boardAccepted(after, acceptedCount(board)).at(-1)?.event), want),
-        }))(step(model, board, queuedOf(note)));
-  // At each row's first reference, the row where the note lands on an item one of the row's references does, and the row where the fold accepts it at all.
-  const scan = placed.reduce<Readonly<{ board: Board<ItemShape>; best: number | undefined; any: number | undefined; row: number }>>(
-    (sofar, each) =>
-      ((there) => ({
-        board: step(model, sofar.board, queuedOf(each.entry)),
-        best: there?.accepted === true && rowItems(each.row).includes(there.item) ? each.row : sofar.best,
-        any: there?.accepted === true ? each.row : sofar.any,
-        row: each.row,
-      }))(each.row === sofar.row ? undefined : landing(sofar.board)),
-    { board: on.board, best: undefined, any: undefined, row: -1 },
-  );
-  const atEnd = readEnd(grammar, draft, written.text);
-  const endAccepts = landing(scan.board).accepted;
-  const at = endAccepts ? (eventsIn(model, grammar, atEnd).length > placed.length ? undefined : scan.best) : (scan.best ?? scan.any);
+  const at = accepts(scan.board) ? undefined : scan.latest;
 
-  return {
-    placement: { text: written.text, draft: at === undefined ? atEnd : putBefore(lines, at, written.text) },
-    inState: endAccepts || scan.any !== undefined,
-  };
+  return { text: written.text, draft: at === undefined ? readEnd(grammar, draft, written.text) : putBefore(lines, at, written.text) };
 };
 
 /** A draft's lines with a line put in before row `at`. */
 const putBefore = (lines: readonly Line[], at: number, text: string): string =>
   draftOf(lines.toSpliced(at, 0, { body: text, cr: lines[at]?.cr ?? "", references: [] }));
 
-/**
- * What a note's press gives: its draft at the place `notePlaced` gives,
- * where the fold accepts it there; else, where the item is in a state the
- * fold accepts it in but the draft doesn't read the line there, as at the
- * end of a fenced code block left open, at the latest other place before a
- * row of the draft that it does, the draft read once for each place
- * tried; else why not, for the first place.
- */
-const notePressed = (model: ItemShape, grammar: Grammar, on: On, draft: string, written: Readonly<{ text: string; said: Said }>): Pressed => {
-  const { placement, inState } = notePlaced(model, grammar, on, draft, written);
-  const first = judged(model, grammar, on, draft, placement);
-  const lines = linesOf(model, grammar, draft);
-  const rows = draft === "" ? 0 : lines.length - (draft.endsWith("\n") ? 1 : 0);
-  const verdictAt = (at: number): Pressed | undefined =>
-    ((each) => (each === placement.draft ? undefined : judged(model, grammar, on, draft, { draft: each, text: written.text })))(
-      putBefore(lines, at, written.text),
-    );
-  const found = (): number | undefined =>
-    Array.from({ length: rows }, (_, n) => rows - 1 - n).find((at) => ((verdict) => verdict !== undefined && "draft" in verdict)(verdictAt(at)));
-
-  return "draft" in first || !inState ? first : ((at) => (at === undefined ? first : (verdictAt(at) ?? first)))(found());
-};
+/** What a note's press gives: its draft at the place `notePlaced` gives, where the fold accepts it there and the draft reads it; else why not. */
+const notePressed = (model: ItemShape, grammar: Grammar, on: On, draft: string, written: Readonly<{ text: string; said: Said }>): Pressed =>
+  judged(model, grammar, on, draft, notePlaced(model, grammar, on, draft, written));
 
 /** The board once a draft's entries are stepped onto it. */
 const projectedOf = (model: ItemShape, grammar: Grammar, board: Board<ItemShape>, draft: string): Board<ItemShape> =>

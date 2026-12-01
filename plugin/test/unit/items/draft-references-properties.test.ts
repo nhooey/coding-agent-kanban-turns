@@ -870,92 +870,6 @@ const acceptsNoteIn = (board: Board, draft: string, put: string, note: Written):
   );
 };
 
-/**
- * The rows of a draft's references the fold applies to an item, judged
- * apart from the writer, stepping the draft's entries onto the board in
- * turn: the item of the event it accepted, or the head it names where it
- * refused one for any reason but `superseded`, else the item the reference
- * names.
- */
-const appliedRows = (board: Board, draft: string, item: number | undefined): readonly number[] =>
-  typedIn(draft).reduce<Readonly<{ board: Board; rows: readonly number[] }>>(
-    (sofar, each) =>
-      ((after) => ({ board: after, rows: appliedItem(sofar.board, after, each.entry) === item ? [...sofar.rows, each.row] : sofar.rows }))(
-        projected(sofar.board, [each.entry]),
-      ),
-    { board, rows: [] },
-  ).rows;
-
-/** The item the fold applied an entry to, from the board before it was stepped and after: the accepted event's item, or the head a refusal names but as `superseded`, else the entry's own. */
-const appliedItem = (before: Board, after: Board, entry: Written): number | undefined =>
-  ((refused) =>
-    acceptedCount(after) > acceptedCount(before)
-      ? boardAccepted(after, acceptedCount(before)).at(-1)?.item
-      : refused?.head !== undefined && refused.reason !== "superseded"
-        ? refused.head
-        : entry.item)(boardRefused(after, refusedCount(before)).at(-1));
-
-/**
- * The rows of a draft where a note put before the row lands on the item
- * the fold applies one of the row's references to, judged apart from the
- * writer, stepping the draft's entries onto the board in turn.
- */
-const noteRows = (board: Board, draft: string, note: Written): readonly number[] =>
-  typedIn(draft).reduce<Readonly<{ board: Board; row: number; lands: number | undefined; rows: readonly number[] }>>(
-    (sofar, each) => {
-      const lands = each.row === sofar.row ? sofar.lands : appliedItem(sofar.board, projected(sofar.board, [note]), note);
-      const after = projected(sofar.board, [each.entry]);
-
-      return {
-        board: after,
-        row: each.row,
-        lands,
-        rows: appliedItem(sofar.board, after, each.entry) === lands && !sofar.rows.includes(each.row) ? [...sofar.rows, each.row] : sofar.rows,
-      };
-    },
-    { board, row: -1, lands: undefined, rows: [] },
-  ).rows;
-
-describe("the item the fold applies an entry to, stated by hand", () => {
-  // Item 5, of options A to C, superseded by 7 with the same options, or by 7 picking one of A and B, whose options differ.
-  const differing = fold(MODEL, [...boardEvents(Array.from({ length: ITEM_COUNT }, () => ({ state: "open", owner: "user" }))), decision({ response: PICK_ONE, supersedes: [5] })]);
-  const answer = (item: number, letters: readonly string[]): Written => event("resolve", "user", { item, args: { outcome: "answered", payload: { letters } } });
-  const appliedOn = (board: Board, entry: Written) => appliedItem(board, projected(board, [entry]), entry);
-
-  test("an answer on a superseded question goes to its head, accepted there or refused there as option", () => {
-    expect([appliedOn(OPEN_SUPERSEDED_BOARD, answer(5, ["B"])), appliedOn(OPEN_SUPERSEDED_BOARD, answer(5, ["D"]))]).toEqual([HEAD, HEAD]);
-  });
-
-  test("an answer refused as superseded, the head's options differing, stays on the question it names", () => {
-    expect([boardRefused(projected(differing, [answer(5, ["B"])])).at(-1)?.reason, appliedOn(differing, answer(5, ["B"]))]).toEqual(["superseded", 5]);
-  });
-
-  test("an answer refused as option on a question no other supersedes stays on it", () => {
-    expect(appliedOn(OPEN_SUPERSEDED_BOARD, answer(1, ["C"]))).toBe(1);
-  });
-
-  test("a note on a superseded question lands on its head before a reopen of the question in the draft, and on the question after it", () => {
-    const note: Written = { verb: "note", item: 5, by: "user", args: { words: "why?" } };
-
-    // Before 7.A the note lands on 7, as 7.A does; before the reopen on 7, where the reopen lands on 5; after it on 5, as 5.A does.
-    expect([noteRows(OPEN_SUPERSEDED_BOARD, "7.A\n5 reopen\n5.A\n", note), noteRows(OPEN_SUPERSEDED_BOARD, "5.A\n", note)]).toEqual([[0, 2], [0]]);
-  });
-
-  test("a row counts where any of its references lands on the item the note, put before the row, lands on", () => {
-    const note: Written = { verb: "note", item: HEAD, by: "user", args: { words: "why?" } };
-
-    expect(noteRows(OPEN_SUPERSEDED_BOARD, "\n1: keep, 5.A\n", note)).toEqual([1]);
-  });
-
-  test("a draft's rows go to the item each reference is applied to", () => {
-    expect([appliedRows(OPEN_SUPERSEDED_BOARD, "5.D\n1.C\n", HEAD), appliedRows(OPEN_SUPERSEDED_BOARD, "5.D\n1.C\n", 5), appliedRows(OPEN_SUPERSEDED_BOARD, "5.D\n1.C\n", 1)]).toEqual([
-      [0],
-      [],
-      [1],
-    ]);
-  });
-});
-
 /** Words that ask a question, which make the line a note. */
 const ASKING = fc.constantFrom("why?", "how would B work?", "and C?");
 
@@ -981,10 +895,32 @@ const HEAD_NOTE: fc.Arbitrary<NoteCase> = fc
     entry: { verb: "note", item: HEAD, by: "user", args: { words } },
   }));
 
-/** Every note's press the properties try: shared words or words that ask a question, on a board of each state or one with 7 superseding 5, and on 7 with an answer to 5 in the draft. */
+/**
+ * A draft on a board with 7 superseding 5 that holds a line of 7's, then a
+ * reopen of 5, then an answer to 5 on the reopen's line or a later one, with
+ * lines or none around them, and a note on 5 that asks a question: the
+ * fold applies the note to 7 before the reopen and to 5 after it, and takes
+ * it before the answer's line, the latest place it does where the lines
+ * around leave the board as it is.
+ */
+const REOPEN_NOTE: fc.Arbitrary<NoteCase> = fc
+  .tuple(SUPERSEDED_BOARD, fc.oneof(DRAFT, fc.constant("")), ASKING, fc.oneof(DRAFT, fc.constant("")), fc.boolean(), fc.oneof(DRAFT, fc.constant("")), ASKING)
+  .map(([board, before, theirs, between, sameLine, after, words]) => {
+    const reopen = partOf({ verb: "reopen", item: 5, by: "user" }).text;
+    const answer = partOf({ verb: "resolve", item: 5, by: "user", args: { outcome: "answered", payload: { letters: ["A"] } } }).text;
+
+    return {
+      board,
+      draft: [before, partOf({ verb: "note", item: HEAD, by: "user", args: { words: theirs } }).text, "\n", sameLine ? `${reopen}, ${answer}\n` : `${reopen}\n${between}${answer}\n`, after].join(""),
+      entry: { verb: "note", item: 5, by: "user", args: { words } },
+    };
+  });
+
+/** Every note's press the properties try: shared words or words that ask a question, on a board of each state or one with 7 superseding 5, on 7 with an answer to 5 in the draft, and on 5 with a reopen of 5 in the draft. */
 const NOTE_CASE: fc.Arbitrary<NoteCase> = fc.oneof(
   { weight: 3, arbitrary: fc.tuple(fc.oneof(BOARD, SUPERSEDED_BOARD), aimed(FENCED_DRAFT, fc.oneof(NOTING, ASKING_NOTE))).map(([board, [draft, entry]]) => ({ board, draft, entry })) },
   HEAD_NOTE,
+  REOPEN_NOTE,
 );
 
 /** What a reference is taken back by, as the fold decides it: what it does, an answer's letters, and the words of one with no letters and no control's word, a note or an answer in words. */
@@ -1157,21 +1093,15 @@ describe("a press, judged by the fold", () => {
     });
   });
 
-  test("of a note is refused only where the fold accepts it at no place in the draft, and goes at the latest of the lines of the references the fold applies to the item and the end it accepts it at", () => {
+  test("of a note goes at the latest place the fold accepts it and the draft reads it, the end or before a line, and is refused only where there is none", () => {
     fc.assert(
       fc.property(NOTE_CASE, ({ board, draft, entry }) => {
         const result = pressed(draft, entry, writingOn(board));
         const text = partOf(entry).text;
         const places = placesIn(draft);
-        const accepting = places.filter((at) => text !== "" && acceptsNoteIn(board, draft, putIn(draft, at, text), entry));
-        const theirs = new Set([...noteRows(board, draft, entry), places.length - 1]);
-        const at = "draft" in result ? places.findLast((each) => putIn(draft, each, text) === result.draft) : undefined;
+        const latest = places.findLast((at) => text !== "" && acceptsNoteIn(board, draft, putIn(draft, at, text), entry));
 
-        expect(
-          "draft" in result
-            ? at !== undefined && accepting.includes(at) && !accepting.some((later) => later > at && theirs.has(later))
-            : accepting.length === 0,
-        ).toBe(true);
+        expect("draft" in result ? result.draft : undefined).toBe(latest === undefined ? undefined : putIn(draft, latest, text));
       }),
       { numRuns: 600 },
     );
@@ -1219,8 +1149,28 @@ describe("a press, judged by the fold", () => {
     );
   });
 
-  test("reaches a note on a question written as a line that asks one, one on a superseded question's head put before a line of the question's, and a press of an answer its open question can't take refused, the fold refusing it alone as option and as picks", () => {
-    const notes = fc.sample(NOTE_CASE, SAMPLE).map(({ board, draft, entry }) => ({ draft, entry, result: pressed(draft, entry, writingOn(board)) }));
+  test("reaches a note on a question written as a line that asks one, one on a superseded question's head put before a line of the question's, one on the question after a reopen of it, one before a reopen past a line of the head's, and a press of an answer its open question can't take refused, the fold refusing it alone as option and as picks", () => {
+    const notes = fc.sample(NOTE_CASE, SAMPLE).map(({ board, draft, entry }) => ({ board, draft, entry, result: pressed(draft, entry, writingOn(board)) }));
+    // The place a written note went in its draft, before a row or at the end.
+    const placeOf = (draft: string, entry: Written, result: Pressed): number | undefined =>
+      "draft" in result ? placesIn(draft).findLast((at) => putIn(draft, at, partOf(entry).text) === result.draft) : undefined;
+    const reopens = (draft: string, item: number): readonly number[] =>
+      typedIn(draft).flatMap((each) => (each.entry.item === item && decided(tidy(each.entry)).verb === "reopen" ? [each.row] : []));
+    // A note on 5 put before a row, not at the end, after a row that reopens 5, so the fold applies it to 5, not 7.
+    const afterReopen = notes.some(({ draft, entry, result }) =>
+      ((at) => entry.item === 5 && at !== undefined && at < placesIn(draft).length - 1 && reopens(draft, 5).some((row) => row < at))(placeOf(draft, entry, result)),
+    );
+    // A note on 5 put before a row that reopens 5, past a row of 7's that the fold, applying the note to 7 there too, also takes it before:
+    // a writer that chose a line of the item the note lands on would put it before the row of 7's.
+    const beforeReopen = notes.some(({ board, draft, entry, result }) =>
+      ((at) =>
+        entry.item === 5 &&
+        at !== undefined &&
+        reopens(draft, 5).includes(at) &&
+        typedIn(draft).some((each) => each.row < at && each.entry.item === HEAD && acceptsNoteIn(board, draft, putIn(draft, each.row, partOf(entry).text), entry)))(
+        placeOf(draft, entry, result),
+      ),
+    );
     const asks = (entry: Written): boolean => (wordsIn(entry) ?? "").includes(GRAMMAR.question);
     // The note's line in the draft written, then a line of 5's references, which the fold applies to 7.
     const headBefore = notes.some(
@@ -1246,10 +1196,12 @@ describe("a press, judged by the fold", () => {
     expect({
       onQuestion: notes.some(({ entry, result }) => "draft" in result && kindOf(entry.item) === "question" && entry.item !== HEAD && asks(entry)),
       headBefore,
+      afterReopen,
+      beforeReopen,
       option: refusedFor("option"),
       picks: refusedFor("picks"),
       neverWritten: answers.filter((each) => each.reason !== undefined && "draft" in each.result),
-    }).toEqual({ onQuestion: true, headBefore: true, option: true, picks: true, neverWritten: [] });
+    }).toEqual({ onQuestion: true, headBefore: true, afterReopen: true, beforeReopen: true, option: true, picks: true, neverWritten: [] });
   });
 
   test("reaches each of its refusals but unplaced, which no place it writes at reaches, and the cases the properties turn on", () => {

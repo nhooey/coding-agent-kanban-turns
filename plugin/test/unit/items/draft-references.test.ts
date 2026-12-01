@@ -303,12 +303,22 @@ describe("pressed", () => {
     });
   });
 
-  test("writes the user's note on a superseded question before a line that reopens it, where the note lands on the head and no line of the head's takes it, nor the end", () => {
+  test("writes the user's note on a superseded question before a line that reopens it, where the note lands on the head and the end doesn't take it", () => {
     expect(pressed("12 reopen, 12.A\n", { verb: "note", item: 12, by: "user", args: { words: "why?" } }, supersededBy("any"))).toEqual({ draft: "12: why?\n12 reopen, 12.A\n" });
   });
 
-  test("writes the user's note before a line where a later reference, not the first, is one the fold applies to the item the note lands on", () => {
-    expect(pressed("\n1: keep, 12.A\n", { verb: "note", item: 15, by: "user", args: { words: "why?" } }, supersededBy("any"))).toEqual({ draft: "\n15: why?\n1: keep, 12.A\n" });
+  test("writes the user's note before the latest line the fold takes it before, whatever item that line's references are on", () => {
+    expect(pressed("15: why not?\n12 reopen, 12.A\n", { verb: "note", item: 12, by: "user", args: { words: "why?" } }, supersededBy("any"))).toEqual({
+      draft: "15: why not?\n12: why?\n12 reopen, 12.A\n",
+    });
+  });
+
+  test("writes the user's note before a line of a draft with no newline at its end, which stays with none", () => {
+    expect(pressed("12 reopen, 12.A", { verb: "note", item: 12, by: "user", args: { words: "why?" } }, supersededBy("any"))).toEqual({ draft: "12: why?\n12 reopen, 12.A" });
+  });
+
+  test("writes the user's note before a fenced code block left open at the end of a draft with no newline at its end, ending the draft in one", () => {
+    expect(pressed("Before\n```\nx", { verb: "note", item: 13, by: "user", args: { words: "why?" } }, QUESTION)).toEqual({ draft: "Before\n13: why?\n```\nx\n" });
   });
 
   test("refuses an answer its question can't take, a letter it doesn't offer or more than it picks, as unaccepted", () => {
@@ -543,6 +553,20 @@ describe("the writer's cost in the item's references", () => {
 
   test("withoutEvent's is linear", () => {
     const grew = growth((draft: string) => withoutEvent(draft, answer, QUESTION), drafts, 50, { repeats: 40, rounds: 5 });
+
+    expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
+    expect(grew).toBeLessThan(LINEAR_GROWTH.most);
+  });
+
+  // A note on item 13, which the fold accepts at the end and before every
+  // line: the press's cost grows linearly with the draft's lines, from 50
+  // to 200.
+  const note13 = { verb: "note", item: 13, by: "user", args: { words: "why?" } } as const;
+
+  test("a note's press is linear where the fold accepts the note before every line", () => {
+    expect(pressed(drafts(2), note13, QUESTION)).toEqual({ draft: `${drafts(2)}13: why?\n` });
+
+    const grew = growth((draft: string) => pressed(draft, note13, QUESTION), drafts, 50, { repeats: 10, rounds: 5 });
 
     expect(grew).toBeGreaterThan(LINEAR_GROWTH.least);
     expect(grew).toBeLessThan(LINEAR_GROWTH.most);
