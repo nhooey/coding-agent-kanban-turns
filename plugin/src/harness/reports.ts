@@ -1,8 +1,25 @@
 // Whether a report names a Waiting item, by the names an adapter read the
 // report to go by: the kanban skill's `report_names_item`, in TypeScript.
 // And a pseudo-XML reader, `elements`, which the Claude Code adapter reads
-// its reports' names with. No `$`, no I/O.
+// its reports' names with, over the tags the bundled HTML tokenizer,
+// htmlparser2's, reads. Its settings, each for a reason:
+//
+// - HTML mode, not XML: only an ASCII letter starts a tag, so `a < b` and
+//   `x <= 3` stay text, where XML mode would open a tag at `<=`.
+// - No raw-text elements: `isInForeignContext` answers yes, so the tags
+//   inside `<script>`, `<style>`, `<title>`, `<plaintext>` and the like are
+//   read as any other's, and a report naming one doesn't swallow the rest.
+// - No character reference decoded by the tokenizer: the text and the
+//   attributes' values are decoded by `entities`' `decodeXML`, the five XML
+//   names and numeric references, each ended by `;`, so `&copy` or `&para=`
+//   in a URL stays as written, where HTML's decoding makes it a symbol.
+// - `/>` ends an empty tag, `<a/>`, which holds nothing.
+//
+// The tree is built here, not by htmlparser2's parser, which finds an end
+// tag's element by a search of every open one. No `$`, no I/O.
 
+import { Tokenizer, decodeXML } from "../../vendor/htmlparser2/htmlparser2.js";
+import { Map as PersistentMap } from "../../vendor/immutable/immutable.js";
 import { escaped } from "../text/patterns.ts";
 import { SUBJECT_WORD, inClass } from "../protocol/rules.ts";
 import { SPEC } from "../protocol/spec.ts";
@@ -14,60 +31,14 @@ export type Element = Readonly<{
   text: string;
 }>;
 
-// A start tag with its attributes, or an end tag. Text, unlike XML, may hold
-// a bare `&` or `<`, so anything else is read as text.
-const TAG =
-  /<\/([a-zA-Z][^\s/>]*)\s*>|<([a-zA-Z][^\s/>]*)((?:\s+[^\s/>=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>/g;
-const ATTR =
-  /([^\s/>=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-const ENTITY = /&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|(amp|lt|gt|quot|apos));/g;
-const NAMED_ENTITIES: Readonly<Record<string, string>> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-};
-
-const REPLACEMENT_CHARACTER = "\u{FFFD}";
-const LAST_CODE_POINT = 0x10ffff;
-const FIRST_SURROGATE = 0xd800;
-const LAST_SURROGATE = 0xdfff;
-
 /**
- * The text a numeric character reference's digits name: the character
- * where they name a Unicode scalar value, and U+FFFD, the replacement
- * character, as HTML gives, where they name none: zero, a surrogate, or
- * past U+10FFFF, however many digits. `digits` is one or more digits of
- * `radix` and nothing else, as `ENTITY` captures them. Never throws.
+ * A tag of a pseudo-XML text: a start tag, with its attributes, lowercased
+ * names and decoded values, and whether it is written as an empty tag,
+ * `<a/>`; or an end tag. Each with its name, lowercased, and where it starts
+ * and ends in the text, the end one past its `>`.
  */
-export const numericReference = (digits: string, radix: 10 | 16): string => {
-  const point = parseInt(digits, radix);
-
-  return point > 0 &&
-    point <= LAST_CODE_POINT &&
-    !(point >= FIRST_SURROGATE && point <= LAST_SURROGATE)
-    ? String.fromCodePoint(point)
-    : REPLACEMENT_CHARACTER;
-};
-
-/** The text with its character references made characters. */
-const unescaped = (text: string): string =>
-  text.replace(ENTITY, (_, dec?: string, hex?: string, name?: string) =>
-    dec !== undefined
-      ? numericReference(dec, 10)
-      : hex !== undefined
-        ? numericReference(hex, 16)
-        : (NAMED_ENTITIES[name ?? ""] ?? ""),
-  );
-
-const attrsOf = (text: string): Readonly<Record<string, string>> =>
-  Object.fromEntries(
-    [...text.matchAll(ATTR)].map((m) => [
-      (m[1] ?? "").toLowerCase(),
-      unescaped(m[2] ?? m[3] ?? m[4] ?? ""),
-    ]),
-  );
+export type Tag = Readonly<{ name: string; start: number; end: number }> &
+  (Readonly<{ kind: "start"; attrs: Element["attrs"]; empty: boolean }> | Readonly<{ kind: "end" }>);
 
 /**
  * What a one-pass parse keeps: each new entry put on top, in constant time,
@@ -86,11 +57,133 @@ function* nodes<T>(stack: Stack<T>): Generator<NonNullable<Stack<T>>> {
 const bottomFirst = <T>(stack: Stack<T>): readonly T[] =>
   [...nodes(stack)].map((node) => node.top).toReversed();
 
+/** The stack with `top` put on it. */
+const pushed = <T>(stack: Stack<T>, top: T): Stack<T> => ({ top, below: stack });
+
+/**
+ * What the tokenizer reads of a tag, in its order: a start tag's name, each
+ * attribute's name, the runs of its value and its end, and the start tag's
+ * end, at one past its `>`; or an end tag's name. Each piece by where it
+ * starts and ends in the text.
+ */
+type TagEvent =
+  | Readonly<{ on: "open" | "name" | "data" | "close"; start: number; end: number }>
+  | Readonly<{ on: "attribute" }>
+  | Readonly<{ on: "start"; end: number; empty: boolean }>;
+
+/**
+ * Each piece of a tag the tokenizer reads in `text`, in order, under the
+ * settings the header gives. The tokenizer calls back for each piece, and
+ * the one array the calls add to is made and left here.
+ */
+const tagEvents = (text: string): readonly TagEvent[] => {
+  const events: TagEvent[] = [];
+  const add = (event: TagEvent): void => {
+    events.push(event);
+  };
+  const none = (): void => undefined;
+  const tokenizer = new Tokenizer(
+    { xmlMode: false, decodeEntities: false, recognizeSelfClosing: true },
+    {
+      onopentagname: (start, end) => add({ on: "open", start, end }),
+      onattribname: (start, end) => add({ on: "name", start, end }),
+      onattribdata: (start, end) => add({ on: "data", start, end }),
+      onattribend: () => add({ on: "attribute" }),
+      onopentagend: (at) => add({ on: "start", end: at + 1, empty: false }),
+      onselfclosingtag: (at) => add({ on: "start", end: at + 1, empty: true }),
+      onclosetag: (start, end) => add({ on: "close", start, end }),
+      onattribentity: none,
+      oncdata: none,
+      oncomment: none,
+      ondeclaration: none,
+      onend: none,
+      onprocessinginstruction: none,
+      ontext: none,
+      ontextentity: none,
+      isInForeignContext: () => true,
+    },
+  );
+  tokenizer.write(text);
+  tokenizer.end();
+
+  return events;
+};
+
+/** The tags read so far, and the start tag and the attribute being read, each with what it holds so far, the latest on top. */
+type Reading = Readonly<{
+  tags: Stack<Tag>;
+  start?: Readonly<{ name: string; at: number; attrs: Stack<readonly [string, string]> }>;
+  attribute?: Readonly<{ name: string; data: Stack<string> }>;
+}>;
+
+/** Where an end tag whose name ends at `end` ends: one past the next `>`, which the tokenizer skips to; the text's end where none is. */
+const endTagEnd = (text: string, end: number): number => {
+  const at = text.indexOf(">", end);
+
+  return at < 0 ? text.length : at + 1;
+};
+
+/** The reading with the tag event `event` of `text` read. */
+const withEvent = (text: string, reading: Reading, event: TagEvent): Reading => {
+  const { start, attribute } = reading;
+
+  return event.on === "open"
+    ? { tags: reading.tags, start: { name: text.slice(event.start, event.end).toLowerCase(), at: event.start - 1, attrs: undefined } }
+    : event.on === "name"
+      ? { ...reading, attribute: { name: text.slice(event.start, event.end).toLowerCase(), data: undefined } }
+      : event.on === "data"
+        ? { ...reading, ...(attribute === undefined ? {} : { attribute: { ...attribute, data: pushed(attribute.data, text.slice(event.start, event.end)) } }) }
+        : event.on === "attribute"
+          ? {
+              tags: reading.tags,
+              ...(start === undefined
+                ? {}
+                : {
+                    start:
+                      attribute === undefined
+                        ? start
+                        : { ...start, attrs: pushed(start.attrs, [attribute.name, decodeXML(bottomFirst(attribute.data).join(""))] as const) },
+                  }),
+            }
+          : event.on === "start"
+            ? {
+                tags:
+                  start === undefined
+                    ? reading.tags
+                    : pushed(reading.tags, {
+                        kind: "start",
+                        name: start.name,
+                        attrs: Object.fromEntries(bottomFirst(start.attrs)),
+                        empty: event.empty,
+                        start: start.at,
+                        end: event.end,
+                      }),
+              }
+            : {
+                tags: pushed(reading.tags, {
+                  kind: "end",
+                  name: text.slice(event.start, event.end).toLowerCase(),
+                  start: event.start - 2,
+                  end: endTagEnd(text, event.end),
+                }),
+              };
+};
+
+/**
+ * Each tag of a pseudo-XML text, in order, as the bundled HTML tokenizer
+ * reads it, `tagEvents` says how. A start tag that no `>` ends, at the
+ * text's end, is none, and none is read inside a comment, a CDATA section,
+ * a declaration or a processing instruction, which HTML reads as a comment
+ * to its first `>`: `<?pi <a> ?>` holds no tag.
+ */
+export const tagsOf = (text: string): readonly Tag[] =>
+  bottomFirst(tagEvents(text).reduce<Reading>((reading, event) => withEvent(text, reading, event), { tags: undefined }).tags);
+
 /** An element of a pseudo-XML text with its depth: how many elements were open round it, 0 at the top. */
 export type Nested = Element & Readonly<{ depth: number }>;
 
-/** An element opened: its place among the elements, its tag, and its depth. */
-type Opened = Readonly<{ at: number; tag: string; depth: number }>;
+/** An element opened: its place among the elements, its tag's id, and its depth. */
+type Opened = Readonly<{ at: number; id: number; depth: number }>;
 
 type Parse = Readonly<{
   /** Every element opened, each with its tag, attributes and depth, the latest on top. */
@@ -98,6 +191,12 @@ type Parse = Readonly<{
   count: number;
   /** The elements still open, the innermost on top. */
   open: Stack<Opened>;
+  /**
+   * The depths of the open elements of each tag, the innermost on top, by
+   * the tag's id, as `namesNumbered` gives it, so an end tag finds its
+   * element without a search.
+   */
+  depths: PersistentMap<number, Stack<number>>;
   /** Each piece of text, with the element whose own text it is, the latest on top. */
   parts: Stack<Readonly<{ at: number; data: string }>>;
 }>;
@@ -111,43 +210,56 @@ const withData = (state: Parse, data: string): Parse =>
         parts: { top: { at: state.open.top.at, data }, below: state.parts },
       };
 
-/** The first node from the top whose entry `isIt`, read no further down than it. */
-const nodeWhere = <T>(
-  stack: Stack<T>,
-  isIt: (entry: T) => boolean,
-): NonNullable<Stack<T>> | undefined => {
-  for (const node of nodes(stack)) {
-    if (isIt(node.top)) {
-      return node;
-    }
-  }
+/** The parse with its innermost open element closed. */
+const withInnermostClosed = (state: Parse): Parse => {
+  const innermost = state.open?.top;
+  const below = innermost === undefined ? undefined : state.depths.get(innermost.id)?.below;
 
-  return undefined;
+  return innermost === undefined
+    ? state
+    : {
+        ...state,
+        open: state.open?.below,
+        depths: below === undefined ? state.depths.remove(innermost.id) : state.depths.set(innermost.id, below),
+      };
 };
 
-/** The open elements once the innermost open one tagged `tag` closes, with every one inside it; as they are when none is open. */
-const closing = (open: Stack<Opened>, tag: string): Stack<Opened> => {
-  const match = nodeWhere(open, (opened) => opened.tag === tag);
+/** The parse once the innermost open element of the tag whose id is `id` closes, with every one inside it, each closing once; as it is when none is open. */
+const closing = (state: Parse, id: number): Parse => {
+  const depth = state.depths.get(id)?.top;
 
-  return match === undefined ? open : match.below;
+  return depth === undefined || state.open === undefined
+    ? state
+    : Array.from({ length: state.open.top.depth - depth + 1 }).reduce<Parse>(withInnermostClosed, state);
 };
 
-const withTag = (state: Parse, m: RegExpMatchArray): Parse => {
-  const closed = m[1]?.toLowerCase();
-  const tag = (m[2] ?? "").toLowerCase();
+/** The parse with a start tag's element opened, its tag's id `id`, and left open unless it is an empty tag. */
+const opening = (state: Parse, tag: Tag & Readonly<{ kind: "start" }>, id: number): Parse => {
   const depth = state.open === undefined ? 0 : state.open.top.depth + 1;
 
-  return closed !== undefined
-    ? { ...state, open: closing(state.open, closed) }
-    : {
-        found: { top: { tag, attrs: attrsOf(m[3] ?? ""), depth }, below: state.found },
-        count: state.count + 1,
-        open:
-          m[4] === "/"
-            ? state.open
-            : { top: { at: state.count, tag, depth }, below: state.open },
-        parts: state.parts,
-      };
+  return {
+    found: pushed(state.found, { tag: tag.name, attrs: tag.attrs, depth }),
+    count: state.count + 1,
+    open: tag.empty ? state.open : pushed(state.open, { at: state.count, id, depth }),
+    depths: tag.empty ? state.depths : state.depths.set(id, pushed(state.depths.get(id), depth)),
+    parts: state.parts,
+  };
+};
+
+const withTag = (state: Parse, tag: Tag, id: number): Parse =>
+  tag.kind === "start" ? opening(state, tag, id) : closing(state, id);
+
+/**
+ * Each name's id: one number for equal names and distinct ones for
+ * distinct names, counted from 0 in the order the names first come. The
+ * ids are found by a native map, made once and only read after, so the
+ * persistent map is keyed by small integers, each its own hash, and never
+ * by a name, whose base-31 hash a report could make collide with others'.
+ */
+export const namesNumbered = (names: readonly string[]): readonly number[] => {
+  const ids: ReadonlyMap<string, number> = new Map([...new Set(names)].map((name, id) => [name, id]));
+
+  return names.map((name) => ids.get(name) ?? -1);
 };
 
 /** Each element's own text, by its place: its pieces joined, in order. */
@@ -177,20 +289,19 @@ export const elements = (text: string): readonly Element[] =>
  * trimmed, and its depth, so a reader can tell an element's own children
  * from what they hold: an element left open holds what follows it, and an
  * end tag closes the innermost open element of its tag, with every one
- * inside it.
+ * inside it. The elements are the tags `tagsOf` reads; all between two
+ * tags is text, a comment's or a CDATA section's included, with its XML
+ * character references decoded.
  */
 export const nestedElements = (text: string): readonly Nested[] => {
-  const tags = [...text.matchAll(TAG)];
-  const ends = tags.map((m) => (m.index ?? 0) + m[0].length);
-  const parsed = tags.reduce(
-    (state, m, n) =>
-      withTag(
-        withData(state, unescaped(text.slice(ends[n - 1] ?? 0, m.index ?? 0))),
-        m,
-      ),
-    { found: undefined, count: 0, open: undefined, parts: undefined } as Parse,
+  const tags = tagsOf(text);
+  const ids = namesNumbered(tags.map((tag) => tag.name));
+  const parsed = tags.reduce<Parse>(
+    (state, tag, n) =>
+      withTag(withData(state, decodeXML(text.slice(tags[n - 1]?.end ?? 0, tag.start))), tag, ids[n] ?? -1),
+    { found: undefined, count: 0, open: undefined, depths: PersistentMap(), parts: undefined },
   );
-  const done = withData(parsed, unescaped(text.slice(ends.at(-1) ?? 0)));
+  const done = withData(parsed, decodeXML(text.slice(tags.at(-1)?.end ?? 0)));
   const texts = ownTexts(bottomFirst(done.parts));
 
   return bottomFirst(done.found).map(({ tag, attrs, depth }, at) => ({

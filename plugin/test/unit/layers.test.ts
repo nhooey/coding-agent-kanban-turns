@@ -20,15 +20,16 @@ const FIXTURES = join(PLUGIN, "test", "fixtures", "layers");
 const LAYERS = ["artefacts", "config", "harness", "items", "json", "protocol", "text", "views"];
 
 // The bundled libraries' folders in vendor/.
-const VENDOR = ["vendor/immutable", "vendor/yaml"];
+const VENDOR = ["vendor/htmlparser2", "vendor/immutable", "vendor/yaml"];
 
 // What each of the core's folders may import of the others, as the node's
-// layer table says; config/ alone imports the YAML parser, and items/
-// alone the persistent collections, of the bundled libraries in vendor/.
+// layer table says; of the bundled libraries in vendor/, config/ alone
+// imports the YAML parser, harness/ alone the HTML tokenizer, and items/
+// and harness/ the persistent collections.
 const SUPPORT = ["config", "text", "json"];
 const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   protocol: ["protocol", ...SUPPORT],
-  harness: ["harness", "protocol", ...SUPPORT],
+  harness: ["harness", "protocol", ...SUPPORT, "vendor/htmlparser2", "vendor/immutable"],
   artefacts: ["artefacts", "protocol", ...SUPPORT],
   items: ["items", "harness", "artefacts", "protocol", ...SUPPORT, "vendor/immutable"],
   views: LAYERS,
@@ -154,6 +155,14 @@ describe("the dependency check's rules", () => {
     expect(found).toContainEqual(["not-in-allowed", "src/config/wrong.ts", "vendor/immutable/leaf.js"]);
     expect(found).not.toContainEqual(["not-in-allowed", "src/items/right.ts", "vendor/immutable/leaf.js"]);
     expect(found).not.toContainEqual(["not-in-allowed", "src/config/right.ts", "vendor/yaml/leaf.js"]);
+  });
+
+  test("refuse the HTML tokenizer to every folder but harness/, and let harness/ the persistent collections", async () => {
+    const found = await fixtureViolations();
+
+    expect(LAYERS.filter((layer) => !found.some(([, from, to]) => from === `src/${layer}/wrong.ts` && to === "vendor/htmlparser2/leaf.js"))).toEqual(["harness"]);
+    expect(found).not.toContainEqual(["not-in-allowed", "src/harness/right.ts", "vendor/htmlparser2/leaf.js"]);
+    expect(found).not.toContainEqual(["not-in-allowed", "src/harness/right.ts", "vendor/immutable/leaf.js"]);
   });
 });
 

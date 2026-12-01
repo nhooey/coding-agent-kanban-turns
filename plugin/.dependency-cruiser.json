@@ -6,9 +6,9 @@
       "to": { "path": "^(src/(protocol|config|text|json)/|types/)" }
     },
     {
-      "comment": "harness/: the neutral turns, the adapter that builds them and the harness's entities; imports protocol/",
+      "comment": "harness/: the neutral turns, the adapter that builds them, reading reports by the bundled HTML tokenizer in vendor/htmlparser2/, and the harness's entities; imports protocol/, and of vendor/ the HTML tokenizer and the persistent collections",
       "from": { "path": "^src/harness/" },
-      "to": { "path": "^(src/(harness|protocol|config|text|json)/|types/)" }
+      "to": { "path": "^(src/(harness|protocol|config|text|json)/|types/|vendor/(htmlparser2|immutable)/)" }
     },
     {
       "comment": "artefacts/: what lives outside the session and how its status is read; imports protocol/",

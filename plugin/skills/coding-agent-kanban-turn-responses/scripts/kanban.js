@@ -530,8 +530,8 @@ var NodeBase = class {
     };
     const res = toJS(this, "", ctx);
     if (typeof onAnchor === "function")
-      for (const { count, res: res2 } of ctx.anchors.values())
-        onAnchor(res2, count);
+      for (const { count: count2, res: res2 } of ctx.anchors.values())
+        onAnchor(res2, count2);
     return typeof reviver === "function" ? applyReviver(reviver, { "": res }, "", res) : res;
   }
 };
@@ -626,13 +626,13 @@ function getAliasCount(doc, node, anchors) {
     const anchor = anchors && source && anchors.get(source);
     return anchor ? anchor.count * anchor.aliasCount : 0;
   } else if (isCollection(node)) {
-    let count = 0;
+    let count2 = 0;
     for (const item of node.items) {
       const c = getAliasCount(doc, item, anchors);
-      if (c > count)
-        count = c;
+      if (c > count2)
+        count2 = c;
     }
-    return count;
+    return count2;
   } else if (isPair(node)) {
     const kc = getAliasCount(doc, node.key, anchors);
     const vc = getAliasCount(doc, node.value, anchors);
@@ -675,9 +675,9 @@ function createNode(value, tagName, ctx) {
   if (isNode(value))
     return value;
   if (isPair(value)) {
-    const map2 = ctx.schema[MAP].createNode?.(ctx.schema, null, ctx);
-    map2.items.push(value);
-    return map2;
+    const map22 = ctx.schema[MAP].createNode?.(ctx.schema, null, ctx);
+    map22.items.push(value);
+    return map22;
   }
   if (value instanceof String || value instanceof Number || value instanceof Boolean || typeof BigInt !== "undefined" && value instanceof BigInt) {
     value = value.valueOf();
@@ -778,14 +778,14 @@ var Collection = class extends NodeBase {
     if (isEmptyPath(path))
       this.add(value);
     else {
-      const [key, ...rest] = path;
+      const [key, ...rest2] = path;
       const node = this.get(key, true);
       if (isCollection(node))
-        node.addIn(rest, value);
+        node.addIn(rest2, value);
       else if (node === void 0 && this.schema)
-        this.set(key, collectionFromPath(this.schema, rest, value));
+        this.set(key, collectionFromPath(this.schema, rest2, value));
       else
-        throw new Error(`Expected YAML collection at ${key}. Remaining path: ${rest}`);
+        throw new Error(`Expected YAML collection at ${key}. Remaining path: ${rest2}`);
     }
   }
   /**
@@ -793,14 +793,14 @@ var Collection = class extends NodeBase {
    * @returns `true` if the item was found and removed.
    */
   deleteIn(path) {
-    const [key, ...rest] = path;
-    if (rest.length === 0)
+    const [key, ...rest2] = path;
+    if (rest2.length === 0)
       return this.delete(key);
     const node = this.get(key, true);
     if (isCollection(node))
-      return node.deleteIn(rest);
+      return node.deleteIn(rest2);
     else
-      throw new Error(`Expected YAML collection at ${key}. Remaining path: ${rest}`);
+      throw new Error(`Expected YAML collection at ${key}. Remaining path: ${rest2}`);
   }
   /**
    * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -808,12 +808,12 @@ var Collection = class extends NodeBase {
    * `true` (collections are always returned intact).
    */
   getIn(path, keepScalar) {
-    const [key, ...rest] = path;
+    const [key, ...rest2] = path;
     const node = this.get(key, true);
-    if (rest.length === 0)
+    if (rest2.length === 0)
       return !keepScalar && isScalar(node) ? node.value : node;
     else
-      return isCollection(node) ? node.getIn(rest, keepScalar) : void 0;
+      return isCollection(node) ? node.getIn(rest2, keepScalar) : void 0;
   }
   hasAllNullValues(allowScalar) {
     return this.items.every((node) => {
@@ -827,28 +827,28 @@ var Collection = class extends NodeBase {
    * Checks if the collection includes a value with the key `key`.
    */
   hasIn(path) {
-    const [key, ...rest] = path;
-    if (rest.length === 0)
+    const [key, ...rest2] = path;
+    if (rest2.length === 0)
       return this.has(key);
     const node = this.get(key, true);
-    return isCollection(node) ? node.hasIn(rest) : false;
+    return isCollection(node) ? node.hasIn(rest2) : false;
   }
   /**
    * Sets a value in this collection. For `!!set`, `value` needs to be a
    * boolean to add/remove the item from the set.
    */
   setIn(path, value) {
-    const [key, ...rest] = path;
-    if (rest.length === 0) {
+    const [key, ...rest2] = path;
+    if (rest2.length === 0) {
       this.set(key, value);
     } else {
       const node = this.get(key, true);
       if (isCollection(node))
-        node.setIn(rest, value);
+        node.setIn(rest2, value);
       else if (node === void 0 && this.schema)
-        this.set(key, collectionFromPath(this.schema, rest, value));
+        this.set(key, collectionFromPath(this.schema, rest2, value));
       else
-        throw new Error(`Expected YAML collection at ${key}. Remaining path: ${rest}`);
+        throw new Error(`Expected YAML collection at ${key}. Remaining path: ${rest2}`);
     }
   }
 };
@@ -1506,30 +1506,30 @@ var merge = {
   stringify: () => MERGE_KEY
 };
 var isMergeKey = (ctx, key) => (merge.identify(key) || isScalar(key) && (!key.type || key.type === Scalar.PLAIN) && merge.identify(key.value)) && ctx?.doc.schema.tags.some((tag) => tag.tag === merge.tag && tag.default);
-function addMergeToJSMap(ctx, map2, value) {
+function addMergeToJSMap(ctx, map22, value) {
   const source = resolveAliasValue(ctx, value);
   if (isSeq(source))
     for (const it of source.items)
-      mergeValue(ctx, map2, it);
+      mergeValue(ctx, map22, it);
   else if (Array.isArray(source))
     for (const it of source)
-      mergeValue(ctx, map2, it);
+      mergeValue(ctx, map22, it);
   else
-    mergeValue(ctx, map2, source);
+    mergeValue(ctx, map22, source);
 }
-function mergeValue(ctx, map2, value) {
+function mergeValue(ctx, map22, value) {
   const source = resolveAliasValue(ctx, value);
   if (!isMap(source))
     throw new Error("Merge sources must be maps or map aliases");
   const srcMap = source.toJSON(null, ctx, Map);
   for (const [key, value2] of srcMap) {
-    if (map2 instanceof Map) {
-      if (!map2.has(key))
-        map2.set(key, value2);
-    } else if (map2 instanceof Set) {
-      map2.add(key);
-    } else if (!Object.prototype.hasOwnProperty.call(map2, key)) {
-      Object.defineProperty(map2, key, {
+    if (map22 instanceof Map) {
+      if (!map22.has(key))
+        map22.set(key, value2);
+    } else if (map22 instanceof Set) {
+      map22.add(key);
+    } else if (!Object.prototype.hasOwnProperty.call(map22, key)) {
+      Object.defineProperty(map22, key, {
         value: value2,
         writable: true,
         enumerable: true,
@@ -1537,37 +1537,37 @@ function mergeValue(ctx, map2, value) {
       });
     }
   }
-  return map2;
+  return map22;
 }
 function resolveAliasValue(ctx, value) {
   return ctx && isAlias(value) ? value.resolve(ctx.doc, ctx) : value;
 }
-function addPairToJSMap(ctx, map2, { key, value }) {
+function addPairToJSMap(ctx, map22, { key, value }) {
   if (isNode(key) && key.addToJSMap)
-    key.addToJSMap(ctx, map2, value);
+    key.addToJSMap(ctx, map22, value);
   else if (isMergeKey(ctx, key))
-    addMergeToJSMap(ctx, map2, value);
+    addMergeToJSMap(ctx, map22, value);
   else {
     const jsKey = toJS(key, "", ctx);
-    if (map2 instanceof Map) {
-      map2.set(jsKey, toJS(value, jsKey, ctx));
-    } else if (map2 instanceof Set) {
-      map2.add(jsKey);
+    if (map22 instanceof Map) {
+      map22.set(jsKey, toJS(value, jsKey, ctx));
+    } else if (map22 instanceof Set) {
+      map22.add(jsKey);
     } else {
       const stringKey = stringifyKey(key, jsKey, ctx);
       const jsValue = toJS(value, stringKey, ctx);
-      if (stringKey in map2)
-        Object.defineProperty(map2, stringKey, {
+      if (stringKey in map22)
+        Object.defineProperty(map22, stringKey, {
           value: jsValue,
           writable: true,
           enumerable: true,
           configurable: true
         });
       else
-        map2[stringKey] = jsValue;
+        map22[stringKey] = jsValue;
     }
   }
-  return map2;
+  return map22;
 }
 function stringifyKey(key, jsKey, ctx) {
   if (jsKey === null)
@@ -1786,14 +1786,14 @@ var YAMLMap = class extends Collection {
    */
   static from(schema4, obj, ctx) {
     const { keepUndefined, replacer } = ctx;
-    const map2 = new this(schema4);
+    const map22 = new this(schema4);
     const add = (key, value) => {
       if (typeof replacer === "function")
         value = replacer.call(obj, key, value);
       else if (Array.isArray(replacer) && !replacer.includes(key))
         return;
       if (value !== void 0 || keepUndefined)
-        map2.items.push(createPair(key, value, ctx));
+        map22.items.push(createPair(key, value, ctx));
     };
     if (obj instanceof Map) {
       for (const [key, value] of obj)
@@ -1803,9 +1803,9 @@ var YAMLMap = class extends Collection {
         add(key, obj[key]);
     }
     if (typeof schema4.sortMapEntries === "function") {
-      map2.items.sort(schema4.sortMapEntries);
+      map22.items.sort(schema4.sortMapEntries);
     }
-    return map2;
+    return map22;
   }
   /**
    * Adds a value to the collection.
@@ -1864,12 +1864,12 @@ var YAMLMap = class extends Collection {
    * @returns Instance of Type, Map, or Object
    */
   toJSON(_, ctx, Type) {
-    const map2 = Type ? new Type() : ctx?.mapAsMap ? /* @__PURE__ */ new Map() : {};
+    const map22 = Type ? new Type() : ctx?.mapAsMap ? /* @__PURE__ */ new Map() : {};
     if (ctx?.onCreate)
-      ctx.onCreate(map2);
+      ctx.onCreate(map22);
     for (const item of this.items)
-      addPairToJSMap(ctx, map2, item);
-    return map2;
+      addPairToJSMap(ctx, map22, item);
+    return map22;
   }
   toString(ctx, onComment, onChompKeep) {
     if (!ctx)
@@ -1894,10 +1894,10 @@ var map = {
   default: true,
   nodeClass: YAMLMap,
   tag: "tag:yaml.org,2002:map",
-  resolve(map2, onError) {
-    if (!isMap(map2))
+  resolve(map22, onError) {
+    if (!isMap(map22))
       onError("Expected a mapping for this tag");
-    return map2;
+    return map22;
   },
   createNode: (schema4, obj, ctx) => YAMLMap.from(schema4, obj, ctx)
 };
@@ -2299,12 +2299,12 @@ function createPairs(schema4, iterable, ctx) {
         } else
           throw new TypeError(`Expected [key, value] tuple: ${it}`);
       } else if (it && it instanceof Object) {
-        const keys = Object.keys(it);
-        if (keys.length === 1) {
-          key = keys[0];
+        const keys2 = Object.keys(it);
+        if (keys2.length === 1) {
+          key = keys2[0];
           value = it[key];
         } else {
-          throw new TypeError(`Expected tuple with one key, not ${keys.length} keys`);
+          throw new TypeError(`Expected tuple with one key, not ${keys2.length} keys`);
         }
       } else {
         key = it;
@@ -2337,9 +2337,9 @@ var YAMLOMap = class _YAMLOMap extends YAMLSeq {
   toJSON(_, ctx) {
     if (!ctx)
       return super.toJSON(_);
-    const map2 = /* @__PURE__ */ new Map();
+    const map22 = /* @__PURE__ */ new Map();
     if (ctx?.onCreate)
-      ctx.onCreate(map2);
+      ctx.onCreate(map22);
     for (const pair of this.items) {
       let key, value;
       if (isPair(pair)) {
@@ -2348,11 +2348,11 @@ var YAMLOMap = class _YAMLOMap extends YAMLSeq {
       } else {
         key = toJS(pair, "", ctx);
       }
-      if (map2.has(key))
+      if (map22.has(key))
         throw new Error("Ordered maps must not include duplicate keys");
-      map2.set(key, value);
+      map22.set(key, value);
     }
-    return map2;
+    return map22;
   }
   static from(schema4, iterable, ctx) {
     const pairs2 = createPairs(schema4, iterable, ctx);
@@ -2558,14 +2558,14 @@ var YAMLSet = class _YAMLSet extends YAMLMap {
   }
   static from(schema4, iterable, ctx) {
     const { replacer } = ctx;
-    const set2 = new this(schema4);
+    const set23 = new this(schema4);
     if (iterable && Symbol.iterator in Object(iterable))
       for (let value of iterable) {
         if (typeof replacer === "function")
           value = replacer.call(iterable, value, value);
-        set2.items.push(createPair(value, null, ctx));
+        set23.items.push(createPair(value, null, ctx));
       }
-    return set2;
+    return set23;
   }
 };
 YAMLSet.tag = "tag:yaml.org,2002:set";
@@ -2576,15 +2576,15 @@ var set = {
   default: false,
   tag: "tag:yaml.org,2002:set",
   createNode: (schema4, iterable, ctx) => YAMLSet.from(schema4, iterable, ctx),
-  resolve(map2, onError) {
-    if (isMap(map2)) {
-      if (map2.hasAllNullValues(true))
-        return Object.assign(new YAMLSet(), map2);
+  resolve(map22, onError) {
+    if (isMap(map22)) {
+      if (map22.hasAllNullValues(true))
+        return Object.assign(new YAMLSet(), map22);
       else
         onError("Set items must all have null values");
     } else
       onError("Expected a mapping for this tag");
-    return map2;
+    return map22;
   }
 };
 function parseSexagesimal(str, asBigInt) {
@@ -2732,8 +2732,8 @@ function getTags(customTags, schemaName, addMergeTag) {
     if (Array.isArray(customTags))
       tags = [];
     else {
-      const keys = Array.from(schemas.keys()).filter((key) => key !== "yaml11").map((key) => JSON.stringify(key)).join(", ");
-      throw new Error(`Unknown schema "${schemaName}"; use one of ${keys} or define customTags array`);
+      const keys2 = Array.from(schemas.keys()).filter((key) => key !== "yaml11").map((key) => JSON.stringify(key)).join(", ");
+      throw new Error(`Unknown schema "${schemaName}"; use one of ${keys2} or define customTags array`);
     }
   }
   if (Array.isArray(customTags)) {
@@ -2748,8 +2748,8 @@ function getTags(customTags, schemaName, addMergeTag) {
     const tagObj = typeof tag === "string" ? tagsByName[tag] : tag;
     if (!tagObj) {
       const tagName = JSON.stringify(tag);
-      const keys = Object.keys(tagsByName).map((key) => JSON.stringify(key)).join(", ");
-      throw new Error(`Unknown custom tag ${tagName}; use one of ${keys}`);
+      const keys2 = Object.keys(tagsByName).map((key) => JSON.stringify(key)).join(", ");
+      throw new Error(`Unknown custom tag ${tagName}; use one of ${keys2}`);
     }
     if (!tags2.includes(tagObj))
       tags2.push(tagObj);
@@ -3105,8 +3105,8 @@ var Document = class _Document {
     };
     const res = toJS(this.contents, jsonArg ?? "", ctx);
     if (typeof onAnchor === "function")
-      for (const { count, res: res2 } of ctx.anchors.values())
-        onAnchor(res2, count);
+      for (const { count: count2, res: res2 } of ctx.anchors.values())
+        onAnchor(res2, count2);
     return typeof reviver === "function" ? applyReviver(reviver, { "": res }, "", res) : res;
   }
   /**
@@ -3175,12 +3175,12 @@ var prettifyError = (src, lc) => (error) => {
     lineStr = prev + lineStr;
   }
   if (/[^ ]/.test(lineStr)) {
-    let count = 1;
+    let count2 = 1;
     const end = error.linePos[1];
     if (end?.line === line && end.col > col) {
-      count = Math.max(1, Math.min(end.col - col, 80 - ci));
+      count2 = Math.max(1, Math.min(end.col - col, 80 - ci));
     }
-    const pointer = " ".repeat(ci) + "^".repeat(count);
+    const pointer = " ".repeat(ci) + "^".repeat(count2);
     error.message += `:
 
 ${lineStr}
@@ -3294,8 +3294,8 @@ function resolveProps(tokens, { flow, indicator, next, offset, onError, parentIn
         hasSpace = false;
     }
   }
-  const last = tokens[tokens.length - 1];
-  const end = last ? last.offset + last.source.length : offset;
+  const last3 = tokens[tokens.length - 1];
+  const end = last3 ? last3.offset + last3.source.length : offset;
   if (reqSpace && next && next.type !== "space" && next.type !== "newline" && next.type !== "comma" && (next.type !== "scalar" || next.source !== "")) {
     onError(next.offset, "MISSING_CHAR", "Tags and anchors must be separated from the next token by white space");
   }
@@ -3367,7 +3367,7 @@ function mapIncludes(ctx, items, search) {
 var startColMsg = "All mapping items must start at the same column";
 function resolveBlockMap({ composeNode: composeNode2, composeEmptyNode: composeEmptyNode2 }, ctx, bm, onError, tag) {
   const NodeClass = tag?.nodeClass ?? YAMLMap;
-  const map2 = new NodeClass(ctx.schema);
+  const map22 = new NodeClass(ctx.schema);
   if (ctx.atRoot)
     ctx.atRoot = false;
   let offset = bm.offset;
@@ -3393,10 +3393,10 @@ function resolveBlockMap({ composeNode: composeNode2, composeEmptyNode: composeE
       if (!keyProps.anchor && !keyProps.tag && !sep) {
         commentEnd = keyProps.end;
         if (keyProps.comment) {
-          if (map2.comment)
-            map2.comment += "\n" + keyProps.comment;
+          if (map22.comment)
+            map22.comment += "\n" + keyProps.comment;
           else
-            map2.comment = keyProps.comment;
+            map22.comment = keyProps.comment;
         }
         continue;
       }
@@ -3412,7 +3412,7 @@ function resolveBlockMap({ composeNode: composeNode2, composeEmptyNode: composeE
     if (ctx.schema.compat)
       flowIndentCheck(bm.indent, key, onError);
     ctx.atKey = false;
-    if (mapIncludes(ctx, map2.items, keyNode))
+    if (mapIncludes(ctx, map22.items, keyNode))
       onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
     const valueProps = resolveProps(sep ?? [], {
       indicator: "map-value-ind",
@@ -3437,7 +3437,7 @@ function resolveBlockMap({ composeNode: composeNode2, composeEmptyNode: composeE
       const pair = new Pair(keyNode, valueNode);
       if (ctx.options.keepSourceTokens)
         pair.srcToken = collItem;
-      map2.items.push(pair);
+      map22.items.push(pair);
     } else {
       if (implicitKey)
         onError(keyNode.range, "MISSING_CHAR", "Implicit map keys need to be followed by map values");
@@ -3450,13 +3450,13 @@ function resolveBlockMap({ composeNode: composeNode2, composeEmptyNode: composeE
       const pair = new Pair(keyNode);
       if (ctx.options.keepSourceTokens)
         pair.srcToken = collItem;
-      map2.items.push(pair);
+      map22.items.push(pair);
     }
   }
   if (commentEnd && commentEnd < offset)
     onError(commentEnd, "IMPOSSIBLE", "Map comment with trailing content");
-  map2.range = [bm.offset, offset, commentEnd ?? offset];
-  return map2;
+  map22.range = [bm.offset, offset, commentEnd ?? offset];
+  return map22;
 }
 function resolveBlockSeq({ composeNode: composeNode2, composeEmptyNode: composeEmptyNode2 }, ctx, bs, onError, tag) {
   const NodeClass = tag?.nodeClass ?? YAMLSeq;
@@ -3670,17 +3670,17 @@ function resolveFlowCollection({ composeNode: composeNode2, composeEmptyNode: co
       if (ctx.options.keepSourceTokens)
         pair.srcToken = collItem;
       if (isMap22) {
-        const map2 = coll;
-        if (mapIncludes(ctx, map2.items, keyNode))
+        const map22 = coll;
+        if (mapIncludes(ctx, map22.items, keyNode))
           onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
-        map2.items.push(pair);
+        map22.items.push(pair);
       } else {
-        const map2 = new YAMLMap(ctx.schema);
-        map2.flow = true;
-        map2.items.push(pair);
+        const map22 = new YAMLMap(ctx.schema);
+        map22.flow = true;
+        map22.items.push(pair);
         const endRange = (valueNode ?? keyNode).range;
-        map2.range = [keyNode.range[0], endRange[1], endRange[2]];
-        coll.items.push(map2);
+        map22.range = [keyNode.range[0], endRange[1], endRange[2]];
+        coll.items.push(map22);
       }
       offset = valueNode ? valueNode.range[2] : valueProps.end;
     }
@@ -3927,9 +3927,9 @@ function parseBlockScalarHeader({ offset, props }, strict, onError) {
 }
 function splitLines(source) {
   const split = source.split(/\n( *)/);
-  const first = split[0];
-  const m = first.match(/^( *)/);
-  const line0 = m?.[1] ? [m[1], first.slice(m[1].length)] : ["", first];
+  const first3 = split[0];
+  const m = first3.match(/^( *)/);
+  const line0 = m?.[1] ? [m[1], first3.slice(m[1].length)] : ["", first3];
   const lines = [line0];
   for (let i = 1; i < split.length; i += 2)
     lines.push([split[i], split[i + 1]]);
@@ -4034,9 +4034,9 @@ function unfoldLines(source) {
     }
     pos = line.lastIndex;
   }
-  const last = /[ \t]*(.*)/sy;
-  last.lastIndex = pos;
-  match = last.exec(source);
+  const last3 = /[ \t]*(.*)/sy;
+  last3.lastIndex = pos;
+  match = last3.exec(source);
   return res + sep + (match?.[1] ?? "");
 }
 function doubleQuotedValue(source, onError) {
@@ -5812,12 +5812,12 @@ var Parser = class {
           yield* this.pop(token);
       }
       if ((top2.type === "document" || top2.type === "block-map" || top2.type === "block-seq") && (token.type === "block-map" || token.type === "block-seq")) {
-        const last = token.items[token.items.length - 1];
-        if (last && !last.sep && !last.value && last.start.length > 0 && findNonEmptyIndex(last.start) === -1 && (token.indent === 0 || last.start.every((st) => st.type !== "comment" || st.indent < token.indent))) {
+        const last3 = token.items[token.items.length - 1];
+        if (last3 && !last3.sep && !last3.value && last3.start.length > 0 && findNonEmptyIndex(last3.start) === -1 && (token.indent === 0 || last3.start.every((st) => st.type !== "comment" || st.indent < token.indent))) {
           if (top2.type === "document")
-            top2.end = last.start;
+            top2.end = last3.start;
           else
-            top2.items.push({ start: last.start });
+            top2.items.push({ start: last3.start });
           token.items.splice(-1, 1);
         }
       }
@@ -5897,14 +5897,14 @@ var Parser = class {
         delete scalar.end;
       } else
         sep = [this.sourceToken];
-      const map2 = {
+      const map22 = {
         type: "block-map",
         offset: scalar.offset,
         indent: scalar.indent,
         items: [{ start, key: scalar, sep }]
       };
       this.onKeyLine = true;
-      this.stack[this.stack.length - 1] = map2;
+      this.stack[this.stack.length - 1] = map22;
     } else
       yield* this.lineEnd(scalar);
   }
@@ -5934,18 +5934,18 @@ var Parser = class {
         yield* this.step();
     }
   }
-  *blockMap(map2) {
-    const it = map2.items[map2.items.length - 1];
+  *blockMap(map22) {
+    const it = map22.items[map22.items.length - 1];
     switch (this.type) {
       case "newline":
         this.onKeyLine = false;
         if (it.value) {
           const end = "end" in it.value ? it.value.end : void 0;
-          const last = Array.isArray(end) ? end[end.length - 1] : void 0;
-          if (last?.type === "comment")
+          const last3 = Array.isArray(end) ? end[end.length - 1] : void 0;
+          if (last3?.type === "comment")
             end?.push(this.sourceToken);
           else
-            map2.items.push({ start: [this.sourceToken] });
+            map22.items.push({ start: [this.sourceToken] });
         } else if (it.sep) {
           it.sep.push(this.sourceToken);
         } else {
@@ -5955,17 +5955,17 @@ var Parser = class {
       case "space":
       case "comment":
         if (it.value) {
-          map2.items.push({ start: [this.sourceToken] });
+          map22.items.push({ start: [this.sourceToken] });
         } else if (it.sep) {
           it.sep.push(this.sourceToken);
         } else {
-          if (this.atIndentedComment(it.start, map2.indent)) {
-            const prev = map2.items[map2.items.length - 2];
+          if (this.atIndentedComment(it.start, map22.indent)) {
+            const prev = map22.items[map22.items.length - 2];
             const end = prev?.value?.end;
             if (Array.isArray(end)) {
               arrayPushArray(end, it.start);
               end.push(this.sourceToken);
-              map2.items.pop();
+              map22.items.pop();
               return;
             }
           }
@@ -5973,8 +5973,8 @@ var Parser = class {
         }
         return;
     }
-    if (this.indent >= map2.indent) {
-      const atMapIndent = !this.onKeyLine && this.indent === map2.indent;
+    if (this.indent >= map22.indent) {
+      const atMapIndent = !this.onKeyLine && this.indent === map22.indent;
       const atNextItem = atMapIndent && (it.sep || it.explicitKey) && this.type !== "seq-item-ind";
       let start = [];
       if (atNextItem && it.sep && !it.value) {
@@ -5988,7 +5988,7 @@ var Parser = class {
             case "space":
               break;
             case "comment":
-              if (st.indent > map2.indent)
+              if (st.indent > map22.indent)
                 nl.length = 0;
               break;
             default:
@@ -6003,7 +6003,7 @@ var Parser = class {
         case "tag":
           if (atNextItem || it.value) {
             start.push(this.sourceToken);
-            map2.items.push({ start });
+            map22.items.push({ start });
             this.onKeyLine = true;
           } else if (it.sep) {
             it.sep.push(this.sourceToken);
@@ -6017,7 +6017,7 @@ var Parser = class {
             it.explicitKey = true;
           } else if (atNextItem || it.value) {
             start.push(this.sourceToken);
-            map2.items.push({ start, explicitKey: true });
+            map22.items.push({ start, explicitKey: true });
           } else {
             this.stack.push({
               type: "block-map",
@@ -6043,7 +6043,7 @@ var Parser = class {
                 });
               }
             } else if (it.value) {
-              map2.items.push({ start: [], key: null, sep: [this.sourceToken] });
+              map22.items.push({ start: [], key: null, sep: [this.sourceToken] });
             } else if (includesToken(it.sep, "map-value-ind")) {
               this.stack.push({
                 type: "block-map",
@@ -6073,7 +6073,7 @@ var Parser = class {
             if (!it.sep) {
               Object.assign(it, { key: null, sep: [this.sourceToken] });
             } else if (it.value || atNextItem) {
-              map2.items.push({ start, key: null, sep: [this.sourceToken] });
+              map22.items.push({ start, key: null, sep: [this.sourceToken] });
             } else if (includesToken(it.sep, "map-value-ind")) {
               this.stack.push({
                 type: "block-map",
@@ -6093,7 +6093,7 @@ var Parser = class {
         case "double-quoted-scalar": {
           const fs = this.flowScalar(this.type);
           if (atNextItem || it.value) {
-            map2.items.push({ start, key: fs, sep: [] });
+            map22.items.push({ start, key: fs, sep: [] });
             this.onKeyLine = true;
           } else if (it.sep) {
             this.stack.push(fs);
@@ -6104,7 +6104,7 @@ var Parser = class {
           return;
         }
         default: {
-          const bv = this.startBlockValue(map2);
+          const bv = this.startBlockValue(map22);
           if (bv) {
             if (bv.type === "block-seq") {
               if (!it.explicitKey && it.sep && !includesToken(it.sep, "newline")) {
@@ -6117,7 +6117,7 @@ var Parser = class {
                 return;
               }
             } else if (atMapIndent) {
-              map2.items.push({ start });
+              map22.items.push({ start });
             }
             this.stack.push(bv);
             return;
@@ -6134,8 +6134,8 @@ var Parser = class {
       case "newline":
         if (it.value) {
           const end = "end" in it.value ? it.value.end : void 0;
-          const last = Array.isArray(end) ? end[end.length - 1] : void 0;
-          if (last?.type === "comment")
+          const last3 = Array.isArray(end) ? end[end.length - 1] : void 0;
+          if (last3?.type === "comment")
             end?.push(this.sourceToken);
           else
             seq2.items.push({ start: [this.sourceToken] });
@@ -6258,14 +6258,14 @@ var Parser = class {
         fixFlowSeqItems(fc);
         const sep = fc.end.splice(1, fc.end.length);
         sep.push(this.sourceToken);
-        const map2 = {
+        const map22 = {
           type: "block-map",
           offset: fc.offset,
           indent: fc.indent,
           items: [{ start, key: fc, sep }]
         };
         this.onKeyLine = true;
-        this.stack[this.stack.length - 1] = map2;
+        this.stack[this.stack.length - 1] = map22;
       } else {
         yield* this.lineEnd(fc);
       }
@@ -6534,8 +6534,8 @@ var YAML_OPTIONS = {
   logLevel: "silent"
 };
 var headline = (message) => {
-  const [first = message] = message.split("\n");
-  return first.endsWith(":") ? first.slice(0, -1) : first;
+  const [first3 = message] = message.split("\n");
+  return first3.endsWith(":") ? first3.slice(0, -1) : first3;
 };
 var valueOf = (document) => {
   try {
@@ -6589,15 +6589,15 @@ var problemsIn = (shape, value, isSparse, path = []) => shape === "key" ? typeof
     (key) => `${named([...path, key])} is no setting; the keys here are ${Object.keys(shape).join(", ")}`
   ),
   ...Object.entries(shape).flatMap(([key, inner]) => {
-    const set2 = Object.hasOwn(value, key) ? value[key] : void 0;
-    return set2 === void 0 ? isSparse ? [] : [`${named([...path, key])} is missing`] : problemsIn(inner, set2, isSparse, [...path, key]);
+    const set3 = Object.hasOwn(value, key) ? value[key] : void 0;
+    return set3 === void 0 ? isSparse ? [] : [`${named([...path, key])} is missing`] : problemsIn(inner, set3, isSparse, [...path, key]);
   })
 ];
 var mergedOver = (base, layer) => isMap2(base) && isMap2(layer) ? Object.fromEntries([
   ...Object.entries(base).map(
     ([key, value]) => {
-      const set2 = Object.hasOwn(layer, key) ? layer[key] : void 0;
-      return [key, set2 === void 0 ? value : mergedOver(value, set2)];
+      const set3 = Object.hasOwn(layer, key) ? layer[key] : void 0;
+      return [key, set3 === void 0 ? value : mergedOver(value, set3)];
     }
   ),
   ...Object.entries(layer).filter(([key]) => !Object.hasOwn(base, key))
@@ -6628,13 +6628,13 @@ var effectiveLines = (merged2, defaults, user) => {
 };
 var hotkeysOf = (shape, path = []) => shape === "key" ? [path] : typeof shape === "string" ? [] : Object.entries(shape).flatMap(([key, inner]) => hotkeysOf(inner, [...path, key]));
 var clashesIn = (shape, value) => {
-  const keys = hotkeysOf(shape).flatMap((path) => {
+  const keys2 = hotkeysOf(shape).flatMap((path) => {
     const bound = at(value, path);
     return bound === void 0 ? [] : [[path.join("."), bound]];
   });
-  return [...new Set(keys.map(([, key]) => key))].map((key) => ({
+  return [...new Set(keys2.map(([, key]) => key))].map((key) => ({
     key,
-    names: keys.filter(([, bound]) => bound === key).map(([name]) => name)
+    names: keys2.filter(([, bound]) => bound === key).map(([name]) => name)
   })).filter(({ names }) => names.length > 1).map(
     ({ key, names }) => `${names.join(" and ")} are ${names.length === 2 ? "both" : "all"} ${JSON.stringify(key)}; each key presses one button`
   );
@@ -7902,9 +7902,9 @@ var refOfText = (text) => {
   const [turn = "", list = "", number = ""] = parts;
   return parts.length === 3 && isTurnPrefix(turn) && FREED_LISTS.includes(list) && isNumber(number) && Number.isSafeInteger(Number(number)) ? { turn, list, number: Number(number) } : void 0;
 };
-var uniqueRefs = (values) => [
+var uniqueRefs = (values2) => [
   ...new Set(
-    values.flatMap((value) => {
+    values2.flatMap((value) => {
       const ref = typeof value === "string" ? refOfText(value.trim()) : void 0;
       return ref === void 0 ? [] : [refText(ref)];
     })
@@ -7919,9 +7919,9 @@ var decideRefOf = (text) => {
   const ref = typeof text === "string" ? refOfText(text.trim()) : void 0;
   return ref?.list === DECIDE.header ? ref : void 0;
 };
-var supersededRefs = (values) => [
+var supersededRefs = (values2) => [
   ...new Set(
-    values.flatMap((value) => {
+    values2.flatMap((value) => {
       const ref = decideRefOf(value);
       return ref === void 0 ? [] : [refText(ref)];
     })
@@ -7982,11 +7982,11 @@ var EXAMPLE_LETTERS = 3;
 var optionGlyphs = (kinds) => [
   ...new Set(Object.values(kinds).map((kind) => kind.glyph))
 ];
-var firstLetters = (first, count = EXAMPLE_LETTERS) => Array.from(
-  { length: count },
-  (_, n) => String.fromCharCode(first.charCodeAt(0) + n)
+var firstLetters = (first3, count2 = EXAMPLE_LETTERS) => Array.from(
+  { length: count2 },
+  (_, n) => String.fromCharCode(first3.charCodeAt(0) + n)
 );
-var lettersInWords = (first, mark = (letter) => letter) => firstLetters(first).map(mark).join(", ");
+var lettersInWords = (first3, mark = (letter) => letter) => firstLetters(first3).map(mark).join(", ");
 var glyphsInWords = (kinds) => inWords(optionGlyphs(kinds), "or");
 
 // src/text/cells.ts
@@ -8019,7 +8019,7 @@ var EAST_ASIAN_WIDE = [
 ];
 var isEastAsianWide = (char) => {
   const point = char.codePointAt(0) ?? 0;
-  return EAST_ASIAN_WIDE.some(([first, last]) => point >= first && point <= last);
+  return EAST_ASIAN_WIDE.some(([first3, last3]) => point >= first3 && point <= last3);
 };
 var SEGMENTER = new Intl.Segmenter(void 0, { granularity: "grapheme" });
 var graphemes = (text) => [...SEGMENTER.segment(text)].map((part) => part.segment);
@@ -8043,12 +8043,12 @@ var piecesOf = (text) => {
   const start = text.indexOf(OPEN);
   const end = start < 0 ? -1 : text.indexOf(CLOSE, start + OPEN.length);
   const name = text.slice(start + OPEN.length, end);
-  const rest = end < 0 ? void 0 : piecesOf(text.slice(end + CLOSE.length));
-  return start < 0 ? { pieces: textPiece(text) } : rest === void 0 ? { problem: `a ${OPEN} with no ${CLOSE} after it` } : !NAME.test(name) ? { problem: `the placeholder ${OPEN}${name}${CLOSE} isn't a name` } : "problem" in rest ? rest : {
+  const rest2 = end < 0 ? void 0 : piecesOf(text.slice(end + CLOSE.length));
+  return start < 0 ? { pieces: textPiece(text) } : rest2 === void 0 ? { problem: `a ${OPEN} with no ${CLOSE} after it` } : !NAME.test(name) ? { problem: `the placeholder ${OPEN}${name}${CLOSE} isn't a name` } : "problem" in rest2 ? rest2 : {
     pieces: [
       ...textPiece(text.slice(0, start)),
       { name },
-      ...rest.pieces
+      ...rest2.pieces
     ]
   };
 };
@@ -8144,8 +8144,8 @@ var prefixValues = (spec, name) => {
 };
 var commandValues = (spec) => {
   const names = Object.entries(spec.commands.names);
-  const trailing = (is) => inWords(
-    names.filter(([, command]) => command["from-last-line"] === is).map(([name]) => coded(name)),
+  const trailing = (is2) => inWords(
+    names.filter(([, command]) => command["from-last-line"] === is2).map(([name]) => coded(name)),
     "or"
   );
   return [
@@ -8165,17 +8165,17 @@ var commandValues = (spec) => {
 };
 var optionValues = (spec) => {
   const kinds = spec.options.kinds;
-  const first = spec.reference.letters.first;
+  const first3 = spec.reference.letters.first;
   return [
     ["kinds.names", inWords(Object.keys(kinds).map(coded), "or")],
     ["glyphs.options", glyphsInWords(kinds)],
     ["count.option-glyphs", String(optionGlyphs(kinds).length)],
-    ["letters.example", lettersInWords(first, coded)],
-    ["letters.pair", inWords(firstLetters(first, 2).map(coded))],
+    ["letters.example", lettersInWords(first3, coded)],
+    ["letters.pair", inWords(firstLetters(first3, 2).map(coded))],
     ...Object.entries(kinds).flatMap(([name, kind]) => [
       [`kind.${name}`, `${kind.glyph} ${name}`],
       [`kind.${name}.name`, name],
-      [`letters.${name}`, lettersInWords(first, coded)]
+      [`letters.${name}`, lettersInWords(first3, coded)]
     ])
   ];
 };
@@ -8183,8 +8183,8 @@ var characterValues = (spec) => Object.entries(spec.characters).map(([key, char]
   `codepoint.${key}`,
   codepoint(char)
 ]);
-var twice = (entries) => {
-  const names = entries.map(([name]) => name);
+var twice = (entries3) => {
+  const names = entries3.map(([name]) => name);
   return [...new Set(names.filter((name, n) => names.indexOf(name) !== n))];
 };
 var placeholderEntries = (spec, own) => [
@@ -8198,23 +8198,23 @@ var placeholderEntries = (spec, own) => [
   ...characterValues(spec),
   ...Object.entries(own)
 ];
-var valuesOf = (entries) => {
-  const named2 = twice(entries);
+var valuesOf = (entries3) => {
+  const named2 = twice(entries3);
   if (named2.length > 0) {
     throw new Error(
       `more than one value for ${named2.map((name) => `${OPEN}${name}${CLOSE}`).join(", ")}`
     );
   }
-  return Object.fromEntries(entries);
+  return Object.fromEntries(entries3);
 };
 var placeholderValues = (spec, own) => valuesOf(placeholderEntries(spec, own));
-var filled = (text, values) => {
+var filled = (text, values2) => {
   const read = piecesOf(text);
   return "problem" in read ? text : read.pieces.map(
-    (piece) => "text" in piece ? piece.text : values[piece.name] ?? `${OPEN}${piece.name}${CLOSE}`
+    (piece) => "text" in piece ? piece.text : values2[piece.name] ?? `${OPEN}${piece.name}${CLOSE}`
   ).join("");
 };
-var assembled = (fragments, order, values) => order.map((name) => filled(fragments[name], values).trimEnd()).join("\n\n");
+var assembled = (fragments, order, values2) => order.map((name) => filled(fragments[name], values2).trimEnd()).join("\n\n");
 
 // src/protocol/tools.ts
 var OPTIONS_TOOL = "kanban_options";
@@ -8343,70 +8343,6549 @@ var instructionsFor = (tool, outstanding = OUTSTANDING_CALLED, lint = LINT_CALLE
 );
 var INSTRUCTIONS = instructionsFor(TOOL_CALLED);
 
+// vendor/htmlparser2/htmlparser2.js
+var c1 = [
+  8364,
+  0,
+  8218,
+  402,
+  8222,
+  8230,
+  8224,
+  8225,
+  710,
+  8240,
+  352,
+  8249,
+  338,
+  0,
+  381,
+  0,
+  0,
+  8216,
+  8217,
+  8220,
+  8221,
+  8226,
+  8211,
+  8212,
+  732,
+  8482,
+  353,
+  8250,
+  339,
+  0,
+  382,
+  376
+];
+function isInvalidCodePoint(codePoint) {
+  return codePoint === 0 || codePoint >= 55296 && codePoint <= 57343 || codePoint > 1114111;
+}
+function replaceCodePoint(codePoint) {
+  if (isInvalidCodePoint(codePoint)) {
+    return 65533;
+  }
+  if (codePoint >= 128 && codePoint <= 159) {
+    return c1[codePoint - 128] || codePoint;
+  }
+  return codePoint;
+}
+function replaceCodePointXML(codePoint) {
+  return isInvalidCodePoint(codePoint) ? 65533 : codePoint;
+}
+var BASE91_INVERSE = /* @__PURE__ */ (() => {
+  const table = new Uint8Array(127);
+  let code = 0;
+  for (let char = 33; char <= 126; char++) {
+    if (char !== 34 && char !== 36 && char !== 92) {
+      table[char] = code++;
+    }
+  }
+  return table;
+})();
+function decodeTrieDict(input, resultLength, atomCount, dict1AtomCount, ngramCount, dictSize) {
+  const base = 91;
+  const inputLength = input.length;
+  const twoCharBias = dictSize * (base - 1);
+  let pos = 0;
+  const readSlotCode = () => {
+    const c12 = BASE91_INVERSE[input.charCodeAt(pos++)];
+    return c12 < dictSize ? c12 : c12 * base - twoCharBias + BASE91_INVERSE[input.charCodeAt(pos++)];
+  };
+  const dict2AtomCount = atomCount - dict1AtomCount;
+  const slotCount = atomCount + ngramCount;
+  const single = new Int32Array(slotCount);
+  single.fill(-1, dict1AtomCount, dictSize);
+  single.fill(-1, dictSize + dict2AtomCount, slotCount);
+  const start = new Int32Array(slotCount);
+  const length = new Int32Array(slotCount);
+  function decodeDelta(count2, off) {
+    let previous = 0;
+    let slot = off;
+    const end = off + count2;
+    while (slot < end) {
+      const code = BASE91_INVERSE[input.charCodeAt(pos++)];
+      if (code < 89) {
+        previous += code;
+        single[slot++] = previous;
+      } else if (code === 89) {
+        let runLength = BASE91_INVERSE[input.charCodeAt(pos++)] + 2;
+        while (runLength--)
+          single[slot++] = ++previous;
+      } else {
+        const next = BASE91_INVERSE[input.charCodeAt(pos++)];
+        previous += 89 + // eslint-disable-next-line unicorn/prefer-minimal-ternary -- branches read a different number of side-effecting input bytes
+        (next < 90 ? next * base + BASE91_INVERSE[input.charCodeAt(pos++)] : BASE91_INVERSE[input.charCodeAt(pos++)] * 8281 + BASE91_INVERSE[input.charCodeAt(pos++)] * base + BASE91_INVERSE[input.charCodeAt(pos++)]);
+        single[slot++] = previous;
+      }
+    }
+  }
+  decodeDelta(dict1AtomCount, 0);
+  decodeDelta(dict2AtomCount, dictSize);
+  const references = new Int32Array(ngramCount * 2);
+  let poolSize = 0;
+  let ngramIndex = 0;
+  function readNgramReferences(count2, startSlot) {
+    for (let index = 0; index < count2; index++) {
+      const slot = startSlot + index;
+      const a = readSlotCode();
+      const b = readSlotCode();
+      references[ngramIndex * 2] = a;
+      references[ngramIndex * 2 + 1] = b;
+      ngramIndex += 1;
+      start[slot] = poolSize;
+      const entryLength = (single[a] < 0 ? length[a] : 1) + (single[b] < 0 ? length[b] : 1);
+      length[slot] = entryLength;
+      poolSize += entryLength;
+    }
+  }
+  readNgramReferences(ngramCount - dictSize + dict1AtomCount, dictSize + dict2AtomCount);
+  readNgramReferences(dictSize - dict1AtomCount, dict1AtomCount);
+  const pool = new Uint16Array(poolSize);
+  let write = 0;
+  for (let index = 0; index < ngramIndex; index++) {
+    for (let half = 0; half < 2; half++) {
+      const source = references[index * 2 + half];
+      const value = single[source];
+      if (value < 0) {
+        let read = start[source];
+        const readEnd = read + length[source];
+        while (read < readEnd)
+          pool[write++] = pool[read++];
+      } else {
+        pool[write++] = value;
+      }
+    }
+  }
+  const out = new Uint16Array(resultLength);
+  let outIndex = 0;
+  while (pos < inputLength) {
+    let slot = BASE91_INVERSE[input.charCodeAt(pos++)];
+    if (slot >= dictSize) {
+      slot = slot * base - twoCharBias + BASE91_INVERSE[input.charCodeAt(pos++)];
+    }
+    const value = single[slot];
+    if (value < 0) {
+      let read = start[slot];
+      const readEnd = read + length[slot];
+      while (read < readEnd)
+        out[outIndex++] = pool[read++];
+    } else {
+      out[outIndex++] = value;
+    }
+  }
+  return out;
+}
+var htmlDecodeTree = /* @__PURE__ */ decodeTrieDict("!}.&u%}'&}*'~!6*)%&,~!J~!J~%L~y<~!R,~~%Lu~~#GD~~#|)1#%}^%}2%+#.##%##%}&%##%'#%##&%#%#'%#&#%#&#'#%%#&#%##%#)%''%&%#%#'%#%%#%%}%%%#%#&(23#%%#&-%0%('1#(##%#'##+%'*.:1}#%#6-+(%'%%#%%%}#L'2351&('%}&/N'(0(/*-%(%%}#'+&T%7.2}#&%&#%#36/5##%&%%#&#%%#))2%%##%&&'0~!#*+&'%1~!%).'3q?&%'1~!.##%6(~!+%%%(Gw'rT~!E#<nA%#jZ~!H%(~!42##~!*31&~!G%U~#)5~#`3~!J~!Z~%]~%Y~%C~!q~!u~#kz~%#~!6'~!D~!U~!?~#T~!c%~!G#'~%7|~!G~!J~!G&~#pb~(Df}#%}*&}#%##%##%##&#-}&'#'&%#.++}%mI,#,@&(}*%}*'%&##&#%##%}&0}#.},U},%}+%}&%}#%##&}B%(}(%}+%)})%##%#&}&%##%&}<%}>%#%&}*%}(%}9%}/%})%}*%}*%}?&}&%}3%}&*#%})%#%#)}#&#-#+*%E%%'%'#%}#*V##&##I}#&&##%&%#&&Qf%%))w/0+&%#(#.%-''''++++7}>%4'',##1,#%#&%##&#'##&#*#9)%&%}#*}%,#+P(%A&%#'&##wSD',9E00#y#@}(+}&%&>~!#~!X}#*}(&&}(&}(,%}%&#+&}#&}I%#%}%)#(},'%#*}4%%#%}(''}#/##(##),%-##%%)#&}(.}&%#&}%%}*&#%},&&}&%}#%*'#%})%}D&}&%}-&}6&#&}-,%}#%})-(~+`~,=?~I9'9%~!,#%})%})%}@%}?%}(~!?~#<~#pP~#BG~#=1#%K+~#?#~%;)~#A~#mF1~#A'~'X%'~#lR~#N~'N~#r~#m#-~#i'?%#'%~#B%##%,%#~#_%#0%~#]732~,w~2+#:&#%&'0%&>%}#>##F+)#%&&#(+_}4&}-%}(&}@&}O7Fdf0@+/v4}&WU##&/0#&'('B#%}.%}'+#%}#%%&#&%#%##+#&#)#6#'#.},%}c%},%#%##%&#&%#&~#>'*-.%##%##%}#%%}%'~#)D1}#%*&~#_%%'(~#S2%'.}#~#=##*'*-%}&'%'##&&~'E%.#&~#M4}%%##&'%#~#O1##%&#'+~#<B%##%%'%+~#;#@%}#&%#&&%#(~#H1}'%'##&&~#?A}&'~#D#%32}'&&&&~#[}'(#%}'~#;C})&}%%#%~#=&%,3}%'(#%%~#^'#&&)#%'~#Y%-~#d-%'~#^%%&#&&&}#~#b~2t*&'~&(~&@~0%~e~3}%*''0})&}+~!9##-}#%-hD*)1fC#%/&/fB#40~!+#)*4~!+~!K'&:~!/*7~!.#~!H~!L':~%x&~!H#~!*~%1~!I#~!+A~#p'~!F~~#-#~,,(~.Z~!V~%;'B'mq-W~!N~%I%#&&#&}#%},%%}'%}+X#%}#&}(%}'%}<%}#%}%%'}'%}:~![)9@~%>~#UA%-%##&~!C%~!-.9:~!1~!-^2/:a~!y,D*J#-5)/4~%23,~#G~!L1~!0X3`~!2+~!!0-~&E~!W~!o,>Y&]~%cZx_&~#O*9#A#'#+I'%#)~!0B*-5A+-((F&*M#)(-7-5+'-3a5Vi~!Y~!?+[)%3),ERHm~!+:D,VG.+)?fB%%*(%)'(#&80%1'8`K8?`+'Z#&O&'H5#*9)A%%5&3))0%39+.*7#()&&*=4@**L)<'_&*+..;(#*+)./&0#3)%')-8(4ixD(&.}%,('aI:,)%,k2231T)I'#/-W7,/'Q#.'Y24+h')37</31&83##&0#),H(?'&?/1##%#&&#%''-%&&&#(&''&#.-'%#%%(,')*'&#&#'##%(%(#%('#&##%%%%('%#%#%%#%#&%##h>w+v<ayvyvcg.uuhKr}g/v|g>u9i[~>g5uI~=RvdwEg;v/g;uk!!TTSx]@RT!U!#!@VBRUU!'UTe-d0c`e&gSdicedFcrdTaqb.kYcAohdYd@a3e+d}dMdtd.aJ#bqcK`dle/e.e'dwdPdodddjbEb}ogd^ofdpduc6j?l%d{drdqc)d7bacOdQ%T#Y)X.sR[yH>6Vyv3[xwLu>vo'!*.[yBacahoj>6Rew3[xqdZa#!a&#^(X-[yG>6Vyu3[xvg3sEr|g.u/Ri9db0T#^(Xa)!-[y;>6Vylg4wKs{JwNZt3@3r=c4Z([xlg;wKt!cpq's@v7A'*a(a+!-a#[y<3Dt?3Dt'>6Vym3[xmg9rxsNJwLZt4~?r?db1T#`-!(Xa,!0[yS>6Vz%NuQs.g4wKtnJwNZtS@3r>c4Z([y%g;wKtrdga8!a(!#&T*Y-Xa#!a0<or[yc3Dtq>6Vz43[y3JwNZtf@3s!Ju}!%Dti:pm3c_%X#tjB5pkd6q!r]u?voC'*-a.a2!0a&a+[yI3DtI3Ds~3DtH>6Vyw3[xx;:s#~<5pKJwNZtE@3r~d`a)!a2T#a.(!+U.X1[yT3Dt`3Dtv>6Vz&3[y&g9rxwzcxstPu.<rAJwLZtT~?r@dZa%!a.&^*Za(/Reu[ya>6Vz23[y1g3sEr}wkg{NuQRg{ci(U#5@b`~,cg#U(2WnH5wugcRh7dX#T(Y,a'Ta!!a,[yZ<]mj>6Vz,3[y+Pv#5ReZKu+=,%!H}7ABwkaS?Rh:BcW(X#<]mrj:ubv/ARekdg%!(!a.*Ta(Y.X1!#sP>Rl*Dt6[y>>6Vyo3Wf*jOvuumvuRgRJuq*!:9<B@bX~3jVv&v@s@5Re[d/rQt{uAvo&a&a*)a2!,0Wf!3Dt0=Bs'>6Re}3[xy~<5s%JwJZt1~Gs)c;&!#2sJkNuXvzq7rxu,Re8dka4!a8(aEZ+a@Y.X1Xa)[yd=Bs(3DtP>6Vz53[y4cX#X&Re:avRe9~<5s&JwJZtQ~Gs*i^rzvdRg+Jv{%!2sbB@bX}kdga,!Za?&^*T1/!a'Dt+[y6>6Vyf3Wf%g/u;s4hGu6?Rh-JvZ,!c%#&RoX54Rivj7uyvf8RgTKvZB%*!2sGh<vu5Rgq<=C::9bb~#dZ#T&Ta6Y.X*Dt>[y93Wf)coZ(T,6VyifluvRgC@95@B@bX~/hFu34cC#T,k/unq8w8Q5RkUklwQuzunq8w8Q5Rk8d/rJu?v8w9)-&!a0a;a&aIWejg3sEr/h1s<DtDJvyZqY5aws3Jvy!&Wei~Hr1:au5@Bag>23E~5c:Z&bX};kKv?w&unuVu5Rjc;>bs)#~@:Rh.=ay<a]C;b`}Vd6s/t{uAvoaxa()!a,a7%-a#a2Dt,[yF2Wo[>6Vyt3[xuNuPRi&NuPwpi#RoWh?vf8Ri%Jv]!%Ri:KvxD!.'2WeAjZu`q9rxu,Re7woeAg-unLq(qA_/*2Wg_g3u5q^9:4E}/jTrxrzv=Wkkd~0UX#^^Xa-a1a5T&a=U1a'*aEa]!a*aPaA-adok[y54Rn>;:p3~Dp5g9rpsFNvZqjg3uJp4~<5p0Pw;5qlJwNZt*@3p1Pw:5p/Ou!5p2JvG'!6Vye=<qnJvh_[xhg3v,Rh3kOwOw-sDuev/Re^dha[a%!%!a+#Ta7)-5TaCaO!aka!a)sf[yb2>Rl!9ARiq5E}Qg=ucRkBE|oJrJ_@Wk~@Wk{JrJ_@Wk|@WkyJrJ_@Wk}@WkzJvO_[y2g-vMRmiKuYC!)&>Ri;>Ri<@3RkNc](X#@9Rk=g5vuRmhKvDB!+'=]meg3u4Rmgd)#Y'Vz3CARmfd`a+!%T'!+#Ta1Ta6TaM-sTDt9[yA9sYd'%Y#s[[xpj:ueunaXRgEjRq,v-vuqdd2'`#6Rev<32@5>:2<E}5xIo9a*X#Y(;5RePJvD_g>vyRgNj8w)v8<wggs:RgXiZt|vjx,hSq3ah!-(~@:Ro/Ou!5RhWj^v(pyw8unRhUdx-UY#^Ua.a3a70!)%UX1TaDa)'omRiRRhE[y:3Dsz=Br,>6Vyj3[xkg6ruwjcqsrPw;5r*Ku]D'Zt-@3r(~?r.i[vwv]dU1a--U#`a4(g/vsRhPOu!5RhLj:rmu9Wo!~@:wdh@g/vsRiTjXuvvNr}:RhBj^v(pyw8unRn]dz1UYa'a+^Y(!aETZalaRY.Ta?a4[yDJw1!#qLsW>6Vyrfzq-pLflpwRe|Js>%!Dt@3Dt&Jvy_[xs~HrnjMuwpsw'RecKu+D#'!t<~Grl~?rjg5u-x,gwp{ah!-(~@:Rg~Ou!5Rh'jXuvvNr}:Rh#cW#X/c;&!#2sLi[v7u7RgpJv)(!iLrxu,Re6j7v@s@5Se[e7d`aW!Za(a`T.a#!a3!&aDa-!9)Dt_=6s+3[x~~DR|h~DS6avhGun5RkZj3w)v-]mkKunB!&*]kb97R|i<ARk<c:Z(6Vy}Juh'!wziMRoS:F|vkLuauJv5vtvQRh1d='T+Y#VyO~DR|jcF#T'7R|g97R|kJv3'!ay<Rj,Jvh&!:ReXcsa6*a+#a#_aIRf9aLRf?c,Z&Rf5Rf7c.Z&Rf;Rf>cQ#%T'p-Rf8Rf=ct#%'(*!,p,Rf4p+Rf6Rf:Rf<d~'Ua%U*^UYa(!a,-!#a4YaTalaEX0a8a<Weo3Dt/3Dsx=Br93Wen~Dr;~<5p<JwNZt2@3p=Pw:5p;Ou!5r3c7&!#:p>3Ds}KvGB)_6Vyk2sM=<r7x'eovA(!hFu1ARf}cV#X&@r5j6rvwQa^Rf3c=Za'wkghJv__g;unRggA53B9=b^}%j6uduo5Jq;!(hIv%2Re`Ou4ARe_e%a#^^^Xa&!a*a2!&a6YaP!*ad!#a:aE/5Rn?[y@>6Vyp;:pE~DrY~<5pBJwNZt8@3pCh=rt3rWPw:5pAJup_[xoNuPpF9c!#'45pD5ARn)d8#X'X*3@rU72s]h>v<<sSjJpqvewOJq/(!hNw'5ReBk0s2u3w/w'5ReE5@Jq.!a+JQ!&WeU23d(#Y&RjG5]jBk!u7w&u0udARjEe#+^^^Ub#!a2/a`Z(agT1!a-a;|@TaG!aS[yV=Re~fow'RguNuPRe?bz#'>RoUWeL>:Cbb|?JwPZtVg6ruRmzJvD'!6Vz(g/vmRh~Jvy_[y(g9voRgyx*cy(#2>Ri2B9b]~9kIw9u7rluJu3Rg]dI#a%UY'@=p%CAx.gQZ&RhwwygtRm{x5g_Z'+ABqR9Woa=Bp&dV#^*Xa'!&@o{g4v]Rk;Jv{!%Rk[wkkiA5RkiwwfUB=x,fUuqC&*!>RfTg8v0RfV~ARfSd;rJsAuAv9wR'ae+/aO!a@aza/a#[yQ@Wg!2Wemg3sEr0JvB_g>uvReWg2v+Re=KupB_+[y!2AbY~-~Hr2AJwD!(h<~El>h<~El?Kun@+_:9b`}Kg-v/Ri3g;vtwyk_9]k_d=&T#*U.6qh@Ab`|K9:H|CJv[!&3Dtex'fDwC%!Rf[9WlMd[(^X,!a%Z06Vz!@WgBg=v~Rgvg,QRe@awd,#Y+jTv|Q~EfWj]uNr|~FRfXdy#Y&^Ua%!aO.!(a)Ua;=!a@aKap!a-,a!Ta]a[rSa]p?[y82sK=Bq~;:p:~<5p8Pw:5p7d'#Y'Wf(;RnRi[u4w&RgJJvG'!6Vyh=<r#ijuuv/sIKuYD'ZtG@3p9~Gr&d2#`(g<vtRgFj`u5w&rqpxRf2CJuY!+:wfnTOu!5Rg}jNs1ucv&RfwJvA!&3@q|BDcC#T,k/unq8w8Q5RkTklwQuzunq8w8Q5Rk9dga#!a'!a=#a0!:+Tb*b@aO.a4!aba8aFJv^}?!VyR~Dr<g;u%Rn.~<5p[x'e`wNZtR@3p]Pw:5pZhNvjBp.woe_g5u-r4JwF!%DtO3:ooc7&!#:p^3DtpLuGw(!+%)Dtk6Vz#2sd=<r8d'#Y([y#<x3gJt`w@!)%}MRiowzikRij=]ilxAf3,U(#B2Rf#g0v-Rm[ck{`U#]giKv3>)!&6Ri154s,KuGB_%@r68r:dJ|t`#X(9<E|u2@H|rx3gJu?w'!+'1Nu7Reg4=H~+9<wxgY95Rm]xLggZ-`(X}U2:Ri4h<uOawRmsJv__5@bb{jbV~3dka#a'a]!,#a+U=a>b6a3b%!/aKa/)!arwve^VyJ;:pR~DpTg3uJpS~<5pOPw;5qmPw:5pNOu!5pQJvG'!6Vyx=<qoJvA!{~Jup!%@qk7Rn/KvyD!}''[xz;>wkh'?Rh,x8gyt`w5D!&),(SgyccRgztJ@3pPB5p#d'(Y#<]mmifubw&RgoJvE&!82s^JvF&!8Rf,ADb]~;x=h'rNu]vK!,%'*0RnORh)4Rh*AqQg-vaRnNg;wHwkh'ba~4cE#Ta*x3gctyw@'!+%RnFRnD<4Rn@hFvK5RnCxWg[#`&a0Ua()`1Rm75Rg[c]%X#qi8Rg^NvdRj>BwzgZauwji7Rm6A4wgg]d1#&(*,.0a#Rm;Rm<Rm=Rm>Rm?Rm@RmARmBe%#^^^Xaea?aC/b+(,!a+a#!a/!>a&Ta<aKbD!2wphBRnk[yPw}hE|.=Br-3Dtm>6Vy~g6urRf.x,hPrNav!%'RnqRo%Ro#Nu;q[Pw;5r+JwNZtM@3r)d'#Y'Weh;xChL#`&RnmRnoKu}>%(!Rne~Bs-;2wjcussJv+'!aYSO}6@B<5?ba~8LrNvj!.%*ROwungw~ng~:9;Ri^>wtnig;wHRnixDh@|(UZ.x1h@|)!#:2<H|*xHn]#-UX'3Ro)z=iT}6ARns=Bwsn_wpnaRncw]aR(#UXa&Ua*a/=]iPd'#Y&Ro'WnXf{QRm2hNvj]nZd`'T~&1`{|`#9b]{}c:'!#Wl{>@=be}]?cl{{U#:5Abb}Jds#^YaF!a*b4a#a3aPa>&Tb!bH!*a_!Eau?/a&RjY<]gj>6Vz*;:pe~DrZg,QRj1JwNZtX@wihspcJvZ&!VyX9WmOJu|!|N2WmHJvh&!]ht~Bpbcn&T(!#RmQ<s7Nu;padH#X'`+WmJ@>RmKCARhnKup=!)&Wf+:RhqNuPpf9c!#'45pd5AwghpARn(Ls@w!%,)!RmP@Wfe<E|IJva!&WmNg8vsRmLd`*.`#Y'Xa!axRn*]hrA8Rhug5s@rXg8u!RmMd8#X'X*3@rV72smdI*#UY&RmICARho~GsgxVgd)Ta'U-Y&Xa!T#RnEWnA@Wffg1uDRi0hFvK5RnBxGnG&#`%owp)@wsf+bX}Ze-*1!a*^^^Ua|!#a.aq&Ya2!a>.a6!a:aO`aJDtL[y`@Wg#>6Vz12@wzoYRoZNuPRi!NuPRhzg=ucRi,@=b`{Yg=ucRi-ACJvB!&Sh[ebSh]ebi`wUuFRm4Jw2_[y0JvB!.<Ju(!&SoG}6Shd}6<Ju(!&SoH}6She}6Kur@._g5vHRieJvx!{L2G{Kx6gd'T#?Rh82Wi5cZ#X(g1w)Rm5dW-Y(Ta#!a)!#aYa=wnfE=su2>>bU{0j9udv:<svj8uQv-7RgHdE%#^'sq9sp=>Bb_{TJv`!&g/r|snj6v(us5d,#Y(56H}[978H}]Jw5!&g1rushJvB!+j;v{u5?zDhd}6}bj;v{u5?zDhe}6}ce*#`(^^^a[aea!=!a6a*aoXb1a.!aAbL!b>,b'aL!aV@Wf|2Wlg3[y/JwNZt^@3piPw:5pgJunZou3@rsJva&!Vy_g<v~Rm#JvG'!6Vz0=<r{Ju{%!:pj@WfsiXuJu3Rm:JvZ&!WfA~Bph@c4Z&Dtwax5rubx(#:awRk1@d,#Y&RfjRfid1#,Y(@Wfp2Wlrg5s@ryKu[@!,'=]ig9wlk?Rk>g5u-rqJvy'!@9RkQcH(T#=>Ri~@<wkj(Wj(KuZB*!&<7rw@9RkRcH(T#=>Ri}@<wkj)Wj)dg(Ta2Xa9X#`-!a*CARhg@@=I}d9x;c~#X%so=<sj>2@@=aybb}XjWv0Q~EfEj3vLv;<d,#Y(56H}`978H}_dgaPaFa'a/!#a3Y0a_a;a|!1(a7-[yE3[xt;:pJNvZrrg3uJrvJwNZt=@3pIh=rt3rxPw:5pGOu!5rpJvG'!6Vys=<rz@c4Z&Dt(ax5rtJvZ!&~BpH@wsfNg-vaRlNci*U#=<wei<F}a5@Jq.!a*JQ!%@qZ23d(#Y&RjH5]jCk!u7w&u0udARjFd/prq=tyvpaEa(a:.!a1aZ(@@=I}:9wpd%=<sX55w_h}@@=I{t=ay<aU@@=I}T=ay<2@@=I})?C9:9au@9Cb]}DP~=x-fAZ(2Wl1=ay<aU@@=I}>5@d##Y+jTv|vV~EfFj]uNpn~FRfGdgaK!Z2&!a8a-Tb({E!acTbM*!a(DtY[yYd'%Y#sl[y*hHvh>Re5x2c{Z}.j4uCvcawRiMd+#X+_x&d!},<5RkX;2Hzw@x,gavfB-!{CcF&T#Roe;RodwWbBg5urRgaKvHC*_6Vz+<4opieuew&Rmq@d]&Y)X,T#X0Rh}<BqP=4qS9:ReMg/ujReNJw0!/<Jui%!bd{kawwnemRelAxUa?a3#*.&UX(Ya+a/RhvRnQ<o}9Wmtd-#Y&RgSRmw9;Rmxay=Rmyg-vaRmuxEhSrNu,v-voC!%(aR.a(a7+1Ro1>Ro5CE{A9b]{@;5x#eO{:g;urRi+KrNA!%(Ro3>Ro79;Ri_Ku@>{;&!x%gX|{KunA_+g5QRj/g3u5Rj#g>uERj%wio/xRhS&!,!#^1U}wba{8>>@=be}qC@:D5ba{7Ku+A&!}x?ba}t>>@=be}se(aA^^^Uat!b0#{pa+awUazbGa#aLb9bgaWac'a5TbS=Br!d1#`%scp_Jvl!#rT>Re0JvX&!VyN=H{Fcm#U&:pY=ReaJv2&!]h0=]nUJvG'!6Vy|=<r%JrM_=]h2@Wlud'#)U'Wf'b]{i=]h/Jvh!&~BpWg=v]RnMx+ny#'Nu;pVwjnu=]nwxJnx,T#`&Reqwjnt=]nvieu9vrRjLLuYwP(#+!th@wih5pX~Gr'g5v/Rh4KunA'!-CARnP@wwiN:Rm_9x'cvw>!|l=<saKvAA!0&3@q}>w^e1bp#&Re2Re3BDx7gH#T|f5H|eKuZ>!%(:qNAH{]Jv6!+3B2B9=b^{X<5<B92:E{ZLvhwA(a;a%!igQuyRmad+#Y}m@3Rh5d8#X'X*:AqUAHzmaxwbh<aXRnVcF}RT#Nw&cj#U(BWnug/vsRntdka)(a3+.Zb7aYYan1!bVa@Xa}[y^@b[{G=H{+hFu73Rj&Pv#5ReQcK%T#sig1v{Rj'Ku+D#'!t]~Grm~?rkKuMB!01d5#`'Vy.ta3Dtu~Hroc8#'{^45s85AwZbP&!#Rn!wghxWn#KvEA!)&2RlA2RlBx:h|#(T,=]j09Wobz>x]z/@awRoTd+#Y(az]hFhCrm4d,#Y+jTv|Q~EfMj]uNr|~FRfOdCa!Xa9_X#@<plJvf!%b`{(9;Rgwc;.!#2x7cw#T|UDb]|T5Ju={(!=@E{&Jv)&!Ab`{'awJvf!~*>>@=be{#KuY>!+&4Ezyi[ugv&RjIdea+T)#UXa&T-T&a!Rh9auRmW=]kLg5vuRn+g3u4Rn-Ow6ARn,hHus5xNk?#UX(U~)/g8v0RkD~AwkkF?Ri.OuNBwkkA?Ri/d|a2`a*^UYa.!aBTZaTa'Xa;!(!2!-a#b2[yC>6Vyq3[xr2Wi?g1rusVh%s?DtF~<5rbJs;%!DtBfswKtCj[uvuSsEu3RgVx3o:u+wN'*Zt;@3rd~Grh~?rfg8w)Lq)qE&-a%!>bI|`jWv0vV~EfCjTv|vV~Ef@j]uNpn~FRfBcK#T']gWNu7x,k7q4ai(0!hHv8<RhmkMu9vrsBuev/RhlCJvB!,g<v{wchh~@:Rhji[vrv{wchi~@:RhkdS&a5UY#Ta!RgPwwiI5BwciI~@:Rh`x'iJvj'!5]iJPu8Bwch]~@:Rhach)U#h3rp]gLh@t|Ax,hTq3ah!-(~@:Ro0Ou!5RhXj^v(pyw8unRhVd|)`,^UYas!a?/a2Z'a^Ta{Tb7Ta(a#!a,Wf&9sZ3DtAadamov=Bqt3[xig8vsRm~>waiL2b`{QJv*_Ouv2qgj<v]v2BqfdR'X*X#Y-@3qr~Gqv~?p6hHv-]glPup5Lq+q?_%*b_{qF{n9b^{rOu4ARhpKvCD!+&~Bqp:5Dbb}nwoiKl&unuTuBv]v+ueunaXRf0=Jvh!0nKufu8v1w&w7q%w&uHrz:Rgnj5w,uxDJq/(!hNw'5ReCk0s2u3w/w'5ReFd>Za&!*UaA=<wkgsRnSJv^!%Refifw3vyRgOKu_B'!,<]gkiiu:w&Rh<=C@a^<B57@2F{[<B5@aW:=3away9A5aW=<B=C@a^<B57@2F{Ie-#`(^^^bCara.b8aza6!/bZ,!adTbnTbOb+aFaS!aAT9@Wf~2Wli3Dtl2@d,#Y&RfnRfmJwJZtN~GqyJva&!VyMg<v~Rm%iXuJu3Rm9Jv[_=]ih9wlkDRkCd1#`(@Wg>2Wls3cH#T(@<Rj*=>Ri|b~'#23s9h<~El.d'#Y&Dtxi^rzvdRl#d*#U%(o|B2s`hJwSaxRmDKv4B&!1:Rmdd5#`'Vx}to~Hq{x'f1v3(!BA5ba|bJv_&!Wfug1v]ReIdO+U/Y#&G}-8wze=Rh{g1v]ReHg/uQRf/by#)ibQwERl/cH#T(@<Rj+=>Ri{cNu+vlax-!(#a0qa9<Rii2;;bU{H;x<i=&X#Rk`<4wwi=C9H~8xAI(Y#<azRi@45wXI<B9;5bb~7dL(X#Xa(+!aL6Vy{g5QqOau:5au2@ay547EzbxOcU(UX-T#Ta#:Cbb|A?wjh/b_|SOw6ARgtihr}u7Rhy<d1#T)X1@@=I|~=ay<2@@=aybb}Sj3vLv;<d,#Y(56H}A978H}@dGpvs@uAu`vcw9*!aFa+ai%(b!aXa8.a?a[ozWey=sU2@G}Nch&U#Rf_WexKu+D#'!t:~Gr`~?r^j]uNr|~FRg*j^psurwJt|RmcKv)@&!)7Rkv~Br[@wxfO:Rl3co#U'6Rezj_q#vIuavjRltwzeyh@vr5JqD0!>aY?C9:9au@9Cb]}9cl#U*5;5<H||jbuus1ucv&Rfvg1v~d/pppzqFr^a--a~!aMat1(hFv;Wiz@@=Izoj5uuv-7Rix~Cw`fk2WlVcZ#X,k)u3vWs@u2]ktg;wEx'fBq(_2Wg/jTv|vV~EfoJv]!15x'hzqG!(P~EfU~CRl_j6v(us5x4i-#T(2WmZ?C2F|d>Kq<aj1!*jTqIsBv=Wl`~Cw`fi2WlWj`v0u*~>RlR=c>Z,k#u3vWs@u2]kr<c1Z+jTqIsBv=Wla~Cw`fm2WlXdmb3!a{(arZa`bkTa%TbQTa-a9+c'!aM!/[yL=Bqug.w'RifhFvyDRj.g>vgwyk^9]k^Jv3_@WfbAARkhJw2_[x|JvB_wkoIRoKwkoJRoLd'(Y#<]gm=<9<H|yd'%_X#skDtb3awwqkgNulRkgdB#^',9:p'hJwSaxRmEBwVb8@4=H|qLu+w50&!)@3qs~?pU>Awwn;;Rn=c:Z'ARn<=<qwKvC@!/&~BqqJv6!&]eVb^z^xRge'/a%+^`#Sge}6<4Rn3=]n0Pw2>Rn8Jw0!&>Rn:>Rn6cY#a7+!a&=<wkaNw~h3z_c5Z{=wjh#=]nLKv^D!&)Vyz=bW|swYb<WetcG#T(2wxa@qVx@gD#Y&b^|V5JwG&!5bb|pg/w&RgD@x=kHs=uAvn!a%%/'+RmSRh694Ro`g-vaRmRhHv-]mlxCcS#`&ba~.5cD#Ta)P~=d,#Y(56H{>978H{Dd_#{2^Y%_+qbbb{6g3sERhsbU{?dfa.,`a(Xa<!aiX#(55RiG54RiHcI#T'WiU3RiVNvdwtfcRlKNvdd,#Y&RlHRlExQgf.1*^T'X#Sgf}6Wn4=]hfPrk>Rn7Jw0!&>Rn5>Rn9Lunw?&a2!,5<oq@@wqfdRlJj5Q~=d,#Y(~ARfcOuN]fdDKw;ay(}i!547E}j?cI#T(@5bV}iCbV}hdv(^^Tb?a40,b##Tbo!a*bR!a<b|a/!aKai!aU[yK=]o^g:v>ReGJwPZtK<7Rh+h<~El,Pv#5ReR@awwxjCg,ulRjDJv6&!]j!z?aQeeg>w=Sh<eeJw;!&axEzOg,Qosc!#*:wkeJ]eJ>x'h-u(!%Ro.w~h.zPdNZ(X,Ya![x{;9ReY;wkgxRiF:x?ap#Y&RmUg<s2Rkod]+UY0TZ'!a&A9sw<=bczLNvuw{gqzNhJwSaxRmCKuLay!#&s_Rf-55b^{uJvZa!!c%#(55Ri654wmiu5RiuawLu,vp!+}^%b_}Y9;wkgxba}o>A9:=b^}zKuh=a''!3awRk3c*'!#aHRk6c+Z&Rk5Rk4Jv)&!awRjSawd9*`#0?C2@EzMj8u<uJ5RmbjQrquJu3x,k>uq@_+=ayb^|W~ARkEOuN]k@7dhzV^X/X&a-#zRzSb`zXcJzTT#2WkVKvDBzW!%FzY9;5bbzWjQrquJu3Jw3%!b`zU=ayb^zQd:#X(T-a!6Vyywxh}=b]{Jg=u1RiAdGp~qHtzv!w(wA+a+a;<!aJaYai'anasb(=azRmV:Cbb{MLq2vb!%')RjuRjrRjtRjqx3jnqCw3!%')Rk(Rk+Rk&Rk)Lq2vb!%')Rj{RjxRjzRjwLq2vb!%')RjsRjpRjfRjex3jcqCw3!%')Rk'Rk*RjkRjl9<CbbzfOu4ARhxLq2vb!%')RjyRjvRjhRjgx=joq*uKvb!%')+-Rk.Rk%Rj~Rk-Rk#Rj}x=jdq*uKvb!%')+-Rk,Rk!Rj|RjmRjjRjidAq&qKs@uAv8Aa.'*-a@a&0!aM@a5[y73Dsy3Ds|3Dt):wxgI2sHJwJZt.~Gqxwsf0ikrzt}Rl0Jvy_[xj~HqzKv_A|D!&WfP8axRoVcf,U#k(v]v+ueunaXRf1Ju}'!g8u#Ri=jQw!sCunLprq>!,')~<5qeGzq9F{W=c##%s5au:5aU3CBE|;d4#X(D!a&6Vygx(b;#(=]ed?C2F{N<capoq2r[a&!aPa9,'Pw;5s:@@=I|,55w_h|@@=IzcP~=x'fCqB_2Wl2>aU@@=I|1OuNBc1Z+jTqIsBv=Wlc~Cw`fl2WlZ~AcTa%!Z+jTqIsBv=Wlb~Cw`fh2WlYk+uNqJsBv=WlSg,u3dca3#UXaMYa)TaB-=cM|7T#<bI}l5@B932:aV2G{BOuNBJq:|M!5Ezt=<B=C@a^<B57@2F{v>cB{/T#=ay<bI{3Jv6!a.6BKq0ah&+!5E}HP~Ef{978BaU@@=Iza<7d#.Y#978BaU@@=IzH~AJq0!(@@=IzG978BaU@@=IzFe,aU*Y&^^^bvJb,b:bFad!a,c2Ta>aL.bo6!a#CbTa'T#Re{2Wlh2@G{yg6t~Ro_NvdRfticuRQRllJv3&!x&c|zs@Jw3!%RflwpfkRlpKuL;%(!Re<@G|C2GzdhIvuBwgjAg-u0RjAKQB%!(GzZ@G|5NuuRl7d='T+Y#Vy[g<v~Rm!==G|>JvA!)@wma=]m1ifuaw&RmnLs@vT'!|/+[y,g:v>ReTJw1!#qX=x!eC{bLu+wT&)ZtZauq_~Graci&U#F|89:r_Lupvq!.)&2RlG8RfaC=x!eF{_h?rpWlmd&'!#X|&]k::xJey#`'T|+<E|&2@H|%dE#(^,g;u.RiEg6vjRiC9xCkA{O|zY#g=ucRmXKs0@!&*@G|m@awRknJuh!,3d(}gY}eJvj!%Rm):Jw3!%Rm+Rm-Ls0w(&!a(a#@b[|6cZ#X'7RkxWgAOu4ARn'dH'U#Y*Vz-Wm'CARm}d]*#a%^a*T'aK!a<9bV{PC=p*Jw4!&SgxcbB5r]idw(wBRmF7xFkt#&`(Rm/Rm8E|!JuY_9:Rl5=wrgr2:bbxd@xXfB(a*#T+!.X0X1Ta/a'T&RlDRfL>RlyARl9b[z[>RfZ:RlL:RfRwlg/ARl;9;RlxKv,A/!%7s69<74=BA5ba{-8Bde#`a<XaKYa1,a'P~=wxfB2bZ}}?C972@@=I}r8@55B9;5bb}G978B2@@=aybb}3j3vLv;<Jw3&!>Rfk=ayb^}4~Ad1#`*@@=aybb{w2@>==<bbz]dx+UY#^UaF!a9!bB'Ya1.!ajXa#%olRhD[y=3Dt#Ov5BrHKuMB%!(Rf^Wep~HrJwkiQjKr|~FRg)Ku+D#'!t5~GrF~?rDdV)UY,Z/_7RkuG{<~BrBg,rlsO:235B@bX}|d?a1!#`(6Vyn5@d##Y+jTv|vV~EfIj]uNpn~FRfH7Lq2vb1!a9-978BaU@@=Iz9978BbU}#~AJq0!(@@=Iz8978BaU@@=Iz7~AJQ|}!978BbU}!JvkaK!AdUa21-U#`a+(g/vsRn~Ou!5RPj:rmu9WhOjXuvvNr}:RhAj^v(pyw8unRn[kPr}p|u7vwv]RiSBd;pppzq@qHQa?(b.!a.a`@.|xa(hFv;Wiyj5uuv-7Riw~Cw`fg2WlU978BbU|wOuNBJqG!(P~EfD~CRlQcZ#X,k)u3vWs@u2]ksg;wEx'f@q1_2Wg.j]uNpn~FRfqJv]!15x'h{qG!(@@=IzK~CRl^j6v(us5x4i,#T(2WmY?C2F{1>Kq<aj1!*jTqIsBv=Wld~Cw`fj2Wl[j`v0u*~>RlT=c>Z,k#u3vWs@u2]kq<c1Z+jTqIsBv=Wle~Cw`fn2Wl]dn1#c(a(b^a2!b/bAT(bj!aDa7bu,a_a{c0!2T0g:v>ReD2@G{42@G{5~DpM~<5rc=Bx6i>{RT#RnI@zCx]y]z:2Jv[!zr5Awyk]9]k]dD(Y+X#6Vz.g=wKtgwhaCwgmTWj2Lu,w%_+/[y-B;b^xeg3u3Rj-2@bX{*KrJ<!+'@Wg(g?QRlC@Jv`!%b[zIwsfII}8JQ_@w|kW|=Jv(%!AqcOuNBJvEzh!bYzjLs@wP#(0!oy@>RkdJwMZtc3Dtd@BcG#T'9bWxg2@2Fznd*#Y+;2x'c}w<zizixNgwa#Z'U+!/!a'!a+w~g~z6wcn{Rn}wcnzRn|5Rh%=]nJg5vuRmvNvdRlvcprJu}w*az*a#!%.a.'Bot9qT]kj@Wg'ay2Gzv@Jv`!%b[zEwsfHI}1;ck#Ux`<Cbbx_Lu+w!a&0*!wko*wwo,So,}6Juqxf!E}PigQuyRm`d3(`#8>Rn%:A5B;bZ~%KvhCa!a2!x>k7#Uxb@b{#xaRk7Jw0!)>wwhlShl}6>wwhmShm}6CJvB!.x'hhvj{!!5Bwkhhbaz}x'hivjz~!5Bwkhibaz|xEhTrNu,v-vpD!a%&/)a3a.,%Ro2t[CE{)@3re9b]{%wjo09:rgc:Z&Ro6=<riifuaw&RmoKrNA!%(Ro4>Ro89;Ri`dSaL'UYzxZb)7Rka3xRhT&!,!#^1U}vbaz{>>@=be}yC@:D5bazzKu+A&!}{?ba}y>>@=be}wxBh[t`u~vJvr!%a!a()a,a0a4RoC=]o;Ju(!%RoGRhdwjh`=]oAg>w#Ro?g5vuRo=NvdRl|Ku]C.!&;RoEJvB!%RoORoMBx'h[v+_?w~h`}~5?w~hd~!xKh]oiptu-utv.vp!#%&a30a@a'a+(a/aOp(o~p!RoDJu(!%RoHRhewjha=]oBNvdRl}g>w#Ro@g5vuRo>c[#X']o<CauRoRAd-#Y':RkpauRoQKu]C.!&;RoFJvB!%RoNRoPBx'h]v+_?w~ha}t5?w~he}ue!/UbhYacXaW^Tc&a;b:a-c/#b&aja1(!cL+!bKbt!bmcRc9aIc?8[yW3Dtt94Rg`Jv}!&SiRMzBhEebShEMNuPRe>x7gL#TzuwjirRipc<Z&>on;>z=h-MSh.Mwqczx'a7vj&!>Re4@=ResJt__NuPRi*NuPRi)j]uNr|~FRfzKrJ>_+@Wfy@Wf]2WocKrJ<!+'@Wg%g/QRl@@Jv`!&awRl<wsfFIzgLu(w*!.*&ShBMwvhIRhI9;RhNx1hK'!#Sn]Mx1hK~0!#:2<H~7cNu+w7D*'1ZtW>Rn1~?rOc:Z&Rn2=<rQ<7wjh&=BSnLMc]#X(6Vz)w[b=a!U#9wzgMc3#&(RgMRitRis<x,gKt`ax!&+SioM=BSilMc3#&(RgKRinRimKurB,!&SiQMzBhDebShDM6BJQ!(P~Efx978B2@@=I}WLrJw!!,a*&@G}O@9wkibRid@@x'fKwC!&SlDMSfLMjUv~Q~EfKKv3@a+!(hFv-]mpx/hYZ(C5RiWz<o/MwkhY?So/M@x,gbvfB*&!SgEM:SoeeehFu3:Rgbda(,^TZa)X/7Sg[eb:2RgI~BrMC@wgkc:wwkcRerx3h(uUvK!&*,SnOM4Sh*MArRg;wHRh(x=h;rJvPwI!a4',a'0@Wg&=BSh/Mg>w=Rh=g3w*wwgGRgGcW(X#;Sg}M2Gzk@Jv`!&awRl=wsfGIz`dKZ*T'Y-:RhR7RhQg5u-p`j6v(us5d,#Y+~Awkia?RicOuNBwkibba}Ld6p~tyu_vbAa'a+!a/'a3aEa8a!>Sh,ebJv{!&Sh@ebSaReb9;SgwebNuPRi(NvdRl)NuPRi'hHu^<Rm^Jvv_@Wl(g;u1Si/ebKu'B&!*Sh?eb@Wl'z@aPeb95Si.ebcpputyvjB)!,&a+0a%ShAMWeK@G}C@WfJ9;RhMwvhH9w{ia}ix,hJvRA1(!zAn[MRhHx1hJ~*!#hFv(BSn[MBJQ!(@@=I~'978B2@@=I}2db.Ua<'X}+T#a0XaG2G}E;wkg|wuh!Rh!x,hZu,@)!&So0MVy)C5RiXACJvB!&5RiY5RiZg8w)cG}*T#2@bU}=KsA>(!a.3wkhZba~(x,h^u(A!&(SoCMRhb5Bz=h[eb?w~hb~6x,h_u(A!&(SoDMRhc5Bz=h]eb?w~hc~6e)aA1T#T,^^^c-bMb&blcPaP(a/!0!bA=b5c@a(!bfbrc#2afwmhARnjwchORnp2Wlf3DtsNvdRl-2@wpa<]m0bx(#:awRk2@Jw3!%RfhwpfgRlnKQB%!(G{V@G|'NuuRl6d='T+Y#VyUg<v~Rl~==G|<Jv+'!aYShC}6@B<5?ba~8@Jw3'!g2QRljhLrpWlOd+#Y'g.w'rIg>w*wgj@g-u0Rj@Lu+wT&)ZtUauq]~GrGci&U#F|39:rELrNvj!.%*RhCwunfw~nf~:9;Ri]>wtnhg;wHRnhx3hDs@v~!/+'@Wfr@9RkSNu&Rlo=@<5GzoKs0@_+@Wl+@awRkmJuh!-3d(}pY#qWJvj!%Rm(:Jw3!%Rm,Rm*de&!1U-U#`)Re;@G|.@9Ri82@wjfvRlq=@<5GzpLvOvr!).&2RlF8Rf`C=x!eE{.Jw3_g2QRlkhLrpWlPde(!#U{s,UXa*Ta'[y'g:v>ReS;x0PZ&RnlRnn~HrKJw1}f!=x!eB|2w]aP(#Xa&a*Ta.Ua2a7=]iOd'#Y&Ro&WnWg;u.RiDg6vjRiBNvdRlzhNvj]nYJuW_2Wm3x)kFze{9d])!a.!,Y01!#&aC!a3RndC=ox~BrC@2b^{pg,rlse7x'ksuq!%Rm.E{xidw(wBRmGx9o+)X#wwo-So-}69:Rl4@xSf@a#XZ'X)X,Ta(/ARl8b[xc>RfY:RlI:RfQwlg.ARl:9;Rlwdn'#^XafaQa1X1TaHTa)@b[{zcZ#X'7RkwWg@Ou4ARn&x)kG#{,g7u/RkGdH'U#Y*Vz'Wm&CARm|bx#(A]gUbUzJj9Q~=d,#Y(56H}l978H{U7d,0#U*2>ABb_xZ978BbU{e~AJQ{g!978BbU{hxMh?ad{oUYZ.x1h?{l!#:2<H{mx3n[t{vl!,&a%3Ro(z=iS}6ARnr=Bwsn^wvn`Rnbd`*T}B0!#^X'BG{c9b]{a>>@=be}F?JvS!&BG{d7BG}(Bde#`a1X,Ya@!a'P~=wxf@2bZ}I56B2@@=aybb}08@55B9;5bb}<j3vLv;<Jw3&!>Rfg=ayb^}&OuNBKuLA!)a!P~=x#fD{f2@>==<bbzl?C972@@=Ix^d6rSu,v7w*C(0a)a6#B+a%!sQ[y?3Dt%3[xn~<5rLOu!5p@Ku+D#'!t7~GrP~?rNKvlaya7'!h+v-5qMg=t|cd,U#5AAaa5Abb{S@52B5@a[@52B5Gx[iXueu;d<#`a(!/549C;ag>23ExY5@Dah89b^~689Jv)!~2b[~1Lv'w(%*!a#bX|aPrmawRe]keu7uhv-q6rxu,q`xTo]/a5aU!bNaDXbi!b-!ao!b<bwA!#5@B932:aV2G|:d-)Y#hJrL>RhG<7@C5<H|_=Cau:5aj5@B932:bJ|ng>vIbs)#?C2F|9jPv0w.vISh-MKvUaz(.!9ABbb|[5;5<H|Eg>unwfh;9:4E|YjQsBt|vjx'hYq3!(?C2F|J:2<BaY?C2F|GOu!5x,g|p{ah!-(?C2F|c9:4E|OjXuvvNr}:Rh&i[w*t|cd+U#jJvsu)vsSn~Mkfrmu9p}u7vwv]So!McW#Xa!ax5@A5aY:5;5<H|>kJv~vYrquJu3x4ib#T)2@SmZM?C2F|Bj:rmu9@xPhI(a*a#U#`a3-5Abb|L~@:RhK9:4E|0@52B5G|#C::aY?C2F|-:2<BaY?C2F|.5Jvk!a)javYrquJu3x4ia#T)2@SmYM?C2F|HAxPhH(!a#U#`a*-5Abb|4~@:RhJ9:4E|R@52B5G|F:2<BaY?C2F|Sc^#Xa2j=Qq5CJvB!-g<v{z;hhM?C2F|Zi[vrv{z;hiM?C2F|XKsA>!a)-g<v{z;h[eb?C2F|]i[vrv{z;h]eb?C2F|^iZu.vix,hZq3ah!.(?C2F|QOu!5ShXM:2<BaY?C2F|P", 13494, 2713, 49, 25, 61);
+var xmlDecodeTree = /* @__PURE__ */ new Uint16Array([
+  512,
+  26465,
+  29036,
+  7,
+  0,
+  2,
+  4,
+  116,
+  24638,
+  116,
+  24636,
+  8693,
+  29807,
+  24610,
+  621,
+  1,
+  0,
+  0,
+  3,
+  112,
+  24614,
+  111,
+  115,
+  24615
+]);
+var BinTrieFlags;
+(function(BinTrieFlags2) {
+  BinTrieFlags2[BinTrieFlags2["VALUE_LENGTH"] = 49152] = "VALUE_LENGTH";
+  BinTrieFlags2[BinTrieFlags2["FLAG13"] = 8192] = "FLAG13";
+  BinTrieFlags2[BinTrieFlags2["BRANCH_LENGTH"] = 8064] = "BRANCH_LENGTH";
+  BinTrieFlags2[BinTrieFlags2["JUMP_TABLE"] = 127] = "JUMP_TABLE";
+  BinTrieFlags2[BinTrieFlags2["VALUE_MASK"] = 8191] = "VALUE_MASK";
+})(BinTrieFlags || (BinTrieFlags = {}));
+var CharCodes;
+(function(CharCodes3) {
+  CharCodes3[CharCodes3["AMP"] = 38] = "AMP";
+  CharCodes3[CharCodes3["NUM"] = 35] = "NUM";
+  CharCodes3[CharCodes3["SEMI"] = 59] = "SEMI";
+  CharCodes3[CharCodes3["EQUALS"] = 61] = "EQUALS";
+  CharCodes3[CharCodes3["ZERO"] = 48] = "ZERO";
+  CharCodes3[CharCodes3["NINE"] = 57] = "NINE";
+  CharCodes3[CharCodes3["LOWER_A"] = 97] = "LOWER_A";
+  CharCodes3[CharCodes3["LOWER_X"] = 120] = "LOWER_X";
+})(CharCodes || (CharCodes = {}));
+var TO_LOWER_BIT = 32;
+var CONSUMED_SHIFT = 21;
+var CODE_POINT_MASK = 2097151;
+var CONSUMED_OVERFLOW = 2047;
+var longNumericConsumed = 0;
+function unpackConsumed(packed) {
+  const consumed = packed >>> CONSUMED_SHIFT;
+  return consumed === CONSUMED_OVERFLOW ? longNumericConsumed : consumed;
+}
+function isNumber2(code) {
+  return code - CharCodes.ZERO >>> 0 <= 9;
+}
+function isHexadecimalCharacter(code) {
+  return (code | TO_LOWER_BIT) - CharCodes.LOWER_A >>> 0 <= 5;
+}
+function isAlpha(code) {
+  return (code | TO_LOWER_BIT) - CharCodes.LOWER_A >>> 0 <= 25;
+}
+function isEntityInAttributeInvalidEnd(code) {
+  return code === CharCodes.EQUALS || isAlpha(code) || isNumber2(code);
+}
+var EntityDecoderState;
+(function(EntityDecoderState2) {
+  EntityDecoderState2[EntityDecoderState2["EntityStart"] = 0] = "EntityStart";
+  EntityDecoderState2[EntityDecoderState2["NumericStart"] = 1] = "NumericStart";
+  EntityDecoderState2[EntityDecoderState2["NumericDecimal"] = 2] = "NumericDecimal";
+  EntityDecoderState2[EntityDecoderState2["NumericHex"] = 3] = "NumericHex";
+  EntityDecoderState2[EntityDecoderState2["NamedEntity"] = 4] = "NamedEntity";
+})(EntityDecoderState || (EntityDecoderState = {}));
+var DecodingMode;
+(function(DecodingMode2) {
+  DecodingMode2[DecodingMode2["Legacy"] = 0] = "Legacy";
+  DecodingMode2[DecodingMode2["Strict"] = 1] = "Strict";
+  DecodingMode2[DecodingMode2["Attribute"] = 2] = "Attribute";
+})(DecodingMode || (DecodingMode = {}));
+var EntityDecoder = class {
+  decodeTree;
+  emitCodePoint;
+  errors;
+  /** The current state of the decoder. */
+  state = EntityDecoderState.EntityStart;
+  /** Characters that were consumed while parsing an entity. */
+  consumed = 1;
+  /**
+   * The result of the entity.
+   *
+   * For named entities: the trie index of the best legacy match so far
+   * (0 = none). For numeric entities: the accumulated code point.
+   */
+  result = 0;
+  /** The current index in the decode tree. */
+  treeIndex = 0;
+  /**
+   * Characters consumed since the last recorded legacy match, plus one.
+   * Invariant at the top of the `stateNamedEntity` loop: `excess` equals
+   * the number of unrecorded consumed characters + 1.
+   */
+  // biome-ignore lint/correctness/noUnusedPrivateClassMembers: False positive (read via destructuring)
+  excess = 1;
+  /** The mode in which the decoder is operating. */
+  decodeMode = DecodingMode.Strict;
+  /** The number of characters that have been consumed in the current run. */
+  // biome-ignore lint/correctness/noUnusedPrivateClassMembers: False positive
+  runConsumed = 0;
+  constructor(decodeTree, emitCodePoint, errors) {
+    this.decodeTree = decodeTree;
+    this.emitCodePoint = emitCodePoint;
+    this.errors = errors;
+  }
+  /**
+   * Resets the instance to make it reusable.
+   * @param decodeMode Entity decoding mode to use.
+   */
+  startEntity(decodeMode) {
+    this.decodeMode = decodeMode;
+    this.state = EntityDecoderState.EntityStart;
+    this.result = 0;
+    this.treeIndex = 0;
+    this.excess = 1;
+    this.consumed = 1;
+    this.runConsumed = 0;
+  }
+  /**
+   * Write an entity to the decoder. This can be called multiple times with partial entities.
+   * If the entity is incomplete, the decoder will return -1.
+   *
+   * Mirrors the non-streaming `decodeWithTrie`, but with the ability to stop decoding if the
+   * entity is incomplete, and resume when the next string is written.
+   * @param input The string containing the entity (or a continuation of the entity).
+   * @param offset The offset at which the entity begins. Should be 0 if this is not the first call.
+   * @returns The number of characters that were consumed, or -1 if the entity is incomplete.
+   */
+  write(input, offset) {
+    switch (this.state) {
+      case EntityDecoderState.EntityStart: {
+        if (input.charCodeAt(offset) === CharCodes.NUM) {
+          this.state = EntityDecoderState.NumericStart;
+          this.consumed += 1;
+          return this.stateNumericStart(input, offset + 1);
+        }
+        this.state = EntityDecoderState.NamedEntity;
+        return this.stateNamedEntity(input, offset);
+      }
+      case EntityDecoderState.NumericStart: {
+        return this.stateNumericStart(input, offset);
+      }
+      case EntityDecoderState.NumericDecimal: {
+        return this.stateNumericDecimal(input, offset);
+      }
+      case EntityDecoderState.NumericHex: {
+        return this.stateNumericHex(input, offset);
+      }
+      default: {
+        return this.stateNamedEntity(input, offset);
+      }
+    }
+  }
+  /**
+   * Switches between the numeric decimal and hexadecimal states.
+   *
+   * Equivalent to the `Numeric character reference state` in the HTML spec.
+   * @param input The string containing the entity (or a continuation of the entity).
+   * @param offset The current offset.
+   * @returns The number of characters that were consumed, or -1 if the entity is incomplete.
+   */
+  // eslint-disable-next-line unicorn/consistent-class-member-order
+  stateNumericStart(input, offset) {
+    if (offset >= input.length) {
+      return -1;
+    }
+    if ((input.charCodeAt(offset) | TO_LOWER_BIT) === CharCodes.LOWER_X) {
+      this.state = EntityDecoderState.NumericHex;
+      this.consumed += 1;
+      return this.stateNumericHex(input, offset + 1);
+    }
+    this.state = EntityDecoderState.NumericDecimal;
+    return this.stateNumericDecimal(input, offset);
+  }
+  /**
+   * Parses a hexadecimal numeric entity.
+   *
+   * Equivalent to the `Hexademical character reference state` in the HTML
+   * spec. Digit parsing matches the hex loop in `parseNumericEntity`.
+   * The accumulated value is preserved for numeric validation callbacks.
+   * @param input The string containing the entity (or a continuation of the entity).
+   * @param offset The current offset.
+   * @returns The number of characters that were consumed, or -1 if the entity is incomplete.
+   */
+  stateNumericHex(input, offset) {
+    const inputLength = input.length;
+    let { result: result2 } = this;
+    let { consumed } = this;
+    while (offset < inputLength) {
+      const char = input.charCodeAt(offset);
+      if (isNumber2(char) || isHexadecimalCharacter(char)) {
+        const digit = char <= CharCodes.NINE ? char - CharCodes.ZERO : (char | TO_LOWER_BIT) - CharCodes.LOWER_A + 10;
+        result2 = result2 * 16 + digit;
+        consumed += 1;
+        offset += 1;
+      } else {
+        this.result = result2;
+        this.consumed = consumed;
+        return this.emitNumericEntity(char, 3);
+      }
+    }
+    this.result = result2;
+    this.consumed = consumed;
+    return -1;
+  }
+  /**
+   * Parses a decimal numeric entity.
+   *
+   * Equivalent to the `Decimal character reference state` in the HTML
+   * spec. Digit parsing matches the decimal loop in `parseNumericEntity`.
+   * The accumulated value is preserved for numeric validation callbacks.
+   * @param input The string containing the entity (or a continuation of the entity).
+   * @param offset The current offset.
+   * @returns The number of characters that were consumed, or -1 if the entity is incomplete.
+   */
+  stateNumericDecimal(input, offset) {
+    const inputLength = input.length;
+    let { result: result2 } = this;
+    let { consumed } = this;
+    while (offset < inputLength) {
+      const digit = input.charCodeAt(offset) - CharCodes.ZERO;
+      if (digit >>> 0 > 9) {
+        this.result = result2;
+        this.consumed = consumed;
+        return this.emitNumericEntity(digit + CharCodes.ZERO, 2);
+      }
+      result2 = result2 * 10 + digit;
+      consumed += 1;
+      offset += 1;
+    }
+    this.result = result2;
+    this.consumed = consumed;
+    return -1;
+  }
+  /**
+   * Validate and emit a numeric entity.
+   *
+   * Implements the logic from the `Hexademical character reference start
+   * state` and `Numeric character reference end state` in the HTML spec.
+   * @param lastCp The last code point of the entity. Used to see if the
+   *               entity was terminated with a semicolon.
+   * @param expectedLength The minimum number of characters that should be
+   *                       consumed. Used to validate that at least one digit
+   *                       was consumed.
+   * @returns The number of characters that were consumed.
+   */
+  emitNumericEntity(lastCp, expectedLength) {
+    if (this.consumed <= expectedLength) {
+      this.errors?.absenceOfDigitsInNumericCharacterReference(this.consumed);
+      return 0;
+    }
+    if (lastCp === CharCodes.SEMI) {
+      this.consumed += 1;
+    } else if (this.decodeMode === DecodingMode.Strict) {
+      return 0;
+    }
+    this.emitCodePoint((this.decodeTree === xmlDecodeTree ? replaceCodePointXML : replaceCodePoint)(this.result), this.consumed);
+    if (this.errors) {
+      if (lastCp !== CharCodes.SEMI) {
+        this.errors.missingSemicolonAfterCharacterReference();
+      }
+      this.errors.validateNumericCharacterReference(this.result);
+    }
+    return this.consumed;
+  }
+  /**
+   * Flush locally-tracked walk state back to the fields, then emit the
+   * recorded legacy match or reject (cold path — at most once per
+   * entity). Called after failed navigation (leaf node, branch miss, or
+   * compact-run mismatch). In attribute mode, reject if no legacy was
+   * recorded at the current node, if we descended past it, or if the
+   * pending input character is an invalid attribute terminator.
+   * @param consumed Locally-tracked consumed count.
+   * @param excess Locally-tracked excess count.
+   * @param char Pending input character (may be the mismatching char).
+   * @param valueLength Value length at the current trie node.
+   */
+  flushAndEmitLegacyOrReject(consumed, excess, char, valueLength) {
+    this.consumed = consumed;
+    this.excess = excess;
+    return this.result === 0 || this.decodeMode === DecodingMode.Attribute && (valueLength === 0 || excess > 1 || isEntityInAttributeInvalidEnd(char)) ? 0 : this.emitNotTerminatedNamedEntity();
+  }
+  /**
+   * Parses a named entity.
+   *
+   * Equivalent to the `Named character reference state` in the HTML spec.
+   * @param input The string containing the entity (or a continuation of the entity).
+   * @param offset The current offset.
+   * @returns The number of characters that were consumed, or -1 if the entity is incomplete.
+   */
+  stateNamedEntity(input, offset) {
+    const { decodeTree } = this;
+    const inputLength = input.length;
+    const isStrict = this.decodeMode === DecodingMode.Strict;
+    let { treeIndex } = this;
+    let { excess } = this;
+    let { consumed } = this;
+    let current = decodeTree[treeIndex];
+    while (offset < inputLength) {
+      while ((current & (BinTrieFlags.VALUE_LENGTH | BinTrieFlags.FLAG13)) === 0 && (current & BinTrieFlags.JUMP_TABLE) !== 0) {
+        const char2 = input.charCodeAt(offset);
+        const jumpOffset = current & BinTrieFlags.JUMP_TABLE;
+        const branchCount = (current & BinTrieFlags.BRANCH_LENGTH) >> 7;
+        if (branchCount === 0) {
+          if (char2 !== jumpOffset) {
+            return this.flushAndEmitLegacyOrReject(consumed, excess, char2, 0);
+          }
+          treeIndex += 1;
+        } else {
+          const slot = char2 - jumpOffset;
+          if (slot >>> 0 >= branchCount) {
+            return this.flushAndEmitLegacyOrReject(consumed, excess, char2, 0);
+          }
+          const stored = decodeTree[treeIndex + 1 + slot];
+          if (stored === 0) {
+            return this.flushAndEmitLegacyOrReject(consumed, excess, char2, 0);
+          }
+          treeIndex = treeIndex + branchCount + stored & 65535;
+        }
+        current = decodeTree[treeIndex];
+        offset += 1;
+        excess += 1;
+        if (offset >= inputLength)
+          break;
+      }
+      if (offset >= inputLength)
+        break;
+      if ((current & (BinTrieFlags.VALUE_LENGTH | BinTrieFlags.FLAG13)) === BinTrieFlags.FLAG13) {
+        const runLength = (current & BinTrieFlags.BRANCH_LENGTH) >> 7;
+        let { runConsumed } = this;
+        if (runConsumed === 0) {
+          const char2 = input.charCodeAt(offset);
+          if (char2 !== (current & BinTrieFlags.JUMP_TABLE)) {
+            return this.flushAndEmitLegacyOrReject(consumed, excess, char2, 0);
+          }
+          offset += 1;
+          excess += 1;
+          runConsumed = 1;
+        }
+        while (runConsumed < runLength) {
+          if (offset >= inputLength) {
+            this.treeIndex = treeIndex;
+            this.excess = excess;
+            this.consumed = consumed;
+            this.runConsumed = runConsumed;
+            return -1;
+          }
+          const charIndexInPacked = runConsumed - 1;
+          const packedWord = decodeTree[treeIndex + 1 + (charIndexInPacked >> 1)];
+          const expectedChar = packedWord >> ((charIndexInPacked & 1) << 3) & 255;
+          const char2 = input.charCodeAt(offset);
+          if (char2 !== expectedChar) {
+            this.runConsumed = 0;
+            return this.flushAndEmitLegacyOrReject(consumed, excess, char2, 0);
+          }
+          offset += 1;
+          excess += 1;
+          runConsumed += 1;
+        }
+        this.runConsumed = 0;
+        treeIndex += 1 + (runLength >> 1);
+        current = decodeTree[treeIndex];
+        continue;
+      }
+      const valueLength = current >>> 14;
+      const char = input.charCodeAt(offset);
+      if (valueLength !== 0) {
+        if (!isStrict && (current & BinTrieFlags.FLAG13) === 0) {
+          this.result = treeIndex;
+          consumed += excess - 1;
+          excess = 1;
+        }
+        if (char === CharCodes.SEMI) {
+          return this.emitNamedEntityData(treeIndex, valueLength, consumed + excess);
+        }
+        if (valueLength === 1) {
+          return this.flushAndEmitLegacyOrReject(consumed, excess, char, valueLength);
+        }
+      }
+      const next = determineBranch(decodeTree, current, treeIndex + (valueLength || 1), char);
+      if (next < 0) {
+        return this.flushAndEmitLegacyOrReject(consumed, excess, char, valueLength);
+      }
+      treeIndex = next;
+      current = decodeTree[treeIndex];
+      offset += 1;
+      excess += 1;
+    }
+    if (!isStrict && current >>> 14 !== 0 && (current & BinTrieFlags.FLAG13) === 0) {
+      this.result = treeIndex;
+      consumed += excess - 1;
+      excess = 1;
+    }
+    this.treeIndex = treeIndex;
+    this.excess = excess;
+    this.consumed = consumed;
+    return -1;
+  }
+  /**
+   * Emit a named entity that was not terminated with a semicolon.
+   * @returns The number of characters consumed.
+   */
+  emitNotTerminatedNamedEntity() {
+    const { result: result2, decodeTree } = this;
+    const valueLength = decodeTree[result2] >>> 14;
+    this.emitNamedEntityData(result2, valueLength, this.consumed);
+    this.errors?.missingSemicolonAfterCharacterReference();
+    return this.consumed;
+  }
+  /**
+   * Emit a named entity.
+   * @param result The index of the entity in the decode tree.
+   * @param valueLength Encoded value length (header plus any value words).
+   * @param consumed The number of characters consumed.
+   * @returns The number of characters consumed.
+   */
+  emitNamedEntityData(result2, valueLength, consumed) {
+    const { decodeTree } = this;
+    this.emitCodePoint(valueLength === 1 ? decodeTree[result2] & BinTrieFlags.VALUE_MASK : decodeTree[result2 + 1], consumed);
+    if (valueLength === 3) {
+      this.emitCodePoint(decodeTree[result2 + 2], consumed);
+    }
+    return consumed;
+  }
+  /**
+   * Signal to the parser that the end of the input was reached.
+   *
+   * Remaining data will be emitted and relevant errors will be produced.
+   * @returns The number of characters consumed.
+   */
+  end() {
+    switch (this.state) {
+      case EntityDecoderState.NamedEntity: {
+        return this.result !== 0 && (this.decodeMode !== DecodingMode.Attribute || this.result === this.treeIndex) ? this.emitNotTerminatedNamedEntity() : 0;
+      }
+      // Otherwise, emit a numeric entity if we have one.
+      case EntityDecoderState.NumericDecimal: {
+        return this.emitNumericEntity(0, 2);
+      }
+      case EntityDecoderState.NumericHex: {
+        return this.emitNumericEntity(0, 3);
+      }
+      case EntityDecoderState.NumericStart: {
+        this.errors?.absenceOfDigitsInNumericCharacterReference(this.consumed);
+        return 0;
+      }
+      default: {
+        return 0;
+      }
+    }
+  }
+};
+function determineBranch(decodeTree, current, nodeIndex, char) {
+  const branchCount = (current & BinTrieFlags.BRANCH_LENGTH) >> 7;
+  const jumpOffset = current & BinTrieFlags.JUMP_TABLE;
+  if (jumpOffset) {
+    if (branchCount === 0) {
+      return char === jumpOffset ? nodeIndex : -1;
+    }
+    const slot = char - jumpOffset;
+    if (slot >>> 0 >= branchCount)
+      return -1;
+    const stored = decodeTree[nodeIndex + slot];
+    return stored === 0 ? -1 : nodeIndex + branchCount + stored - 1 & 65535;
+  }
+  if (branchCount === 0)
+    return -1;
+  const packedKeySlots = branchCount + 1 >> 1;
+  const branchEnd = nodeIndex + packedKeySlots + branchCount;
+  for (let index = 0; index < branchCount; index++) {
+    const packed = decodeTree[nodeIndex + (index >> 1)];
+    const key = packed >> ((index & 1) << 3) & 255;
+    if (key === char) {
+      const pointerIndex = nodeIndex + packedKeySlots + index;
+      return branchEnd + decodeTree[pointerIndex] & 65535;
+    }
+    if (key > char)
+      return -1;
+  }
+  return -1;
+}
+function parseNumericEntity(input, numberStart, inputLength) {
+  let offset = numberStart + 1;
+  let cp = 0;
+  let digitStart = offset;
+  if (offset < inputLength && (input.charCodeAt(offset) | TO_LOWER_BIT) === CharCodes.LOWER_X) {
+    offset += 1;
+    digitStart = offset;
+    while (offset < inputLength) {
+      const char = input.charCodeAt(offset);
+      if (isNumber2(char)) {
+        cp = cp * 16 + (char - CharCodes.ZERO);
+      } else if (isHexadecimalCharacter(char)) {
+        cp = cp * 16 + ((char | TO_LOWER_BIT) - CharCodes.LOWER_A + 10);
+      } else {
+        break;
+      }
+      offset += 1;
+    }
+  } else {
+    while (offset < inputLength) {
+      const digit = input.charCodeAt(offset) - CharCodes.ZERO;
+      if (digit >>> 0 > 9)
+        break;
+      cp = cp * 10 + digit;
+      offset += 1;
+    }
+  }
+  if (offset === digitStart)
+    return 0;
+  if (offset < inputLength && input.charCodeAt(offset) === CharCodes.SEMI) {
+    offset += 1;
+  }
+  if (cp > 1114111)
+    cp = 1114112;
+  let consumed = offset - numberStart;
+  if (consumed >= CONSUMED_OVERFLOW) {
+    longNumericConsumed = consumed;
+    consumed = CONSUMED_OVERFLOW;
+  }
+  return consumed << CONSUMED_SHIFT | cp;
+}
+function decodeXML(xmlString) {
+  let offset = xmlString.indexOf("&");
+  if (offset < 0)
+    return xmlString;
+  let lastIndex = 0;
+  let result2 = "";
+  do {
+    const start = offset + 1;
+    let consumed = 0;
+    let value = "";
+    const c12 = xmlString.charCodeAt(start);
+    if (c12 === CharCodes.NUM) {
+      const packed = parseNumericEntity(xmlString, start, xmlString.length);
+      consumed = unpackConsumed(packed);
+      if (consumed === 0 || xmlString.charCodeAt(start + consumed - 1) !== CharCodes.SEMI) {
+        consumed = 0;
+      } else {
+        const codePoint = packed & CODE_POINT_MASK;
+        value = codePoint - 1 >>> 0 < 55295 ? String.fromCharCode(codePoint) : String.fromCodePoint(replaceCodePointXML(codePoint));
+      }
+    } else {
+      switch (c12) {
+        // &lt; / &gt;
+        case 108:
+        case 103: {
+          if (xmlString.charCodeAt(start + 1) === 116 && xmlString.charCodeAt(start + 2) === CharCodes.SEMI) {
+            consumed = 3;
+            value = c12 === 108 ? "<" : ">";
+          }
+          break;
+        }
+        // &amp; / &apos;
+        case 97: {
+          const c2 = xmlString.charCodeAt(start + 1);
+          if (c2 === 109 && xmlString.charCodeAt(start + 2) === 112 && xmlString.charCodeAt(start + 3) === CharCodes.SEMI) {
+            consumed = 4;
+            value = "&";
+          } else if (c2 === 112 && xmlString.charCodeAt(start + 2) === 111 && xmlString.charCodeAt(start + 3) === 115 && xmlString.charCodeAt(start + 4) === CharCodes.SEMI) {
+            consumed = 5;
+            value = "'";
+          }
+          break;
+        }
+        // &quot;
+        case 113: {
+          if (xmlString.charCodeAt(start + 1) === 117 && xmlString.charCodeAt(start + 2) === 111 && xmlString.charCodeAt(start + 3) === 116 && xmlString.charCodeAt(start + 4) === CharCodes.SEMI) {
+            consumed = 5;
+            value = '"';
+          }
+          break;
+        }
+      }
+    }
+    if (consumed > 0) {
+      if (lastIndex < offset)
+        result2 += xmlString.slice(lastIndex, offset);
+      result2 += value;
+      offset = lastIndex = start + consumed;
+    } else {
+      offset = start;
+    }
+    offset = xmlString.charCodeAt(offset) === CharCodes.AMP ? offset : xmlString.indexOf("&", offset);
+  } while (offset >= 0);
+  return result2 + xmlString.slice(lastIndex);
+}
+var CharCodes2;
+(function(CharCodes3) {
+  CharCodes3[CharCodes3["Tab"] = 9] = "Tab";
+  CharCodes3[CharCodes3["NewLine"] = 10] = "NewLine";
+  CharCodes3[CharCodes3["FormFeed"] = 12] = "FormFeed";
+  CharCodes3[CharCodes3["CarriageReturn"] = 13] = "CarriageReturn";
+  CharCodes3[CharCodes3["Space"] = 32] = "Space";
+  CharCodes3[CharCodes3["ExclamationMark"] = 33] = "ExclamationMark";
+  CharCodes3[CharCodes3["Number"] = 35] = "Number";
+  CharCodes3[CharCodes3["Amp"] = 38] = "Amp";
+  CharCodes3[CharCodes3["SingleQuote"] = 39] = "SingleQuote";
+  CharCodes3[CharCodes3["DoubleQuote"] = 34] = "DoubleQuote";
+  CharCodes3[CharCodes3["Dash"] = 45] = "Dash";
+  CharCodes3[CharCodes3["Slash"] = 47] = "Slash";
+  CharCodes3[CharCodes3["Zero"] = 48] = "Zero";
+  CharCodes3[CharCodes3["Nine"] = 57] = "Nine";
+  CharCodes3[CharCodes3["Semi"] = 59] = "Semi";
+  CharCodes3[CharCodes3["Lt"] = 60] = "Lt";
+  CharCodes3[CharCodes3["Eq"] = 61] = "Eq";
+  CharCodes3[CharCodes3["Gt"] = 62] = "Gt";
+  CharCodes3[CharCodes3["Questionmark"] = 63] = "Questionmark";
+  CharCodes3[CharCodes3["UpperA"] = 65] = "UpperA";
+  CharCodes3[CharCodes3["LowerA"] = 97] = "LowerA";
+  CharCodes3[CharCodes3["UpperF"] = 70] = "UpperF";
+  CharCodes3[CharCodes3["LowerF"] = 102] = "LowerF";
+  CharCodes3[CharCodes3["UpperZ"] = 90] = "UpperZ";
+  CharCodes3[CharCodes3["LowerZ"] = 122] = "LowerZ";
+  CharCodes3[CharCodes3["LowerX"] = 120] = "LowerX";
+  CharCodes3[CharCodes3["OpeningSquareBracket"] = 91] = "OpeningSquareBracket";
+})(CharCodes2 || (CharCodes2 = {}));
+var State;
+(function(State2) {
+  State2[State2["Text"] = 1] = "Text";
+  State2[State2["BeforeTagName"] = 2] = "BeforeTagName";
+  State2[State2["InTagName"] = 3] = "InTagName";
+  State2[State2["InSelfClosingTag"] = 4] = "InSelfClosingTag";
+  State2[State2["BeforeClosingTagName"] = 5] = "BeforeClosingTagName";
+  State2[State2["InClosingTagName"] = 6] = "InClosingTagName";
+  State2[State2["AfterClosingTagName"] = 7] = "AfterClosingTagName";
+  State2[State2["BeforeAttributeName"] = 8] = "BeforeAttributeName";
+  State2[State2["InAttributeName"] = 9] = "InAttributeName";
+  State2[State2["AfterAttributeName"] = 10] = "AfterAttributeName";
+  State2[State2["BeforeAttributeValue"] = 11] = "BeforeAttributeValue";
+  State2[State2["InAttributeValueDq"] = 12] = "InAttributeValueDq";
+  State2[State2["InAttributeValueSq"] = 13] = "InAttributeValueSq";
+  State2[State2["InAttributeValueNq"] = 14] = "InAttributeValueNq";
+  State2[State2["BeforeDeclaration"] = 15] = "BeforeDeclaration";
+  State2[State2["InDeclaration"] = 16] = "InDeclaration";
+  State2[State2["InProcessingInstruction"] = 17] = "InProcessingInstruction";
+  State2[State2["BeforeComment"] = 18] = "BeforeComment";
+  State2[State2["CDATASequence"] = 19] = "CDATASequence";
+  State2[State2["DeclarationSequence"] = 20] = "DeclarationSequence";
+  State2[State2["InSpecialComment"] = 21] = "InSpecialComment";
+  State2[State2["InCommentLike"] = 22] = "InCommentLike";
+  State2[State2["SpecialStartSequence"] = 23] = "SpecialStartSequence";
+  State2[State2["InSpecialTag"] = 24] = "InSpecialTag";
+  State2[State2["InPlainText"] = 25] = "InPlainText";
+  State2[State2["InEntity"] = 26] = "InEntity";
+})(State || (State = {}));
+function isWhitespace(c) {
+  return c === CharCodes2.Space || c === CharCodes2.NewLine || c === CharCodes2.Tab || c === CharCodes2.FormFeed || c === CharCodes2.CarriageReturn;
+}
+function isEndOfTagSection(c) {
+  return c === CharCodes2.Slash || c === CharCodes2.Gt || isWhitespace(c);
+}
+function isASCIIAlpha(c) {
+  return c >= CharCodes2.LowerA && c <= CharCodes2.LowerZ || c >= CharCodes2.UpperA && c <= CharCodes2.UpperZ;
+}
+var QuoteType;
+(function(QuoteType2) {
+  QuoteType2[QuoteType2["NoValue"] = 0] = "NoValue";
+  QuoteType2[QuoteType2["Unquoted"] = 1] = "Unquoted";
+  QuoteType2[QuoteType2["Single"] = 2] = "Single";
+  QuoteType2[QuoteType2["Double"] = 3] = "Double";
+})(QuoteType || (QuoteType = {}));
+var Sequences = {
+  Empty: new Uint8Array(0),
+  Cdata: new Uint8Array([67, 68, 65, 84, 65, 91]),
+  // CDATA[
+  CdataEnd: new Uint8Array([93, 93, 62]),
+  // ]]>
+  CommentEnd: new Uint8Array([45, 45, 33, 62]),
+  // `--!>`
+  Doctype: new Uint8Array([100, 111, 99, 116, 121, 112, 101]),
+  // `doctype`
+  IframeEnd: new Uint8Array([60, 47, 105, 102, 114, 97, 109, 101]),
+  // `</iframe`
+  NoembedEnd: new Uint8Array([
+    60,
+    47,
+    110,
+    111,
+    101,
+    109,
+    98,
+    101,
+    100
+  ]),
+  // `</noembed`
+  NoframesEnd: new Uint8Array([
+    60,
+    47,
+    110,
+    111,
+    102,
+    114,
+    97,
+    109,
+    101,
+    115
+  ]),
+  // `</noframes`
+  Plaintext: new Uint8Array([
+    60,
+    47,
+    112,
+    108,
+    97,
+    105,
+    110,
+    116,
+    101,
+    120,
+    116
+  ]),
+  // `</plaintext`
+  ScriptEnd: new Uint8Array([60, 47, 115, 99, 114, 105, 112, 116]),
+  // `</script`
+  StyleEnd: new Uint8Array([60, 47, 115, 116, 121, 108, 101]),
+  // `</style`
+  TitleEnd: new Uint8Array([60, 47, 116, 105, 116, 108, 101]),
+  // `</title`
+  TextareaEnd: new Uint8Array([
+    60,
+    47,
+    116,
+    101,
+    120,
+    116,
+    97,
+    114,
+    101,
+    97
+  ]),
+  // `</textarea`
+  XmpEnd: new Uint8Array([60, 47, 120, 109, 112])
+  // `</xmp`
+};
+var specialStartSequences = /* @__PURE__ */ new Map([
+  [Sequences.IframeEnd[2], Sequences.IframeEnd],
+  [Sequences.NoembedEnd[2], Sequences.NoembedEnd],
+  [Sequences.Plaintext[2], Sequences.Plaintext],
+  [Sequences.ScriptEnd[2], Sequences.ScriptEnd],
+  [Sequences.TitleEnd[2], Sequences.TitleEnd],
+  [Sequences.XmpEnd[2], Sequences.XmpEnd]
+]);
+var Tokenizer = class {
+  cbs;
+  /** The current state the tokenizer is in. */
+  state = State.Text;
+  /** The read buffer. */
+  buffer = "";
+  /** The beginning of the section that is currently being read. */
+  sectionStart = 0;
+  /** The index within the buffer that we are currently looking at. */
+  index = 0;
+  /** The start of the last entity. */
+  entityStart = 0;
+  /** Some behavior, eg. when decoding entities, is done while we are in another state. This keeps track of the other state type. */
+  baseState = State.Text;
+  /** For special parsing behavior inside of script and style tags. */
+  isSpecial = false;
+  /** Indicates whether the tokenizer has been paused. */
+  running = true;
+  /** The offset of the current buffer. */
+  offset = 0;
+  xmlMode;
+  decodeEntities;
+  recognizeSelfClosing;
+  entityDecoder;
+  constructor({ xmlMode = false, decodeEntities = true, recognizeSelfClosing = xmlMode }, cbs) {
+    this.cbs = cbs;
+    this.xmlMode = xmlMode;
+    this.decodeEntities = decodeEntities;
+    this.recognizeSelfClosing = recognizeSelfClosing;
+    this.entityDecoder = new EntityDecoder(xmlMode ? xmlDecodeTree : htmlDecodeTree, (cp, consumed) => this.emitCodePoint(cp, consumed));
+  }
+  reset() {
+    this.state = State.Text;
+    this.buffer = "";
+    this.sectionStart = 0;
+    this.index = 0;
+    this.baseState = State.Text;
+    this.isSpecial = false;
+    this.currentSequence = Sequences.Empty;
+    this.sequenceIndex = 0;
+    this.running = true;
+    this.offset = 0;
+  }
+  write(chunk) {
+    this.offset += this.buffer.length;
+    this.buffer = chunk;
+    this.parse();
+  }
+  end() {
+    if (this.running)
+      this.finish();
+  }
+  pause() {
+    this.running = false;
+  }
+  resume() {
+    this.running = true;
+    if (this.index < this.buffer.length + this.offset) {
+      this.parse();
+    }
+  }
+  stateText(c) {
+    if (c === CharCodes2.Lt || !this.decodeEntities && this.fastForwardTo(CharCodes2.Lt)) {
+      if (this.index > this.sectionStart) {
+        this.cbs.ontext(this.sectionStart, this.index);
+      }
+      this.state = State.BeforeTagName;
+      this.sectionStart = this.index;
+    } else if (this.decodeEntities && c === CharCodes2.Amp) {
+      this.startEntity();
+    }
+  }
+  currentSequence = Sequences.Empty;
+  sequenceIndex = 0;
+  enterTagBody() {
+    if (this.currentSequence === Sequences.Plaintext) {
+      this.currentSequence = Sequences.Empty;
+      this.state = State.InPlainText;
+    } else if (this.isSpecial) {
+      this.state = State.InSpecialTag;
+      this.sequenceIndex = 0;
+    } else {
+      this.state = State.Text;
+    }
+  }
+  /**
+   * Match the opening tag name against an HTML text-only tag sequence.
+   *
+   * Some tags share an initial prefix (`script`/`style`, `title`/`textarea`,
+   * `noembed`/`noframes`), so we may switch to an alternate sequence at the
+   * first distinguishing byte.  On a successful full match we fall back to
+   * the normal tag-name state; a later `>` will enter raw-text, RCDATA, or
+   * plaintext mode based on `currentSequence` / `isSpecial`.
+   * @param c Current character code point.
+   */
+  stateSpecialStartSequence(c) {
+    const lower = c | 32;
+    if (this.sequenceIndex < this.currentSequence.length) {
+      if (lower === this.currentSequence[this.sequenceIndex]) {
+        this.sequenceIndex++;
+        return;
+      }
+      if (this.sequenceIndex === 3) {
+        if (this.currentSequence === Sequences.ScriptEnd && lower === Sequences.StyleEnd[3]) {
+          this.currentSequence = Sequences.StyleEnd;
+          this.sequenceIndex = 4;
+          return;
+        }
+        if (this.currentSequence === Sequences.TitleEnd && lower === Sequences.TextareaEnd[3]) {
+          this.currentSequence = Sequences.TextareaEnd;
+          this.sequenceIndex = 4;
+          return;
+        }
+      } else if (this.sequenceIndex === 4 && this.currentSequence === Sequences.NoembedEnd && lower === Sequences.NoframesEnd[4]) {
+        this.currentSequence = Sequences.NoframesEnd;
+        this.sequenceIndex = 5;
+        return;
+      }
+    } else if (isEndOfTagSection(c)) {
+      this.sequenceIndex = 0;
+      this.state = State.InTagName;
+      this.stateInTagName(c);
+      return;
+    }
+    this.isSpecial = false;
+    this.currentSequence = Sequences.Empty;
+    this.sequenceIndex = 0;
+    this.state = State.InTagName;
+    this.stateInTagName(c);
+  }
+  stateCDATASequence(c) {
+    if (c === Sequences.Cdata[this.sequenceIndex]) {
+      if (++this.sequenceIndex === Sequences.Cdata.length) {
+        this.state = State.InCommentLike;
+        this.currentSequence = Sequences.CdataEnd;
+        this.sequenceIndex = 0;
+        this.sectionStart = this.index + 1;
+      }
+    } else {
+      this.sequenceIndex = 0;
+      if (this.xmlMode) {
+        this.state = State.InDeclaration;
+        this.stateInDeclaration(c);
+      } else {
+        this.state = State.InSpecialComment;
+        this.stateInSpecialComment(c);
+      }
+    }
+  }
+  /**
+   * When we wait for one specific character, we can speed things up
+   * by skipping through the buffer until we find it.
+   * @param c Current character code point.
+   * @returns Whether the character was found.
+   */
+  fastForwardTo(c) {
+    while (++this.index < this.buffer.length + this.offset) {
+      if (this.buffer.charCodeAt(this.index - this.offset) === c) {
+        return true;
+      }
+    }
+    this.index = this.buffer.length + this.offset - 1;
+    return false;
+  }
+  /**
+   * Emit a comment token and return to the text state.
+   * @param offset Number of characters in the end sequence that have already been matched.
+   */
+  emitComment(offset) {
+    this.cbs.oncomment(this.sectionStart, this.index, offset);
+    this.sequenceIndex = 0;
+    this.sectionStart = this.index + 1;
+    this.state = State.Text;
+  }
+  /**
+   * Comments and CDATA end with `-->` and `]]>`.
+   *
+   * Their common qualities are:
+   * - Their end sequences have a distinct character they start with.
+   * - That character is then repeated, so we have to check multiple repeats.
+   * - All characters but the start character of the sequence can be skipped.
+   * @param c Current character code point.
+   */
+  stateInCommentLike(c) {
+    if (!this.xmlMode && this.currentSequence === Sequences.CommentEnd && this.sequenceIndex <= 1 && /*
+    * We're still at the very start of the comment: the only
+    * characters consumed since `<!--` are the dashes that
+    * advanced sequenceIndex (0 for `<!-->`, 1 for `<!--->`).
+    */
+    this.index === this.sectionStart + this.sequenceIndex && c === CharCodes2.Gt) {
+      this.emitComment(this.sequenceIndex);
+    } else if (this.currentSequence === Sequences.CommentEnd && this.sequenceIndex === 2 && c === CharCodes2.Gt) {
+      this.emitComment(2);
+    } else if (this.currentSequence === Sequences.CommentEnd && this.sequenceIndex === this.currentSequence.length - 1 && c !== CharCodes2.Gt) {
+      this.sequenceIndex = Number(c === CharCodes2.Dash);
+    } else if (c === this.currentSequence[this.sequenceIndex]) {
+      if (++this.sequenceIndex === this.currentSequence.length) {
+        if (this.currentSequence === Sequences.CdataEnd) {
+          this.cbs.oncdata(this.sectionStart, this.index, 2);
+        } else {
+          this.cbs.oncomment(this.sectionStart, this.index, 3);
+        }
+        this.sequenceIndex = 0;
+        this.sectionStart = this.index + 1;
+        this.state = State.Text;
+      }
+    } else if (this.sequenceIndex === 0) {
+      if (this.fastForwardTo(this.currentSequence[0])) {
+        this.sequenceIndex = 1;
+      }
+    } else if (c !== this.currentSequence[this.sequenceIndex - 1]) {
+      this.sequenceIndex = 0;
+    }
+  }
+  /**
+   * HTML only allows ASCII alpha characters (a-z and A-Z) at the beginning of a tag name.
+   *
+   * XML allows a lot more characters here (@see https://www.w3.org/TR/REC-xml/#NT-NameStartChar).
+   * We allow anything that wouldn't end the tag.
+   * @param c Current character code point.
+   */
+  isTagStartChar(c) {
+    return this.xmlMode ? !isEndOfTagSection(c) : isASCIIAlpha(c);
+  }
+  /**
+   * Scan raw-text / RCDATA content for the matching end tag.
+   *
+   * For RCDATA tags (`<title>`, `<textarea>`) entities are decoded inline.
+   * For raw-text tags (`<script>`, `<style>`, etc.) we fast-forward to `<`.
+   * @param c Current character code point.
+   */
+  stateInSpecialTag(c) {
+    if (this.sequenceIndex === this.currentSequence.length) {
+      if (isEndOfTagSection(c)) {
+        const endOfText = this.index - this.currentSequence.length;
+        if (this.sectionStart < endOfText) {
+          const actualIndex = this.index;
+          this.index = endOfText;
+          this.cbs.ontext(this.sectionStart, endOfText);
+          this.index = actualIndex;
+        }
+        this.isSpecial = false;
+        this.sectionStart = endOfText + 2;
+        this.stateInClosingTagName(c);
+        return;
+      }
+      this.sequenceIndex = 0;
+    }
+    if ((c | 32) === this.currentSequence[this.sequenceIndex]) {
+      this.sequenceIndex += 1;
+    } else if (this.sequenceIndex === 0) {
+      if (this.currentSequence === Sequences.TitleEnd || this.currentSequence === Sequences.TextareaEnd) {
+        if (this.decodeEntities && c === CharCodes2.Amp) {
+          this.startEntity();
+        }
+      } else if (this.fastForwardTo(CharCodes2.Lt)) {
+        this.sequenceIndex = 1;
+      }
+    } else {
+      this.sequenceIndex = Number(c === CharCodes2.Lt);
+    }
+  }
+  stateBeforeTagName(c) {
+    if (c === CharCodes2.ExclamationMark) {
+      this.state = State.BeforeDeclaration;
+      this.sectionStart = this.index + 1;
+    } else if (c === CharCodes2.Questionmark) {
+      if (this.xmlMode) {
+        this.state = State.InProcessingInstruction;
+        this.sequenceIndex = 0;
+        this.sectionStart = this.index + 1;
+      } else {
+        this.state = State.InSpecialComment;
+        this.sectionStart = this.index;
+      }
+    } else if (this.isTagStartChar(c)) {
+      this.sectionStart = this.index;
+      const special = this.xmlMode || this.cbs.isInForeignContext?.() ? void 0 : specialStartSequences.get(c | 32);
+      if (special === void 0) {
+        this.state = State.InTagName;
+      } else {
+        this.isSpecial = true;
+        this.currentSequence = special;
+        this.sequenceIndex = 3;
+        this.state = State.SpecialStartSequence;
+      }
+    } else if (c === CharCodes2.Slash) {
+      this.state = State.BeforeClosingTagName;
+    } else {
+      this.state = State.Text;
+      this.stateText(c);
+    }
+  }
+  stateInTagName(c) {
+    if (isEndOfTagSection(c)) {
+      this.cbs.onopentagname(this.sectionStart, this.index);
+      this.sectionStart = -1;
+      this.state = State.BeforeAttributeName;
+      this.stateBeforeAttributeName(c);
+    }
+  }
+  stateBeforeClosingTagName(c) {
+    if (isWhitespace(c)) {
+      if (this.xmlMode) {
+      } else {
+        this.state = State.InSpecialComment;
+        this.sectionStart = this.index;
+      }
+    } else if (c === CharCodes2.Gt) {
+      this.state = State.Text;
+      if (!this.xmlMode) {
+        this.sectionStart = this.index + 1;
+      }
+    } else {
+      this.state = this.isTagStartChar(c) ? State.InClosingTagName : State.InSpecialComment;
+      this.sectionStart = this.index;
+    }
+  }
+  stateInClosingTagName(c) {
+    if (isEndOfTagSection(c)) {
+      this.cbs.onclosetag(this.sectionStart, this.index);
+      this.sectionStart = -1;
+      this.state = State.AfterClosingTagName;
+      this.stateAfterClosingTagName(c);
+    }
+  }
+  stateAfterClosingTagName(c) {
+    if (c === CharCodes2.Gt || this.fastForwardTo(CharCodes2.Gt)) {
+      this.state = State.Text;
+      this.sectionStart = this.index + 1;
+    }
+  }
+  stateBeforeAttributeName(c) {
+    if (c === CharCodes2.Gt) {
+      this.cbs.onopentagend(this.index);
+      this.enterTagBody();
+      this.sectionStart = this.index + 1;
+    } else if (c === CharCodes2.Slash) {
+      this.state = State.InSelfClosingTag;
+    } else if (!isWhitespace(c)) {
+      this.state = State.InAttributeName;
+      this.sectionStart = this.index;
+    }
+  }
+  /**
+   * Handle `/` before `>` in an opening tag.
+   *
+   * In HTML mode, text-only tags ignore the self-closing flag and still enter
+   * their raw-text/RCDATA/plaintext state unless self-closing tags are being
+   * recognized. In XML mode, or for ordinary tags, the tokenizer returns to
+   * regular text parsing after emitting the self-closing callback.
+   * @param c Current character code point.
+   */
+  stateInSelfClosingTag(c) {
+    if (c === CharCodes2.Gt) {
+      this.cbs.onselfclosingtag(this.index);
+      this.sectionStart = this.index + 1;
+      if (!this.recognizeSelfClosing) {
+        this.enterTagBody();
+        return;
+      }
+      this.state = State.Text;
+      this.isSpecial = false;
+      this.currentSequence = Sequences.Empty;
+    } else if (!isWhitespace(c)) {
+      this.state = State.BeforeAttributeName;
+      this.stateBeforeAttributeName(c);
+    }
+  }
+  stateInAttributeName(c) {
+    if (c === CharCodes2.Eq || isEndOfTagSection(c)) {
+      this.cbs.onattribname(this.sectionStart, this.index);
+      this.sectionStart = this.index;
+      this.state = State.AfterAttributeName;
+      this.stateAfterAttributeName(c);
+    }
+  }
+  stateAfterAttributeName(c) {
+    if (c === CharCodes2.Eq) {
+      this.state = State.BeforeAttributeValue;
+    } else if (c === CharCodes2.Slash || c === CharCodes2.Gt) {
+      this.cbs.onattribend(QuoteType.NoValue, this.sectionStart);
+      this.sectionStart = -1;
+      this.state = State.BeforeAttributeName;
+      this.stateBeforeAttributeName(c);
+    } else if (!isWhitespace(c)) {
+      this.cbs.onattribend(QuoteType.NoValue, this.sectionStart);
+      this.state = State.InAttributeName;
+      this.sectionStart = this.index;
+    }
+  }
+  stateBeforeAttributeValue(c) {
+    if (c === CharCodes2.DoubleQuote) {
+      this.state = State.InAttributeValueDq;
+      this.sectionStart = this.index + 1;
+    } else if (c === CharCodes2.SingleQuote) {
+      this.state = State.InAttributeValueSq;
+      this.sectionStart = this.index + 1;
+    } else if (!isWhitespace(c)) {
+      this.sectionStart = this.index;
+      this.state = State.InAttributeValueNq;
+      this.stateInAttributeValueNoQuotes(c);
+    }
+  }
+  handleInAttributeValue(c, quote) {
+    if (c === quote || !this.decodeEntities && this.fastForwardTo(quote)) {
+      this.cbs.onattribdata(this.sectionStart, this.index);
+      this.sectionStart = -1;
+      this.cbs.onattribend(quote === CharCodes2.DoubleQuote ? QuoteType.Double : QuoteType.Single, this.index + 1);
+      this.state = State.BeforeAttributeName;
+    } else if (this.decodeEntities && c === CharCodes2.Amp) {
+      this.startEntity();
+    }
+  }
+  stateInAttributeValueDoubleQuotes(c) {
+    this.handleInAttributeValue(c, CharCodes2.DoubleQuote);
+  }
+  stateInAttributeValueSingleQuotes(c) {
+    this.handleInAttributeValue(c, CharCodes2.SingleQuote);
+  }
+  stateInAttributeValueNoQuotes(c) {
+    if (isWhitespace(c) || c === CharCodes2.Gt) {
+      this.cbs.onattribdata(this.sectionStart, this.index);
+      this.sectionStart = -1;
+      this.cbs.onattribend(QuoteType.Unquoted, this.index);
+      this.state = State.BeforeAttributeName;
+      this.stateBeforeAttributeName(c);
+    } else if (this.decodeEntities && c === CharCodes2.Amp) {
+      this.startEntity();
+    }
+  }
+  /**
+   * Distinguish between CDATA, declarations, HTML comments, and HTML bogus
+   * comments after `<!`.
+   *
+   * In HTML mode, only real comments and doctypes stay on declaration paths;
+   * everything else becomes a bogus comment terminated by the next `>`.
+   * @param c Current character code point.
+   */
+  stateBeforeDeclaration(c) {
+    if (c === CharCodes2.OpeningSquareBracket) {
+      this.state = State.CDATASequence;
+      this.sequenceIndex = 0;
+    } else if (this.xmlMode) {
+      this.state = c === CharCodes2.Dash ? State.BeforeComment : State.InDeclaration;
+    } else if ((c | 32) === Sequences.Doctype[0]) {
+      this.state = State.DeclarationSequence;
+      this.currentSequence = Sequences.Doctype;
+      this.sequenceIndex = 1;
+    } else if (c === CharCodes2.Gt) {
+      this.cbs.oncomment(this.sectionStart, this.index, 0);
+      this.state = State.Text;
+      this.sectionStart = this.index + 1;
+    } else if (c === CharCodes2.Dash) {
+      this.state = State.BeforeComment;
+    } else {
+      this.state = State.InSpecialComment;
+    }
+  }
+  /**
+   * Continue matching `doctype` after `<!d`.
+   *
+   * A full `doctype` match stays on the declaration path; any other name falls
+   * back to an HTML bogus comment, which matches browser behavior for
+   * non-doctype `<!...>` constructs.
+   * @param c Current character code point.
+   */
+  stateDeclarationSequence(c) {
+    if (this.sequenceIndex === this.currentSequence.length) {
+      this.state = State.InDeclaration;
+      this.stateInDeclaration(c);
+    } else if ((c | 32) === this.currentSequence[this.sequenceIndex]) {
+      this.sequenceIndex += 1;
+    } else if (c === CharCodes2.Gt) {
+      this.cbs.oncomment(this.sectionStart, this.index, 0);
+      this.state = State.Text;
+      this.sectionStart = this.index + 1;
+    } else {
+      this.state = State.InSpecialComment;
+    }
+  }
+  stateInDeclaration(c) {
+    if (c === CharCodes2.Gt || this.fastForwardTo(CharCodes2.Gt)) {
+      this.cbs.ondeclaration(this.sectionStart, this.index);
+      this.state = State.Text;
+      this.sectionStart = this.index + 1;
+    }
+  }
+  /**
+   * XML processing instructions (`<?...?>`).
+   *
+   * In HTML mode `<?` is routed to `InSpecialComment` instead, so this
+   * state is only reachable in XML mode.
+   * @param c Current character code point.
+   */
+  stateInProcessingInstruction(c) {
+    if (c === CharCodes2.Questionmark) {
+      this.sequenceIndex = 1;
+    } else if (c === CharCodes2.Gt && this.sequenceIndex === 1) {
+      this.cbs.onprocessinginstruction(this.sectionStart, this.index - 1);
+      this.sequenceIndex = 0;
+      this.state = State.Text;
+      this.sectionStart = this.index + 1;
+    } else {
+      this.sequenceIndex = Number(this.fastForwardTo(CharCodes2.Questionmark));
+    }
+  }
+  stateBeforeComment(c) {
+    if (c === CharCodes2.Dash) {
+      this.state = State.InCommentLike;
+      this.currentSequence = Sequences.CommentEnd;
+      this.sequenceIndex = 0;
+      this.sectionStart = this.index + 1;
+    } else if (this.xmlMode) {
+      this.state = State.InDeclaration;
+    } else if (c === CharCodes2.Gt) {
+      this.cbs.oncomment(this.sectionStart, this.index, 0);
+      this.state = State.Text;
+      this.sectionStart = this.index + 1;
+    } else {
+      this.state = State.InSpecialComment;
+    }
+  }
+  stateInSpecialComment(c) {
+    if (c === CharCodes2.Gt || this.fastForwardTo(CharCodes2.Gt)) {
+      this.cbs.oncomment(this.sectionStart, this.index, 0);
+      this.state = State.Text;
+      this.sectionStart = this.index + 1;
+    }
+  }
+  startEntity() {
+    this.baseState = this.state;
+    this.state = State.InEntity;
+    this.entityStart = this.index;
+    this.entityDecoder.startEntity(this.xmlMode ? DecodingMode.Strict : this.baseState === State.Text || this.baseState === State.InSpecialTag ? DecodingMode.Legacy : DecodingMode.Attribute);
+  }
+  stateInEntity() {
+    const indexInBuffer = this.index - this.offset;
+    const length = this.entityDecoder.write(this.buffer, indexInBuffer);
+    if (length >= 0) {
+      this.state = this.baseState;
+      if (length === 0) {
+        this.index -= 1;
+      }
+    } else {
+      if (indexInBuffer < this.buffer.length && this.buffer.charCodeAt(indexInBuffer) === CharCodes2.Amp) {
+        this.state = this.baseState;
+        this.index -= 1;
+        return;
+      }
+      this.index = this.offset + this.buffer.length - 1;
+    }
+  }
+  /**
+   * Remove data that has already been consumed from the buffer.
+   */
+  cleanup() {
+    if (this.running && this.sectionStart !== this.index) {
+      if (this.state === State.Text || this.state === State.InPlainText || this.state === State.InSpecialTag && this.sequenceIndex === 0) {
+        this.cbs.ontext(this.sectionStart, this.index);
+        this.sectionStart = this.index;
+      } else if (this.state === State.InAttributeValueDq || this.state === State.InAttributeValueSq || this.state === State.InAttributeValueNq) {
+        this.cbs.onattribdata(this.sectionStart, this.index);
+        this.sectionStart = this.index;
+      }
+    }
+  }
+  shouldContinue() {
+    return this.index < this.buffer.length + this.offset && this.running;
+  }
+  /**
+   * Iterates through the buffer, calling the function corresponding to the current state.
+   *
+   * States that are more likely to be hit are higher up, as a performance improvement.
+   */
+  parse() {
+    while (this.shouldContinue()) {
+      const c = this.buffer.charCodeAt(this.index - this.offset);
+      switch (this.state) {
+        case State.Text: {
+          this.stateText(c);
+          break;
+        }
+        case State.InPlainText: {
+          this.index = this.buffer.length + this.offset - 1;
+          break;
+        }
+        case State.SpecialStartSequence: {
+          this.stateSpecialStartSequence(c);
+          break;
+        }
+        case State.InSpecialTag: {
+          this.stateInSpecialTag(c);
+          break;
+        }
+        case State.CDATASequence: {
+          this.stateCDATASequence(c);
+          break;
+        }
+        case State.DeclarationSequence: {
+          this.stateDeclarationSequence(c);
+          break;
+        }
+        case State.InAttributeValueDq: {
+          this.stateInAttributeValueDoubleQuotes(c);
+          break;
+        }
+        case State.InAttributeName: {
+          this.stateInAttributeName(c);
+          break;
+        }
+        case State.InCommentLike: {
+          this.stateInCommentLike(c);
+          break;
+        }
+        case State.InSpecialComment: {
+          this.stateInSpecialComment(c);
+          break;
+        }
+        case State.BeforeAttributeName: {
+          this.stateBeforeAttributeName(c);
+          break;
+        }
+        case State.InTagName: {
+          this.stateInTagName(c);
+          break;
+        }
+        case State.InClosingTagName: {
+          this.stateInClosingTagName(c);
+          break;
+        }
+        case State.BeforeTagName: {
+          this.stateBeforeTagName(c);
+          break;
+        }
+        case State.AfterAttributeName: {
+          this.stateAfterAttributeName(c);
+          break;
+        }
+        case State.InAttributeValueSq: {
+          this.stateInAttributeValueSingleQuotes(c);
+          break;
+        }
+        case State.BeforeAttributeValue: {
+          this.stateBeforeAttributeValue(c);
+          break;
+        }
+        case State.BeforeClosingTagName: {
+          this.stateBeforeClosingTagName(c);
+          break;
+        }
+        case State.AfterClosingTagName: {
+          this.stateAfterClosingTagName(c);
+          break;
+        }
+        case State.InAttributeValueNq: {
+          this.stateInAttributeValueNoQuotes(c);
+          break;
+        }
+        case State.InSelfClosingTag: {
+          this.stateInSelfClosingTag(c);
+          break;
+        }
+        case State.InDeclaration: {
+          this.stateInDeclaration(c);
+          break;
+        }
+        case State.BeforeDeclaration: {
+          this.stateBeforeDeclaration(c);
+          break;
+        }
+        case State.BeforeComment: {
+          this.stateBeforeComment(c);
+          break;
+        }
+        case State.InProcessingInstruction: {
+          this.stateInProcessingInstruction(c);
+          break;
+        }
+        case State.InEntity: {
+          this.stateInEntity();
+          break;
+        }
+      }
+      this.index++;
+    }
+    this.cleanup();
+  }
+  finish() {
+    if (this.state === State.InEntity) {
+      this.entityDecoder.end();
+      this.state = this.baseState;
+    }
+    this.handleTrailingData();
+    this.cbs.onend();
+  }
+  handleTrailingCommentLikeData(endIndex) {
+    if (this.state !== State.InCommentLike) {
+      return false;
+    }
+    if (this.currentSequence === Sequences.CdataEnd) {
+      if (this.xmlMode) {
+        if (this.sectionStart < endIndex) {
+          this.cbs.oncdata(this.sectionStart, endIndex, 0);
+        }
+      } else {
+        const cdataStart = this.sectionStart - Sequences.Cdata.length - 1;
+        this.cbs.oncomment(cdataStart, endIndex, 0);
+      }
+    } else {
+      const offset = this.xmlMode ? 0 : Math.min(this.sequenceIndex, Sequences.CommentEnd.length - 1);
+      this.cbs.oncomment(this.sectionStart, endIndex, offset);
+    }
+    return true;
+  }
+  handleTrailingMarkupDeclaration(endIndex) {
+    if (this.xmlMode) {
+      switch (this.state) {
+        case State.InSpecialComment:
+        case State.BeforeComment:
+        case State.CDATASequence:
+        case State.DeclarationSequence:
+        case State.InDeclaration: {
+          this.cbs.ontext(this.sectionStart, endIndex);
+          return true;
+        }
+        default: {
+          return false;
+        }
+      }
+    }
+    switch (this.state) {
+      case State.BeforeDeclaration:
+      case State.InSpecialComment:
+      case State.BeforeComment:
+      case State.CDATASequence: {
+        this.cbs.oncomment(this.sectionStart, endIndex, 0);
+        return true;
+      }
+      case State.DeclarationSequence: {
+        if (this.sequenceIndex !== Sequences.Doctype.length) {
+          this.cbs.oncomment(this.sectionStart, endIndex, 0);
+        }
+        return true;
+      }
+      case State.InDeclaration: {
+        return true;
+      }
+      default: {
+        return false;
+      }
+    }
+  }
+  /** Handle any trailing data. */
+  handleTrailingData() {
+    const endIndex = this.buffer.length + this.offset;
+    if (this.handleTrailingCommentLikeData(endIndex) || this.handleTrailingMarkupDeclaration(endIndex)) {
+      return;
+    }
+    if (this.sectionStart >= endIndex) {
+      return;
+    }
+    switch (this.state) {
+      case State.InTagName:
+      case State.BeforeAttributeName:
+      case State.BeforeAttributeValue:
+      case State.AfterAttributeName:
+      case State.InAttributeName:
+      case State.InAttributeValueSq:
+      case State.InAttributeValueDq:
+      case State.InAttributeValueNq:
+      case State.InClosingTagName: {
+        break;
+      }
+      default: {
+        this.cbs.ontext(this.sectionStart, endIndex);
+      }
+    }
+  }
+  emitCodePoint(cp, consumed) {
+    if (this.baseState !== State.Text && this.baseState !== State.InSpecialTag) {
+      if (this.sectionStart < this.entityStart) {
+        this.cbs.onattribdata(this.sectionStart, this.entityStart);
+      }
+      this.sectionStart = this.entityStart + consumed;
+      this.index = this.sectionStart - 1;
+      this.cbs.onattribentity(cp);
+    } else {
+      if (this.sectionStart < this.entityStart) {
+        this.cbs.ontext(this.sectionStart, this.entityStart);
+      }
+      this.sectionStart = this.entityStart + consumed;
+      this.index = this.sectionStart - 1;
+      this.cbs.ontextentity(cp, this.sectionStart);
+    }
+  }
+};
+
+// vendor/immutable/immutable.js
+var IS_INDEXED_SYMBOL = "@@__IMMUTABLE_INDEXED__@@";
+function isIndexed(maybeIndexed) {
+  return Boolean(maybeIndexed && // @ts-expect-error: maybeIndexed is typed as `{}`, need to change in 6.0 to `maybeIndexed && typeof maybeIndexed === 'object' && IS_INDEXED_SYMBOL in maybeIndexed`
+  maybeIndexed[IS_INDEXED_SYMBOL]);
+}
+var IS_KEYED_SYMBOL = "@@__IMMUTABLE_KEYED__@@";
+function isKeyed(maybeKeyed) {
+  return Boolean(maybeKeyed && // @ts-expect-error: maybeKeyed is typed as `{}`, need to change in 6.0 to `maybeKeyed && typeof maybeKeyed === 'object' && IS_KEYED_SYMBOL in maybeKeyed`
+  maybeKeyed[IS_KEYED_SYMBOL]);
+}
+function isAssociative(maybeAssociative) {
+  return isKeyed(maybeAssociative) || isIndexed(maybeAssociative);
+}
+var IS_COLLECTION_SYMBOL = "@@__IMMUTABLE_ITERABLE__@@";
+function isCollection3(maybeCollection) {
+  return Boolean(maybeCollection && // @ts-expect-error: maybeCollection is typed as `{}`, need to change in 6.0 to `maybeCollection && typeof maybeCollection === 'object' && IS_COLLECTION_SYMBOL in maybeCollection`
+  maybeCollection[IS_COLLECTION_SYMBOL]);
+}
+var Collection2 = function Collection22(value) {
+  return isCollection3(value) ? value : Seq(value);
+};
+var KeyedCollection = /* @__PURE__ */ (function(Collection3) {
+  function KeyedCollection2(value) {
+    return isKeyed(value) ? value : KeyedSeq(value);
+  }
+  if (Collection3) KeyedCollection2.__proto__ = Collection3;
+  KeyedCollection2.prototype = Object.create(Collection3 && Collection3.prototype);
+  KeyedCollection2.prototype.constructor = KeyedCollection2;
+  return KeyedCollection2;
+})(Collection2);
+var IndexedCollection = /* @__PURE__ */ (function(Collection3) {
+  function IndexedCollection2(value) {
+    return isIndexed(value) ? value : IndexedSeq(value);
+  }
+  if (Collection3) IndexedCollection2.__proto__ = Collection3;
+  IndexedCollection2.prototype = Object.create(Collection3 && Collection3.prototype);
+  IndexedCollection2.prototype.constructor = IndexedCollection2;
+  return IndexedCollection2;
+})(Collection2);
+var SetCollection = /* @__PURE__ */ (function(Collection3) {
+  function SetCollection2(value) {
+    return isCollection3(value) && !isAssociative(value) ? value : SetSeq(value);
+  }
+  if (Collection3) SetCollection2.__proto__ = Collection3;
+  SetCollection2.prototype = Object.create(Collection3 && Collection3.prototype);
+  SetCollection2.prototype.constructor = SetCollection2;
+  return SetCollection2;
+})(Collection2);
+Collection2.Keyed = KeyedCollection;
+Collection2.Indexed = IndexedCollection;
+Collection2.Set = SetCollection;
+var ITERATE_KEYS = 0;
+var ITERATE_VALUES = 1;
+var ITERATE_ENTRIES = 2;
+var REAL_ITERATOR_SYMBOL = typeof Symbol === "function" && Symbol.iterator;
+var FAUX_ITERATOR_SYMBOL = "@@iterator";
+var ITERATOR_SYMBOL = REAL_ITERATOR_SYMBOL || FAUX_ITERATOR_SYMBOL;
+var Iterator = function Iterator2(next) {
+  this.next = next;
+};
+Iterator.prototype.toString = function toString() {
+  return "[Iterator]";
+};
+Iterator.KEYS = ITERATE_KEYS;
+Iterator.VALUES = ITERATE_VALUES;
+Iterator.ENTRIES = ITERATE_ENTRIES;
+Iterator.prototype.inspect = Iterator.prototype.toSource = function() {
+  return this.toString();
+};
+Iterator.prototype[ITERATOR_SYMBOL] = function() {
+  return this;
+};
+function iteratorValue(type, k, v, iteratorResult) {
+  var value = type === ITERATE_KEYS ? k : type === ITERATE_VALUES ? v : [k, v];
+  iteratorResult ? iteratorResult.value = value : iteratorResult = {
+    // @ts-expect-error ensure value is not undefined
+    value,
+    done: false
+  };
+  return iteratorResult;
+}
+function iteratorDone() {
+  return { value: void 0, done: true };
+}
+function hasIterator(maybeIterable) {
+  if (Array.isArray(maybeIterable)) {
+    return true;
+  }
+  return !!getIteratorFn(maybeIterable);
+}
+function isIterator(maybeIterator) {
+  return !!(maybeIterator && // @ts-expect-error: maybeIterator is typed as `{}`
+  typeof maybeIterator.next === "function");
+}
+function getIterator(iterable) {
+  var iteratorFn = getIteratorFn(iterable);
+  return iteratorFn && iteratorFn.call(iterable);
+}
+function getIteratorFn(iterable) {
+  var iteratorFn = iterable && // @ts-expect-error: maybeIterator is typed as `{}`
+  (REAL_ITERATOR_SYMBOL && iterable[REAL_ITERATOR_SYMBOL] || // @ts-expect-error: maybeIterator is typed as `{}`
+  iterable[FAUX_ITERATOR_SYMBOL]);
+  if (typeof iteratorFn === "function") {
+    return iteratorFn;
+  }
+}
+function isEntriesIterable(maybeIterable) {
+  var iteratorFn = getIteratorFn(maybeIterable);
+  return iteratorFn && iteratorFn === maybeIterable.entries;
+}
+function isKeysIterable(maybeIterable) {
+  var iteratorFn = getIteratorFn(maybeIterable);
+  return iteratorFn && iteratorFn === maybeIterable.keys;
+}
+var DELETE = "delete";
+var SHIFT = 5;
+var SIZE = 1 << SHIFT;
+var MASK = SIZE - 1;
+var NOT_SET = {};
+function MakeRef() {
+  return { value: false };
+}
+function SetRef(ref) {
+  if (ref) {
+    ref.value = true;
+  }
+}
+function OwnerID() {
+}
+function ensureSize(iter) {
+  if (iter.size === void 0) {
+    iter.size = iter.__iterate(returnTrue);
+  }
+  return iter.size;
+}
+function wrapIndex(iter, index) {
+  if (typeof index !== "number") {
+    var uint32Index = index >>> 0;
+    if ("" + uint32Index !== index || uint32Index === 4294967295) {
+      return NaN;
+    }
+    index = uint32Index;
+  }
+  return index < 0 ? ensureSize(iter) + index : index;
+}
+function returnTrue() {
+  return true;
+}
+function wholeSlice(begin, end, size) {
+  return (begin === 0 && !isNeg(begin) || size !== void 0 && begin <= -size) && (end === void 0 || size !== void 0 && end >= size);
+}
+function resolveBegin(begin, size) {
+  return resolveIndex(begin, size, 0);
+}
+function resolveEnd2(end, size) {
+  return resolveIndex(end, size, size);
+}
+function resolveIndex(index, size, defaultIndex) {
+  return index === void 0 ? defaultIndex : isNeg(index) ? size === Infinity ? size : Math.max(0, size + index) | 0 : size === void 0 || size === index ? index : Math.min(size, index) | 0;
+}
+function isNeg(value) {
+  return value < 0 || value === 0 && 1 / value === -Infinity;
+}
+var IS_RECORD_SYMBOL = "@@__IMMUTABLE_RECORD__@@";
+function isRecord(maybeRecord) {
+  return Boolean(maybeRecord && // @ts-expect-error: maybeRecord is typed as `{}`, need to change in 6.0 to `maybeRecord && typeof maybeRecord === 'object' && IS_RECORD_SYMBOL in maybeRecord`
+  maybeRecord[IS_RECORD_SYMBOL]);
+}
+function isImmutable(maybeImmutable) {
+  return isCollection3(maybeImmutable) || isRecord(maybeImmutable);
+}
+var IS_ORDERED_SYMBOL = "@@__IMMUTABLE_ORDERED__@@";
+function isOrdered(maybeOrdered) {
+  return Boolean(maybeOrdered && // @ts-expect-error: maybeOrdered is typed as `{}`, need to change in 6.0 to `maybeOrdered && typeof maybeOrdered === 'object' && IS_ORDERED_SYMBOL in maybeOrdered`
+  maybeOrdered[IS_ORDERED_SYMBOL]);
+}
+var IS_SEQ_SYMBOL = "@@__IMMUTABLE_SEQ__@@";
+function isSeq2(maybeSeq) {
+  return Boolean(maybeSeq && // @ts-expect-error: maybeSeq is typed as `{}`, need to change in 6.0 to `maybeSeq && typeof maybeSeq === 'object' && MAYBE_SEQ_SYMBOL in maybeSeq`
+  maybeSeq[IS_SEQ_SYMBOL]);
+}
+var hasOwnProperty = Object.prototype.hasOwnProperty;
+function isArrayLike(value) {
+  if (Array.isArray(value) || typeof value === "string") {
+    return true;
+  }
+  return value && typeof value === "object" && // @ts-expect-error check that `'length' in value &&`
+  Number.isInteger(value.length) && // @ts-expect-error check that `'length' in value &&`
+  value.length >= 0 && // @ts-expect-error check that `'length' in value &&`
+  (value.length === 0 ? (
+    // Only {length: 0} is considered Array-like.
+    Object.keys(value).length === 1
+  ) : (
+    // An object is only Array-like if it has a property where the last value
+    // in the array-like may be found (which could be undefined).
+    // @ts-expect-error check that `'length' in value &&`
+    value.hasOwnProperty(value.length - 1)
+  ));
+}
+var Seq = /* @__PURE__ */ (function(Collection3) {
+  function Seq2(value) {
+    return value === void 0 || value === null ? emptySequence() : isImmutable(value) ? value.toSeq() : seqFromValue(value);
+  }
+  if (Collection3) Seq2.__proto__ = Collection3;
+  Seq2.prototype = Object.create(Collection3 && Collection3.prototype);
+  Seq2.prototype.constructor = Seq2;
+  Seq2.prototype.toSeq = function toSeq3() {
+    return this;
+  };
+  Seq2.prototype.toString = function toString5() {
+    return this.__toString("Seq {", "}");
+  };
+  Seq2.prototype.cacheResult = function cacheResult() {
+    if (!this._cache && this.__iterateUncached) {
+      this._cache = this.entrySeq().toArray();
+      this.size = this._cache.length;
+    }
+    return this;
+  };
+  Seq2.prototype.__iterate = function __iterate2(fn, reverse3) {
+    var cache = this._cache;
+    if (cache) {
+      var size = cache.length;
+      var i = 0;
+      while (i !== size) {
+        var entry = cache[reverse3 ? size - ++i : i++];
+        if (fn(entry[1], entry[0], this) === false) {
+          break;
+        }
+      }
+      return i;
+    }
+    return this.__iterateUncached(fn, reverse3);
+  };
+  Seq2.prototype.__iterator = function __iterator2(type, reverse3) {
+    var cache = this._cache;
+    if (cache) {
+      var size = cache.length;
+      var i = 0;
+      return new Iterator(function() {
+        if (i === size) {
+          return iteratorDone();
+        }
+        var entry = cache[reverse3 ? size - ++i : i++];
+        return iteratorValue(type, entry[0], entry[1]);
+      });
+    }
+    return this.__iteratorUncached(type, reverse3);
+  };
+  return Seq2;
+})(Collection2);
+var KeyedSeq = /* @__PURE__ */ (function(Seq2) {
+  function KeyedSeq2(value) {
+    return value === void 0 || value === null ? emptySequence().toKeyedSeq() : isCollection3(value) ? isKeyed(value) ? value.toSeq() : value.fromEntrySeq() : isRecord(value) ? value.toSeq() : keyedSeqFromValue(value);
+  }
+  if (Seq2) KeyedSeq2.__proto__ = Seq2;
+  KeyedSeq2.prototype = Object.create(Seq2 && Seq2.prototype);
+  KeyedSeq2.prototype.constructor = KeyedSeq2;
+  KeyedSeq2.prototype.toKeyedSeq = function toKeyedSeq3() {
+    return this;
+  };
+  return KeyedSeq2;
+})(Seq);
+var IndexedSeq = /* @__PURE__ */ (function(Seq2) {
+  function IndexedSeq2(value) {
+    return value === void 0 || value === null ? emptySequence() : isCollection3(value) ? isKeyed(value) ? value.entrySeq() : value.toIndexedSeq() : isRecord(value) ? value.toSeq().entrySeq() : indexedSeqFromValue(value);
+  }
+  if (Seq2) IndexedSeq2.__proto__ = Seq2;
+  IndexedSeq2.prototype = Object.create(Seq2 && Seq2.prototype);
+  IndexedSeq2.prototype.constructor = IndexedSeq2;
+  IndexedSeq2.of = function of() {
+    return IndexedSeq2(arguments);
+  };
+  IndexedSeq2.prototype.toIndexedSeq = function toIndexedSeq2() {
+    return this;
+  };
+  IndexedSeq2.prototype.toString = function toString5() {
+    return this.__toString("Seq [", "]");
+  };
+  return IndexedSeq2;
+})(Seq);
+var SetSeq = /* @__PURE__ */ (function(Seq2) {
+  function SetSeq2(value) {
+    return (isCollection3(value) && !isAssociative(value) ? value : IndexedSeq(value)).toSetSeq();
+  }
+  if (Seq2) SetSeq2.__proto__ = Seq2;
+  SetSeq2.prototype = Object.create(Seq2 && Seq2.prototype);
+  SetSeq2.prototype.constructor = SetSeq2;
+  SetSeq2.of = function of() {
+    return SetSeq2(arguments);
+  };
+  SetSeq2.prototype.toSetSeq = function toSetSeq2() {
+    return this;
+  };
+  return SetSeq2;
+})(Seq);
+Seq.isSeq = isSeq2;
+Seq.Keyed = KeyedSeq;
+Seq.Set = SetSeq;
+Seq.Indexed = IndexedSeq;
+Seq.prototype[IS_SEQ_SYMBOL] = true;
+var ArraySeq = /* @__PURE__ */ (function(IndexedSeq2) {
+  function ArraySeq2(array) {
+    this._array = array;
+    this.size = array.length;
+  }
+  if (IndexedSeq2) ArraySeq2.__proto__ = IndexedSeq2;
+  ArraySeq2.prototype = Object.create(IndexedSeq2 && IndexedSeq2.prototype);
+  ArraySeq2.prototype.constructor = ArraySeq2;
+  ArraySeq2.prototype.get = function get11(index, notSetValue) {
+    return this.has(index) ? this._array[wrapIndex(this, index)] : notSetValue;
+  };
+  ArraySeq2.prototype.__iterate = function __iterate2(fn, reverse3) {
+    var array = this._array;
+    var size = array.length;
+    var i = 0;
+    while (i !== size) {
+      var ii = reverse3 ? size - ++i : i++;
+      if (fn(array[ii], ii, this) === false) {
+        break;
+      }
+    }
+    return i;
+  };
+  ArraySeq2.prototype.__iterator = function __iterator2(type, reverse3) {
+    var array = this._array;
+    var size = array.length;
+    var i = 0;
+    return new Iterator(function() {
+      if (i === size) {
+        return iteratorDone();
+      }
+      var ii = reverse3 ? size - ++i : i++;
+      return iteratorValue(type, ii, array[ii]);
+    });
+  };
+  return ArraySeq2;
+})(IndexedSeq);
+var ObjectSeq = /* @__PURE__ */ (function(KeyedSeq2) {
+  function ObjectSeq2(object) {
+    var keys2 = Object.keys(object).concat(
+      Object.getOwnPropertySymbols ? Object.getOwnPropertySymbols(object) : []
+    );
+    this._object = object;
+    this._keys = keys2;
+    this.size = keys2.length;
+  }
+  if (KeyedSeq2) ObjectSeq2.__proto__ = KeyedSeq2;
+  ObjectSeq2.prototype = Object.create(KeyedSeq2 && KeyedSeq2.prototype);
+  ObjectSeq2.prototype.constructor = ObjectSeq2;
+  ObjectSeq2.prototype.get = function get11(key, notSetValue) {
+    if (notSetValue !== void 0 && !this.has(key)) {
+      return notSetValue;
+    }
+    return this._object[key];
+  };
+  ObjectSeq2.prototype.has = function has5(key) {
+    return hasOwnProperty.call(this._object, key);
+  };
+  ObjectSeq2.prototype.__iterate = function __iterate2(fn, reverse3) {
+    var object = this._object;
+    var keys2 = this._keys;
+    var size = keys2.length;
+    var i = 0;
+    while (i !== size) {
+      var key = keys2[reverse3 ? size - ++i : i++];
+      if (fn(object[key], key, this) === false) {
+        break;
+      }
+    }
+    return i;
+  };
+  ObjectSeq2.prototype.__iterator = function __iterator2(type, reverse3) {
+    var object = this._object;
+    var keys2 = this._keys;
+    var size = keys2.length;
+    var i = 0;
+    return new Iterator(function() {
+      if (i === size) {
+        return iteratorDone();
+      }
+      var key = keys2[reverse3 ? size - ++i : i++];
+      return iteratorValue(type, key, object[key]);
+    });
+  };
+  return ObjectSeq2;
+})(KeyedSeq);
+ObjectSeq.prototype[IS_ORDERED_SYMBOL] = true;
+var CollectionSeq = /* @__PURE__ */ (function(IndexedSeq2) {
+  function CollectionSeq2(collection) {
+    this._collection = collection;
+    this.size = collection.length || collection.size;
+  }
+  if (IndexedSeq2) CollectionSeq2.__proto__ = IndexedSeq2;
+  CollectionSeq2.prototype = Object.create(IndexedSeq2 && IndexedSeq2.prototype);
+  CollectionSeq2.prototype.constructor = CollectionSeq2;
+  CollectionSeq2.prototype.__iterateUncached = function __iterateUncached(fn, reverse3) {
+    if (reverse3) {
+      return this.cacheResult().__iterate(fn, reverse3);
+    }
+    var collection = this._collection;
+    var iterator = getIterator(collection);
+    var iterations = 0;
+    if (isIterator(iterator)) {
+      var step2;
+      while (!(step2 = iterator.next()).done) {
+        if (fn(step2.value, iterations++, this) === false) {
+          break;
+        }
+      }
+    }
+    return iterations;
+  };
+  CollectionSeq2.prototype.__iteratorUncached = function __iteratorUncached(type, reverse3) {
+    if (reverse3) {
+      return this.cacheResult().__iterator(type, reverse3);
+    }
+    var collection = this._collection;
+    var iterator = getIterator(collection);
+    if (!isIterator(iterator)) {
+      return new Iterator(iteratorDone);
+    }
+    var iterations = 0;
+    return new Iterator(function() {
+      var step2 = iterator.next();
+      return step2.done ? step2 : iteratorValue(type, iterations++, step2.value);
+    });
+  };
+  return CollectionSeq2;
+})(IndexedSeq);
+var EMPTY_SEQ;
+function emptySequence() {
+  return EMPTY_SEQ || (EMPTY_SEQ = new ArraySeq([]));
+}
+function keyedSeqFromValue(value) {
+  var seq2 = maybeIndexedSeqFromValue(value);
+  if (seq2) {
+    return seq2.fromEntrySeq();
+  }
+  if (typeof value === "object") {
+    return new ObjectSeq(value);
+  }
+  throw new TypeError(
+    "Expected Array or collection object of [k, v] entries, or keyed object: " + value
+  );
+}
+function indexedSeqFromValue(value) {
+  var seq2 = maybeIndexedSeqFromValue(value);
+  if (seq2) {
+    return seq2;
+  }
+  throw new TypeError(
+    "Expected Array or collection object of values: " + value
+  );
+}
+function seqFromValue(value) {
+  var seq2 = maybeIndexedSeqFromValue(value);
+  if (seq2) {
+    return isEntriesIterable(value) ? seq2.fromEntrySeq() : isKeysIterable(value) ? seq2.toSetSeq() : seq2;
+  }
+  if (typeof value === "object") {
+    return new ObjectSeq(value);
+  }
+  throw new TypeError(
+    "Expected Array or collection object of values, or keyed object: " + value
+  );
+}
+function maybeIndexedSeqFromValue(value) {
+  return isArrayLike(value) ? new ArraySeq(value) : hasIterator(value) ? new CollectionSeq(value) : void 0;
+}
+function asImmutable() {
+  return this.__ensureOwner();
+}
+function asMutable() {
+  return this.__ownerID ? this : this.__ensureOwner(new OwnerID());
+}
+var imul = typeof Math.imul === "function" && Math.imul(4294967295, 2) === -2 ? Math.imul : function imul2(a, b) {
+  a |= 0;
+  b |= 0;
+  var c = a & 65535;
+  var d = b & 65535;
+  return c * d + ((a >>> 16) * d + c * (b >>> 16) << 16 >>> 0) | 0;
+};
+function smi(i32) {
+  return i32 >>> 1 & 1073741824 | i32 & 3221225471;
+}
+var defaultValueOf = Object.prototype.valueOf;
+function hash(o) {
+  if (o == null) {
+    return hashNullish(o);
+  }
+  if (typeof o.hashCode === "function") {
+    return smi(o.hashCode(o));
+  }
+  var v = valueOf2(o);
+  if (v == null) {
+    return hashNullish(v);
+  }
+  switch (typeof v) {
+    case "boolean":
+      return v ? 1108378657 : 1108378656;
+    case "number":
+      return hashNumber(v);
+    case "string":
+      return v.length > STRING_HASH_CACHE_MIN_STRLEN ? cachedHashString(v) : hashString(v);
+    case "object":
+    case "function":
+      return hashJSObj(v);
+    case "symbol":
+      return hashSymbol(v);
+    default:
+      if (typeof v.toString === "function") {
+        return hashString(v.toString());
+      }
+      throw new Error("Value type " + typeof v + " cannot be hashed.");
+  }
+}
+function hashNullish(nullish) {
+  return nullish === null ? 1108378658 : (
+    /* undefined */
+    1108378659
+  );
+}
+function hashNumber(n) {
+  if (n !== n || n === Infinity) {
+    return 0;
+  }
+  var hash2 = n | 0;
+  if (hash2 !== n) {
+    hash2 ^= n * 4294967295;
+  }
+  while (n > 4294967295) {
+    n /= 4294967295;
+    hash2 ^= n;
+  }
+  return smi(hash2);
+}
+function cachedHashString(string2) {
+  var hashed = stringHashCache[string2];
+  if (hashed === void 0) {
+    hashed = hashString(string2);
+    if (STRING_HASH_CACHE_SIZE === STRING_HASH_CACHE_MAX_SIZE) {
+      STRING_HASH_CACHE_SIZE = 0;
+      stringHashCache = {};
+    }
+    STRING_HASH_CACHE_SIZE++;
+    stringHashCache[string2] = hashed;
+  }
+  return hashed;
+}
+function hashString(string2) {
+  var hashed = 0;
+  for (var ii = 0; ii < string2.length; ii++) {
+    hashed = 31 * hashed + string2.charCodeAt(ii) | 0;
+  }
+  return smi(hashed);
+}
+var COLLISION_HASH_BASE = (Math.random() * 1048576 | 1) % 1048576 || 40503;
+function hashCollisionKey(key) {
+  if (typeof key !== "string") {
+    return hash(key);
+  }
+  var hashed = 0;
+  for (var ii = 0; ii < key.length; ii++) {
+    hashed = COLLISION_HASH_BASE * hashed + key.charCodeAt(ii) | 0;
+  }
+  return hashed;
+}
+function hashSymbol(sym) {
+  var hashed = symbolMap[sym];
+  if (hashed !== void 0) {
+    return hashed;
+  }
+  hashed = nextHash();
+  symbolMap[sym] = hashed;
+  return hashed;
+}
+function hashJSObj(obj) {
+  var hashed;
+  if (usingWeakMap) {
+    hashed = weakMap.get(obj);
+    if (hashed !== void 0) {
+      return hashed;
+    }
+  }
+  hashed = obj[UID_HASH_KEY];
+  if (hashed !== void 0) {
+    return hashed;
+  }
+  if (!canDefineProperty) {
+    hashed = obj.propertyIsEnumerable && obj.propertyIsEnumerable[UID_HASH_KEY];
+    if (hashed !== void 0) {
+      return hashed;
+    }
+    hashed = getIENodeHash(obj);
+    if (hashed !== void 0) {
+      return hashed;
+    }
+  }
+  hashed = nextHash();
+  if (usingWeakMap) {
+    weakMap.set(obj, hashed);
+  } else if (isExtensible !== void 0 && isExtensible(obj) === false) {
+    throw new Error("Non-extensible objects are not allowed as keys.");
+  } else if (canDefineProperty) {
+    Object.defineProperty(obj, UID_HASH_KEY, {
+      enumerable: false,
+      configurable: false,
+      writable: false,
+      value: hashed
+    });
+  } else if (obj.propertyIsEnumerable !== void 0 && obj.propertyIsEnumerable === obj.constructor.prototype.propertyIsEnumerable) {
+    obj.propertyIsEnumerable = function() {
+      return this.constructor.prototype.propertyIsEnumerable.apply(
+        this,
+        // eslint-disable-next-line prefer-rest-params
+        arguments
+      );
+    };
+    obj.propertyIsEnumerable[UID_HASH_KEY] = hashed;
+  } else if (obj.nodeType !== void 0) {
+    obj[UID_HASH_KEY] = hashed;
+  } else {
+    throw new Error("Unable to set a non-enumerable property on object.");
+  }
+  return hashed;
+}
+var isExtensible = Object.isExtensible;
+var canDefineProperty = (function() {
+  try {
+    Object.defineProperty({}, "@", {});
+    return true;
+  } catch (e) {
+    return false;
+  }
+})();
+function getIENodeHash(node) {
+  if (node && node.nodeType > 0) {
+    switch (node.nodeType) {
+      case 1:
+        return node.uniqueID;
+      case 9:
+        return node.documentElement && node.documentElement.uniqueID;
+    }
+  }
+}
+function valueOf2(obj) {
+  return obj.valueOf !== defaultValueOf && typeof obj.valueOf === "function" ? (
+    // @ts-expect-error weird the "obj" parameter as `valueOf` should not have a parameter
+    obj.valueOf(obj)
+  ) : obj;
+}
+function nextHash() {
+  var nextHash2 = ++_objHashUID;
+  if (_objHashUID & 1073741824) {
+    _objHashUID = 0;
+  }
+  return nextHash2;
+}
+var usingWeakMap = typeof WeakMap === "function";
+var weakMap;
+if (usingWeakMap) {
+  weakMap = /* @__PURE__ */ new WeakMap();
+}
+var symbolMap = /* @__PURE__ */ Object.create(null);
+var _objHashUID = 0;
+var UID_HASH_KEY = "__immutablehash__";
+if (typeof Symbol === "function") {
+  UID_HASH_KEY = Symbol(UID_HASH_KEY);
+}
+var STRING_HASH_CACHE_MIN_STRLEN = 16;
+var STRING_HASH_CACHE_MAX_SIZE = 255;
+var STRING_HASH_CACHE_SIZE = 0;
+var stringHashCache = {};
+var ToKeyedSequence = /* @__PURE__ */ (function(KeyedSeq2) {
+  function ToKeyedSequence2(indexed, useKeys) {
+    this._iter = indexed;
+    this._useKeys = useKeys;
+    this.size = indexed.size;
+  }
+  if (KeyedSeq2) ToKeyedSequence2.__proto__ = KeyedSeq2;
+  ToKeyedSequence2.prototype = Object.create(KeyedSeq2 && KeyedSeq2.prototype);
+  ToKeyedSequence2.prototype.constructor = ToKeyedSequence2;
+  ToKeyedSequence2.prototype.get = function get11(key, notSetValue) {
+    return this._iter.get(key, notSetValue);
+  };
+  ToKeyedSequence2.prototype.has = function has5(key) {
+    return this._iter.has(key);
+  };
+  ToKeyedSequence2.prototype.valueSeq = function valueSeq2() {
+    return this._iter.valueSeq();
+  };
+  ToKeyedSequence2.prototype.reverse = function reverse3() {
+    var this$1$1 = this;
+    var reversedSequence = reverseFactory(this, true);
+    if (!this._useKeys) {
+      reversedSequence.valueSeq = function() {
+        return this$1$1._iter.toSeq().reverse();
+      };
+    }
+    return reversedSequence;
+  };
+  ToKeyedSequence2.prototype.map = function map22(mapper, context) {
+    var this$1$1 = this;
+    var mappedSequence = mapFactory(this, mapper, context);
+    if (!this._useKeys) {
+      mappedSequence.valueSeq = function() {
+        return this$1$1._iter.toSeq().map(mapper, context);
+      };
+    }
+    return mappedSequence;
+  };
+  ToKeyedSequence2.prototype.__iterate = function __iterate2(fn, reverse3) {
+    var this$1$1 = this;
+    return this._iter.__iterate(function(v, k) {
+      return fn(v, k, this$1$1);
+    }, reverse3);
+  };
+  ToKeyedSequence2.prototype.__iterator = function __iterator2(type, reverse3) {
+    return this._iter.__iterator(type, reverse3);
+  };
+  return ToKeyedSequence2;
+})(KeyedSeq);
+ToKeyedSequence.prototype[IS_ORDERED_SYMBOL] = true;
+var ToIndexedSequence = /* @__PURE__ */ (function(IndexedSeq2) {
+  function ToIndexedSequence2(iter) {
+    this._iter = iter;
+    this.size = iter.size;
+  }
+  if (IndexedSeq2) ToIndexedSequence2.__proto__ = IndexedSeq2;
+  ToIndexedSequence2.prototype = Object.create(IndexedSeq2 && IndexedSeq2.prototype);
+  ToIndexedSequence2.prototype.constructor = ToIndexedSequence2;
+  ToIndexedSequence2.prototype.includes = function includes3(value) {
+    return this._iter.includes(value);
+  };
+  ToIndexedSequence2.prototype.__iterate = function __iterate2(fn, reverse3) {
+    var this$1$1 = this;
+    var i = 0;
+    reverse3 && ensureSize(this);
+    return this._iter.__iterate(
+      function(v) {
+        return fn(v, reverse3 ? this$1$1.size - ++i : i++, this$1$1);
+      },
+      reverse3
+    );
+  };
+  ToIndexedSequence2.prototype.__iterator = function __iterator2(type, reverse3) {
+    var this$1$1 = this;
+    var iterator = this._iter.__iterator(ITERATE_VALUES, reverse3);
+    var i = 0;
+    reverse3 && ensureSize(this);
+    return new Iterator(function() {
+      var step2 = iterator.next();
+      return step2.done ? step2 : iteratorValue(
+        type,
+        reverse3 ? this$1$1.size - ++i : i++,
+        step2.value,
+        step2
+      );
+    });
+  };
+  return ToIndexedSequence2;
+})(IndexedSeq);
+var ToSetSequence = /* @__PURE__ */ (function(SetSeq2) {
+  function ToSetSequence2(iter) {
+    this._iter = iter;
+    this.size = iter.size;
+  }
+  if (SetSeq2) ToSetSequence2.__proto__ = SetSeq2;
+  ToSetSequence2.prototype = Object.create(SetSeq2 && SetSeq2.prototype);
+  ToSetSequence2.prototype.constructor = ToSetSequence2;
+  ToSetSequence2.prototype.has = function has5(key) {
+    return this._iter.includes(key);
+  };
+  ToSetSequence2.prototype.__iterate = function __iterate2(fn, reverse3) {
+    var this$1$1 = this;
+    return this._iter.__iterate(function(v) {
+      return fn(v, v, this$1$1);
+    }, reverse3);
+  };
+  ToSetSequence2.prototype.__iterator = function __iterator2(type, reverse3) {
+    var iterator = this._iter.__iterator(ITERATE_VALUES, reverse3);
+    return new Iterator(function() {
+      var step2 = iterator.next();
+      return step2.done ? step2 : iteratorValue(type, step2.value, step2.value, step2);
+    });
+  };
+  return ToSetSequence2;
+})(SetSeq);
+var FromEntriesSequence = /* @__PURE__ */ (function(KeyedSeq2) {
+  function FromEntriesSequence2(entries3) {
+    this._iter = entries3;
+    this.size = entries3.size;
+  }
+  if (KeyedSeq2) FromEntriesSequence2.__proto__ = KeyedSeq2;
+  FromEntriesSequence2.prototype = Object.create(KeyedSeq2 && KeyedSeq2.prototype);
+  FromEntriesSequence2.prototype.constructor = FromEntriesSequence2;
+  FromEntriesSequence2.prototype.entrySeq = function entrySeq2() {
+    return this._iter.toSeq();
+  };
+  FromEntriesSequence2.prototype.__iterate = function __iterate2(fn, reverse3) {
+    var this$1$1 = this;
+    return this._iter.__iterate(function(entry) {
+      if (entry) {
+        validateEntry(entry);
+        var indexedCollection = isCollection3(entry);
+        return fn(
+          indexedCollection ? entry.get(1) : entry[1],
+          indexedCollection ? entry.get(0) : entry[0],
+          this$1$1
+        );
+      }
+    }, reverse3);
+  };
+  FromEntriesSequence2.prototype.__iterator = function __iterator2(type, reverse3) {
+    var iterator = this._iter.__iterator(ITERATE_VALUES, reverse3);
+    return new Iterator(function() {
+      while (true) {
+        var step2 = iterator.next();
+        if (step2.done) {
+          return step2;
+        }
+        var entry = step2.value;
+        if (entry) {
+          validateEntry(entry);
+          var indexedCollection = isCollection3(entry);
+          return iteratorValue(
+            type,
+            indexedCollection ? entry.get(0) : entry[0],
+            indexedCollection ? entry.get(1) : entry[1],
+            step2
+          );
+        }
+      }
+    });
+  };
+  return FromEntriesSequence2;
+})(KeyedSeq);
+ToIndexedSequence.prototype.cacheResult = ToKeyedSequence.prototype.cacheResult = ToSetSequence.prototype.cacheResult = FromEntriesSequence.prototype.cacheResult = cacheResultThrough;
+function flipFactory(collection) {
+  var flipSequence = makeSequence(collection);
+  flipSequence._iter = collection;
+  flipSequence.size = collection.size;
+  flipSequence.flip = function() {
+    return collection;
+  };
+  flipSequence.reverse = function() {
+    var reversedSequence = collection.reverse.apply(this);
+    reversedSequence.flip = function() {
+      return collection.reverse();
+    };
+    return reversedSequence;
+  };
+  flipSequence.has = function(key) {
+    return collection.includes(key);
+  };
+  flipSequence.includes = function(key) {
+    return collection.has(key);
+  };
+  flipSequence.cacheResult = cacheResultThrough;
+  flipSequence.__iterateUncached = function(fn, reverse3) {
+    var this$1$1 = this;
+    return collection.__iterate(function(v, k) {
+      return fn(k, v, this$1$1) !== false;
+    }, reverse3);
+  };
+  flipSequence.__iteratorUncached = function(type, reverse3) {
+    if (type === ITERATE_ENTRIES) {
+      var iterator = collection.__iterator(type, reverse3);
+      return new Iterator(function() {
+        var step2 = iterator.next();
+        if (!step2.done) {
+          var k = step2.value[0];
+          step2.value[0] = step2.value[1];
+          step2.value[1] = k;
+        }
+        return step2;
+      });
+    }
+    return collection.__iterator(
+      type === ITERATE_VALUES ? ITERATE_KEYS : ITERATE_VALUES,
+      reverse3
+    );
+  };
+  return flipSequence;
+}
+function mapFactory(collection, mapper, context) {
+  var mappedSequence = makeSequence(collection);
+  mappedSequence.size = collection.size;
+  mappedSequence.has = function(key) {
+    return collection.has(key);
+  };
+  mappedSequence.get = function(key, notSetValue) {
+    var v = collection.get(key, NOT_SET);
+    return v === NOT_SET ? notSetValue : mapper.call(context, v, key, collection);
+  };
+  mappedSequence.__iterateUncached = function(fn, reverse3) {
+    var this$1$1 = this;
+    return collection.__iterate(
+      function(v, k, c) {
+        return fn(mapper.call(context, v, k, c), k, this$1$1) !== false;
+      },
+      reverse3
+    );
+  };
+  mappedSequence.__iteratorUncached = function(type, reverse3) {
+    var iterator = collection.__iterator(ITERATE_ENTRIES, reverse3);
+    return new Iterator(function() {
+      var step2 = iterator.next();
+      if (step2.done) {
+        return step2;
+      }
+      var entry = step2.value;
+      var key = entry[0];
+      return iteratorValue(
+        type,
+        key,
+        mapper.call(context, entry[1], key, collection),
+        step2
+      );
+    });
+  };
+  return mappedSequence;
+}
+function reverseFactory(collection, useKeys) {
+  var reversedSequence = makeSequence(collection);
+  reversedSequence._iter = collection;
+  reversedSequence.size = collection.size;
+  reversedSequence.reverse = function() {
+    return collection;
+  };
+  if (collection.flip) {
+    reversedSequence.flip = function() {
+      var flipSequence = flipFactory(collection);
+      flipSequence.reverse = function() {
+        return collection.flip();
+      };
+      return flipSequence;
+    };
+  }
+  reversedSequence.get = function(key, notSetValue) {
+    return collection.get(useKeys ? key : -1 - key, notSetValue);
+  };
+  reversedSequence.has = function(key) {
+    return collection.has(useKeys ? key : -1 - key);
+  };
+  reversedSequence.includes = function(value) {
+    return collection.includes(value);
+  };
+  reversedSequence.cacheResult = cacheResultThrough;
+  reversedSequence.__iterate = function(fn, reverse3) {
+    var this$1$1 = this;
+    var i = 0;
+    var size = reverse3 ? ensureSize(collection) : NaN;
+    return collection.__iterate(
+      function(v, k) {
+        return fn(v, useKeys ? k : reverse3 ? size - ++i : i++, this$1$1);
+      },
+      !reverse3
+    );
+  };
+  reversedSequence.__iterator = function(type, reverse3) {
+    var i = 0;
+    var size = reverse3 ? ensureSize(collection) : NaN;
+    var iterator = collection.__iterator(ITERATE_ENTRIES, !reverse3);
+    return new Iterator(function() {
+      var step2 = iterator.next();
+      if (step2.done) {
+        return step2;
+      }
+      var entry = step2.value;
+      return iteratorValue(
+        type,
+        useKeys ? entry[0] : reverse3 ? size - ++i : i++,
+        entry[1],
+        step2
+      );
+    });
+  };
+  return reversedSequence;
+}
+function filterFactory(collection, predicate, context, useKeys) {
+  var filterSequence = makeSequence(collection);
+  if (useKeys) {
+    filterSequence.has = function(key) {
+      var v = collection.get(key, NOT_SET);
+      return v !== NOT_SET && !!predicate.call(context, v, key, collection);
+    };
+    filterSequence.get = function(key, notSetValue) {
+      var v = collection.get(key, NOT_SET);
+      return v !== NOT_SET && predicate.call(context, v, key, collection) ? v : notSetValue;
+    };
+  }
+  filterSequence.__iterateUncached = function(fn, reverse3) {
+    var this$1$1 = this;
+    var size = reverse3 && !useKeys ? ensureSize(this) : NaN;
+    var iterations = 0;
+    collection.__iterate(function(v, k, c) {
+      if (predicate.call(context, v, k, c)) {
+        iterations++;
+        var index;
+        if (useKeys) {
+          index = k;
+        } else if (reverse3) {
+          index = size - iterations;
+        } else {
+          index = iterations - 1;
+        }
+        return fn(v, index, this$1$1);
+      }
+    }, reverse3);
+    return iterations;
+  };
+  filterSequence.__iteratorUncached = function(type, reverse3) {
+    var size = reverse3 && !useKeys ? ensureSize(this) : NaN;
+    var iterator = collection.__iterator(ITERATE_ENTRIES, reverse3);
+    var iterations = 0;
+    return new Iterator(function() {
+      while (true) {
+        var step2 = iterator.next();
+        if (step2.done) {
+          return step2;
+        }
+        var entry = step2.value;
+        var key = entry[0];
+        var value = entry[1];
+        if (predicate.call(context, value, key, collection)) {
+          var index = void 0;
+          if (useKeys) {
+            index = key;
+          } else if (reverse3) {
+            index = size - ++iterations;
+          } else {
+            index = iterations++;
+          }
+          return iteratorValue(type, index, value, step2);
+        }
+      }
+    });
+  };
+  return filterSequence;
+}
+function countByFactory(collection, grouper, context) {
+  var groups = Map2().asMutable();
+  collection.__iterate(function(v, k) {
+    groups.update(grouper.call(context, v, k, collection), 0, function(a) {
+      return a + 1;
+    });
+  });
+  return groups.asImmutable();
+}
+function groupByFactory(collection, grouper, context) {
+  var isKeyedIter = isKeyed(collection);
+  var groups = (isOrdered(collection) ? OrderedMap() : Map2()).asMutable();
+  collection.__iterate(function(v, k) {
+    groups.update(
+      grouper.call(context, v, k, collection),
+      function(a) {
+        return a = a || [], a.push(isKeyedIter ? [k, v] : v), a;
+      }
+    );
+  });
+  var coerce = collectionClass(collection);
+  return groups.map(function(arr) {
+    return reify(collection, coerce(arr));
+  }).asImmutable();
+}
+function partitionFactory(collection, predicate, context) {
+  var isKeyedIter = isKeyed(collection);
+  var groups = [[], []];
+  collection.__iterate(function(v, k) {
+    groups[predicate.call(context, v, k, collection) ? 1 : 0].push(
+      isKeyedIter ? [k, v] : v
+    );
+  });
+  var coerce = collectionClass(collection);
+  return groups.map(function(arr) {
+    return reify(collection, coerce(arr));
+  });
+}
+function sliceFactory(collection, begin, end, useKeys) {
+  var originalSize = collection.size;
+  if (wholeSlice(begin, end, originalSize)) {
+    return collection;
+  }
+  if (typeof originalSize === "undefined" && (isNeg(begin) || isNeg(end))) {
+    return sliceFactory(collection.toSeq().cacheResult(), begin, end, useKeys);
+  }
+  var resolvedBegin = resolveBegin(begin, originalSize);
+  var resolvedEnd = resolveEnd2(end, originalSize);
+  var resolvedSize = resolvedEnd - resolvedBegin;
+  var sliceSize;
+  if (resolvedSize === resolvedSize) {
+    sliceSize = resolvedSize < 0 ? 0 : resolvedSize;
+  }
+  var sliceSeq = makeSequence(collection);
+  sliceSeq.size = sliceSize === 0 ? sliceSize : collection.size && sliceSize || void 0;
+  if (!useKeys && isSeq2(collection) && sliceSize >= 0) {
+    sliceSeq.get = function(index, notSetValue) {
+      index = wrapIndex(this, index);
+      return index >= 0 && index < sliceSize ? collection.get(index + resolvedBegin, notSetValue) : notSetValue;
+    };
+  }
+  sliceSeq.__iterateUncached = function(fn, reverse3) {
+    var this$1$1 = this;
+    if (sliceSize === 0) {
+      return 0;
+    }
+    if (reverse3) {
+      return this.cacheResult().__iterate(fn, reverse3);
+    }
+    var skipped = 0;
+    var isSkipping = true;
+    var iterations = 0;
+    collection.__iterate(function(v, k) {
+      if (!(isSkipping && (isSkipping = skipped++ < resolvedBegin))) {
+        iterations++;
+        return fn(v, useKeys ? k : iterations - 1, this$1$1) !== false && iterations !== sliceSize;
+      }
+    });
+    return iterations;
+  };
+  sliceSeq.__iteratorUncached = function(type, reverse3) {
+    if (sliceSize !== 0 && reverse3) {
+      return this.cacheResult().__iterator(type, reverse3);
+    }
+    if (sliceSize === 0) {
+      return new Iterator(iteratorDone);
+    }
+    var iterator = collection.__iterator(type, reverse3);
+    var skipped = 0;
+    var iterations = 0;
+    return new Iterator(function() {
+      while (skipped++ < resolvedBegin) {
+        iterator.next();
+      }
+      if (++iterations > sliceSize) {
+        return iteratorDone();
+      }
+      var step2 = iterator.next();
+      if (useKeys || type === ITERATE_VALUES || step2.done) {
+        return step2;
+      }
+      if (type === ITERATE_KEYS) {
+        return iteratorValue(type, iterations - 1, void 0, step2);
+      }
+      return iteratorValue(type, iterations - 1, step2.value[1], step2);
+    });
+  };
+  return sliceSeq;
+}
+function takeWhileFactory(collection, predicate, context) {
+  var takeSequence = makeSequence(collection);
+  takeSequence.__iterateUncached = function(fn, reverse3) {
+    var this$1$1 = this;
+    if (reverse3) {
+      return this.cacheResult().__iterate(fn, reverse3);
+    }
+    var iterations = 0;
+    collection.__iterate(
+      function(v, k, c) {
+        return predicate.call(context, v, k, c) && ++iterations && fn(v, k, this$1$1);
+      }
+    );
+    return iterations;
+  };
+  takeSequence.__iteratorUncached = function(type, reverse3) {
+    var this$1$1 = this;
+    if (reverse3) {
+      return this.cacheResult().__iterator(type, reverse3);
+    }
+    var iterator = collection.__iterator(ITERATE_ENTRIES, reverse3);
+    var iterating = true;
+    return new Iterator(function() {
+      if (!iterating) {
+        return iteratorDone();
+      }
+      var step2 = iterator.next();
+      if (step2.done) {
+        return step2;
+      }
+      var entry = step2.value;
+      var k = entry[0];
+      var v = entry[1];
+      if (!predicate.call(context, v, k, this$1$1)) {
+        iterating = false;
+        return iteratorDone();
+      }
+      return type === ITERATE_ENTRIES ? step2 : iteratorValue(type, k, v, step2);
+    });
+  };
+  return takeSequence;
+}
+function skipWhileFactory(collection, predicate, context, useKeys) {
+  var skipSequence = makeSequence(collection);
+  skipSequence.__iterateUncached = function(fn, reverse3) {
+    var this$1$1 = this;
+    if (reverse3) {
+      return this.cacheResult().__iterate(fn, reverse3);
+    }
+    var isSkipping = true;
+    var iterations = 0;
+    collection.__iterate(function(v, k, c) {
+      if (!(isSkipping && (isSkipping = predicate.call(context, v, k, c)))) {
+        iterations++;
+        return fn(v, useKeys ? k : iterations - 1, this$1$1);
+      }
+    });
+    return iterations;
+  };
+  skipSequence.__iteratorUncached = function(type, reverse3) {
+    var this$1$1 = this;
+    if (reverse3) {
+      return this.cacheResult().__iterator(type, reverse3);
+    }
+    var iterator = collection.__iterator(ITERATE_ENTRIES, reverse3);
+    var skipping = true;
+    var iterations = 0;
+    return new Iterator(function() {
+      var step2;
+      var k;
+      var v;
+      do {
+        step2 = iterator.next();
+        if (step2.done) {
+          return step2;
+        }
+        var entry = step2.value;
+        k = entry[0];
+        v = entry[1];
+        skipping && (skipping = predicate.call(context, v, k, this$1$1));
+      } while (skipping);
+      return iteratorValue(type, useKeys ? k : iterations++, v, step2);
+    });
+  };
+  return skipSequence;
+}
+var ConcatSeq = /* @__PURE__ */ (function(Seq2) {
+  function ConcatSeq2(iterables) {
+    this._wrappedIterables = iterables.flatMap(function(iterable) {
+      if (iterable._wrappedIterables) {
+        return iterable._wrappedIterables;
+      }
+      return [iterable];
+    });
+    this.size = this._wrappedIterables.reduce(function(sum, iterable) {
+      if (sum !== void 0) {
+        var size = iterable.size;
+        if (size !== void 0) {
+          return sum + size;
+        }
+      }
+    }, 0);
+    this[IS_KEYED_SYMBOL] = this._wrappedIterables[0][IS_KEYED_SYMBOL];
+    this[IS_INDEXED_SYMBOL] = this._wrappedIterables[0][IS_INDEXED_SYMBOL];
+    this[IS_ORDERED_SYMBOL] = this._wrappedIterables[0][IS_ORDERED_SYMBOL];
+  }
+  if (Seq2) ConcatSeq2.__proto__ = Seq2;
+  ConcatSeq2.prototype = Object.create(Seq2 && Seq2.prototype);
+  ConcatSeq2.prototype.constructor = ConcatSeq2;
+  ConcatSeq2.prototype.__iterateUncached = function __iterateUncached(fn, reverse3) {
+    if (this._wrappedIterables.length === 0) {
+      return;
+    }
+    if (reverse3) {
+      return this.cacheResult().__iterate(fn, reverse3);
+    }
+    var iterableIndex = 0;
+    var useKeys = isKeyed(this);
+    var iteratorType = useKeys ? ITERATE_ENTRIES : ITERATE_VALUES;
+    var currentIterator = this._wrappedIterables[iterableIndex].__iterator(
+      iteratorType,
+      reverse3
+    );
+    var keepGoing = true;
+    var index = 0;
+    while (keepGoing) {
+      var next = currentIterator.next();
+      while (next.done) {
+        iterableIndex++;
+        if (iterableIndex === this._wrappedIterables.length) {
+          return index;
+        }
+        currentIterator = this._wrappedIterables[iterableIndex].__iterator(
+          iteratorType,
+          reverse3
+        );
+        next = currentIterator.next();
+      }
+      var fnResult = useKeys ? fn(next.value[1], next.value[0], this) : fn(next.value, index, this);
+      keepGoing = fnResult !== false;
+      index++;
+    }
+    return index;
+  };
+  ConcatSeq2.prototype.__iteratorUncached = function __iteratorUncached(type, reverse3) {
+    var this$1$1 = this;
+    if (this._wrappedIterables.length === 0) {
+      return new Iterator(iteratorDone);
+    }
+    if (reverse3) {
+      return this.cacheResult().__iterator(type, reverse3);
+    }
+    var iterableIndex = 0;
+    var currentIterator = this._wrappedIterables[iterableIndex].__iterator(
+      type,
+      reverse3
+    );
+    return new Iterator(function() {
+      var next = currentIterator.next();
+      while (next.done) {
+        iterableIndex++;
+        if (iterableIndex === this$1$1._wrappedIterables.length) {
+          return next;
+        }
+        currentIterator = this$1$1._wrappedIterables[iterableIndex].__iterator(
+          type,
+          reverse3
+        );
+        next = currentIterator.next();
+      }
+      return next;
+    });
+  };
+  return ConcatSeq2;
+})(Seq);
+function concatFactory(collection, values2) {
+  var isKeyedCollection = isKeyed(collection);
+  var iters = [collection].concat(values2).map(function(v) {
+    if (!isCollection3(v)) {
+      v = isKeyedCollection ? keyedSeqFromValue(v) : indexedSeqFromValue(Array.isArray(v) ? v : [v]);
+    } else if (isKeyedCollection) {
+      v = KeyedCollection(v);
+    }
+    return v;
+  }).filter(function(v) {
+    return v.size !== 0;
+  });
+  if (iters.length === 0) {
+    return collection;
+  }
+  if (iters.length === 1) {
+    var singleton = iters[0];
+    if (singleton === collection || isKeyedCollection && isKeyed(singleton) || isIndexed(collection) && isIndexed(singleton)) {
+      return singleton;
+    }
+  }
+  return new ConcatSeq(iters);
+}
+function flattenFactory(collection, depth, useKeys) {
+  var flatSequence = makeSequence(collection);
+  flatSequence.__iterateUncached = function(fn, reverse3) {
+    if (reverse3) {
+      return this.cacheResult().__iterate(fn, reverse3);
+    }
+    var iterations = 0;
+    var stopped = false;
+    function flatDeep(iter, currentDepth) {
+      iter.__iterate(function(v, k) {
+        if ((!depth || currentDepth < depth) && isCollection3(v)) {
+          flatDeep(v, currentDepth + 1);
+        } else {
+          iterations++;
+          if (fn(v, useKeys ? k : iterations - 1, flatSequence) === false) {
+            stopped = true;
+          }
+        }
+        return !stopped;
+      }, reverse3);
+    }
+    flatDeep(collection, 0);
+    return iterations;
+  };
+  flatSequence.__iteratorUncached = function(type, reverse3) {
+    if (reverse3) {
+      return this.cacheResult().__iterator(type, reverse3);
+    }
+    var iterator = collection.__iterator(type, reverse3);
+    var stack = [];
+    var iterations = 0;
+    return new Iterator(function() {
+      while (iterator) {
+        var step2 = iterator.next();
+        if (step2.done !== false) {
+          iterator = stack.pop();
+          continue;
+        }
+        var v = step2.value;
+        if (type === ITERATE_ENTRIES) {
+          v = v[1];
+        }
+        if ((!depth || stack.length < depth) && isCollection3(v)) {
+          stack.push(iterator);
+          iterator = v.__iterator(type, reverse3);
+        } else {
+          return useKeys ? step2 : iteratorValue(type, iterations++, v, step2);
+        }
+      }
+      return iteratorDone();
+    });
+  };
+  return flatSequence;
+}
+function flatMapFactory(collection, mapper, context) {
+  var coerce = collectionClass(collection);
+  return collection.toSeq().map(function(v, k) {
+    return coerce(mapper.call(context, v, k, collection));
+  }).flatten(true);
+}
+function interposeFactory(collection, separator) {
+  var interposedSequence = makeSequence(collection);
+  interposedSequence.size = collection.size && collection.size * 2 - 1;
+  interposedSequence.__iterateUncached = function(fn, reverse3) {
+    var this$1$1 = this;
+    var size = reverse3 ? ensureSize(this) : NaN;
+    var iterations = 0;
+    var nextKey = function() {
+      return reverse3 ? size - ++iterations : iterations++;
+    };
+    collection.__iterate(
+      function(v) {
+        return (!iterations || fn(separator, nextKey(), this$1$1) !== false) && fn(v, nextKey(), this$1$1) !== false;
+      },
+      reverse3
+    );
+    return iterations;
+  };
+  interposedSequence.__iteratorUncached = function(type, reverse3) {
+    var size = reverse3 ? ensureSize(this) : NaN;
+    var iterator = collection.__iterator(ITERATE_VALUES, reverse3);
+    var iterations = 0;
+    var step2;
+    return new Iterator(function() {
+      if (!step2 || iterations % 2) {
+        step2 = iterator.next();
+        if (step2.done) {
+          return step2;
+        }
+      }
+      var key = reverse3 ? size - 1 - iterations : iterations;
+      return iterations++ % 2 ? iteratorValue(type, key, separator) : iteratorValue(type, key, step2.value, step2);
+    });
+  };
+  return interposedSequence;
+}
+function sortFactory(collection, comparator, mapper) {
+  if (!comparator) {
+    comparator = defaultComparator;
+  }
+  var isKeyedCollection = isKeyed(collection);
+  var index = 0;
+  var entries3 = collection.toSeq().map(function(v, k) {
+    return [k, v, index++, mapper ? mapper(v, k, collection) : v];
+  }).valueSeq().toArray();
+  entries3.sort(function(a, b) {
+    return comparator(a[3], b[3]) || a[2] - b[2];
+  }).forEach(
+    isKeyedCollection ? function(v, i) {
+      entries3[i].length = 2;
+    } : function(v, i) {
+      entries3[i] = v[1];
+    }
+  );
+  return isKeyedCollection ? KeyedSeq(entries3) : isIndexed(collection) ? IndexedSeq(entries3) : SetSeq(entries3);
+}
+function maxFactory(collection, comparator, mapper) {
+  if (!comparator) {
+    comparator = defaultComparator;
+  }
+  if (mapper) {
+    var entry = collection.toSeq().map(function(v, k) {
+      return [v, mapper(v, k, collection)];
+    }).reduce(function(a, b) {
+      return maxCompare(comparator, a[1], b[1]) ? b : a;
+    });
+    return entry && entry[0];
+  }
+  return collection.reduce(function(a, b) {
+    return maxCompare(comparator, a, b) ? b : a;
+  });
+}
+function maxCompare(comparator, a, b) {
+  var comp = comparator(b, a);
+  return comp === 0 && b !== a && (b === void 0 || b === null || b !== b) || comp > 0;
+}
+function zipWithFactory(keyIter, zipper, iters, zipAll2) {
+  var zipSequence = makeSequence(keyIter);
+  var sizes = new ArraySeq(iters).map(function(i) {
+    return i.size;
+  });
+  zipSequence.size = zipAll2 ? sizes.max() : sizes.min();
+  zipSequence.__iterateUncached = function(fn, reverse3) {
+    var iterator = this.__iterator(ITERATE_VALUES, reverse3);
+    var step2;
+    var iterations = 0;
+    while (!(step2 = iterator.next()).done) {
+      if (fn(step2.value, iterations++, this) === false) {
+        break;
+      }
+    }
+    return iterations;
+  };
+  zipSequence.__iteratorUncached = function(type, reverse3) {
+    var iterators = iters.map(
+      function(i) {
+        return i = Collection2(i), getIterator(reverse3 ? i.reverse() : i);
+      }
+    );
+    var iterations = 0;
+    var isDone = false;
+    return new Iterator(function() {
+      var steps;
+      if (!isDone) {
+        steps = iterators.map(function(i) {
+          return i.next();
+        });
+        isDone = zipAll2 ? steps.every(function(s) {
+          return s.done;
+        }) : steps.some(function(s) {
+          return s.done;
+        });
+      }
+      if (isDone) {
+        return iteratorDone();
+      }
+      return iteratorValue(
+        type,
+        iterations++,
+        zipper.apply(
+          null,
+          steps.map(function(s) {
+            return s.value;
+          })
+        )
+      );
+    });
+  };
+  return zipSequence;
+}
+function reify(iter, seq2) {
+  return iter === seq2 ? iter : isSeq2(iter) ? seq2 : iter.constructor(seq2);
+}
+function validateEntry(entry) {
+  if (entry !== Object(entry)) {
+    throw new TypeError("Expected [K, V] tuple: " + entry);
+  }
+}
+function collectionClass(collection) {
+  return isKeyed(collection) ? KeyedCollection : isIndexed(collection) ? IndexedCollection : SetCollection;
+}
+function makeSequence(collection) {
+  return Object.create(
+    (isKeyed(collection) ? KeyedSeq : isIndexed(collection) ? IndexedSeq : SetSeq).prototype
+  );
+}
+function cacheResultThrough() {
+  if (this._iter.cacheResult) {
+    this._iter.cacheResult();
+    this.size = this._iter.size;
+    return this;
+  }
+  return Seq.prototype.cacheResult.call(this);
+}
+function defaultComparator(a, b) {
+  if (a === void 0 && b === void 0) {
+    return 0;
+  }
+  if (a === void 0) {
+    return 1;
+  }
+  if (b === void 0) {
+    return -1;
+  }
+  return a > b ? 1 : a < b ? -1 : 0;
+}
+function isValueObject(maybeValue) {
+  return Boolean(maybeValue && // @ts-expect-error: maybeValue is typed as `{}`
+  typeof maybeValue.equals === "function" && // @ts-expect-error: maybeValue is typed as `{}`
+  typeof maybeValue.hashCode === "function");
+}
+function is(valueA, valueB) {
+  if (valueA === valueB || valueA !== valueA && valueB !== valueB) {
+    return true;
+  }
+  if (!valueA || !valueB) {
+    return false;
+  }
+  if (typeof valueA.valueOf === "function" && typeof valueB.valueOf === "function") {
+    valueA = valueA.valueOf();
+    valueB = valueB.valueOf();
+    if (valueA === valueB || valueA !== valueA && valueB !== valueB) {
+      return true;
+    }
+    if (!valueA || !valueB) {
+      return false;
+    }
+  }
+  return !!(isValueObject(valueA) && isValueObject(valueB) && valueA.equals(valueB));
+}
+function update$1(collection, key, notSetValue, updater) {
+  return updateIn(
+    // @ts-expect-error Index signature for type string is missing in type V[]
+    collection,
+    [key],
+    notSetValue,
+    updater
+  );
+}
+function merge$1() {
+  var iters = [], len = arguments.length;
+  while (len--) iters[len] = arguments[len];
+  return mergeIntoKeyedWith(this, iters);
+}
+function mergeWith$1(merger) {
+  var iters = [], len = arguments.length - 1;
+  while (len-- > 0) iters[len] = arguments[len + 1];
+  if (typeof merger !== "function") {
+    throw new TypeError("Invalid merger function: " + merger);
+  }
+  return mergeIntoKeyedWith(this, iters, merger);
+}
+function mergeIntoKeyedWith(collection, collections, merger) {
+  var iters = [];
+  for (var ii = 0; ii < collections.length; ii++) {
+    var collection$1 = KeyedCollection(collections[ii]);
+    if (collection$1.size !== 0) {
+      iters.push(collection$1);
+    }
+  }
+  if (iters.length === 0) {
+    return collection;
+  }
+  if (collection.toSeq().size === 0 && !collection.__ownerID && iters.length === 1) {
+    return isRecord(collection) ? collection : collection.constructor(iters[0]);
+  }
+  return collection.withMutations(function(collection2) {
+    var mergeIntoCollection = merger ? function(value, key) {
+      update$1(
+        collection2,
+        key,
+        NOT_SET,
+        function(oldVal) {
+          return oldVal === NOT_SET ? value : merger(oldVal, value, key);
+        }
+      );
+    } : function(value, key) {
+      collection2.set(key, value);
+    };
+    for (var ii2 = 0; ii2 < iters.length; ii2++) {
+      iters[ii2].forEach(mergeIntoCollection);
+    }
+  });
+}
+var toString2 = Object.prototype.toString;
+function isPlainObject(value) {
+  if (!value || typeof value !== "object" || toString2.call(value) !== "[object Object]") {
+    return false;
+  }
+  var proto = Object.getPrototypeOf(value);
+  if (proto === null) {
+    return true;
+  }
+  var parentProto = proto;
+  var nextProto = Object.getPrototypeOf(proto);
+  while (nextProto !== null) {
+    parentProto = nextProto;
+    nextProto = Object.getPrototypeOf(parentProto);
+  }
+  return parentProto === proto;
+}
+function isDataStructure(value) {
+  return typeof value === "object" && (isImmutable(value) || Array.isArray(value) || isPlainObject(value));
+}
+function isProtoKey(key) {
+  return typeof key === "string" && (key === "__proto__" || key === "constructor");
+}
+function arrCopy(arr, offset) {
+  offset = offset || 0;
+  var len = Math.max(0, arr.length - offset);
+  var newArr = new Array(len);
+  for (var ii = 0; ii < len; ii++) {
+    newArr[ii] = arr[ii + offset];
+  }
+  return newArr;
+}
+function shallowCopy(from) {
+  if (Array.isArray(from)) {
+    return arrCopy(from);
+  }
+  var to = {};
+  for (var key in from) {
+    if (isProtoKey(key)) {
+      continue;
+    }
+    if (hasOwnProperty.call(from, key)) {
+      to[key] = from[key];
+    }
+  }
+  return to;
+}
+function mergeDeepWithSources(collection, sources, merger) {
+  return mergeWithSources(collection, sources, deepMergerWith(merger));
+}
+function mergeWithSources(collection, sources, merger) {
+  if (!isDataStructure(collection)) {
+    throw new TypeError(
+      "Cannot merge into non-data-structure value: " + collection
+    );
+  }
+  if (isImmutable(collection)) {
+    return typeof merger === "function" && collection.mergeWith ? collection.mergeWith.apply(collection, [merger].concat(sources)) : collection.merge ? collection.merge.apply(collection, sources) : collection.concat.apply(collection, sources);
+  }
+  var isArray = Array.isArray(collection);
+  var merged2 = collection;
+  var Collection3 = isArray ? IndexedCollection : KeyedCollection;
+  var mergeItem = isArray ? function(value) {
+    if (merged2 === collection) {
+      merged2 = shallowCopy(merged2);
+    }
+    merged2.push(value);
+  } : function(value, key) {
+    if (isProtoKey(key)) {
+      return;
+    }
+    var hasVal = hasOwnProperty.call(merged2, key);
+    var nextVal = hasVal && merger ? merger(merged2[key], value, key) : value;
+    if (!hasVal || nextVal !== merged2[key]) {
+      if (merged2 === collection) {
+        merged2 = shallowCopy(merged2);
+      }
+      merged2[key] = nextVal;
+    }
+  };
+  for (var i = 0; i < sources.length; i++) {
+    Collection3(sources[i]).forEach(mergeItem);
+  }
+  return merged2;
+}
+function deepMergerWith(merger) {
+  function deepMerger(oldValue, newValue, key) {
+    return isDataStructure(oldValue) && isDataStructure(newValue) && areMergeable(oldValue, newValue) ? mergeWithSources(oldValue, [newValue], deepMerger) : merger ? merger(oldValue, newValue, key) : newValue;
+  }
+  return deepMerger;
+}
+function areMergeable(oldDataStructure, newDataStructure) {
+  var oldSeq = Seq(oldDataStructure);
+  var newSeq = Seq(newDataStructure);
+  return isIndexed(oldSeq) === isIndexed(newSeq) && isKeyed(oldSeq) === isKeyed(newSeq);
+}
+function mergeDeep() {
+  var iters = [], len = arguments.length;
+  while (len--) iters[len] = arguments[len];
+  return mergeDeepWithSources(this, iters);
+}
+function mergeDeepWith(merger) {
+  var iters = [], len = arguments.length - 1;
+  while (len-- > 0) iters[len] = arguments[len + 1];
+  return mergeDeepWithSources(this, iters, merger);
+}
+function mergeDeepIn(keyPath) {
+  var iters = [], len = arguments.length - 1;
+  while (len-- > 0) iters[len] = arguments[len + 1];
+  return updateIn(
+    this,
+    keyPath,
+    emptyMap(),
+    function(m) {
+      return mergeDeepWithSources(m, iters);
+    }
+  );
+}
+function mergeIn(keyPath) {
+  var iters = [], len = arguments.length - 1;
+  while (len-- > 0) iters[len] = arguments[len + 1];
+  return updateIn(this, keyPath, emptyMap(), function(m) {
+    return mergeWithSources(m, iters);
+  });
+}
+function setIn$1(collection, keyPath, value) {
+  return updateIn(collection, keyPath, NOT_SET, function() {
+    return value;
+  });
+}
+function setIn(keyPath, v) {
+  return setIn$1(this, keyPath, v);
+}
+function update(key, notSetValue, updater) {
+  return arguments.length === 1 ? key(this) : update$1(this, key, notSetValue, updater);
+}
+function updateIn$1(keyPath, notSetValue, updater) {
+  return updateIn(this, keyPath, notSetValue, updater);
+}
+function wasAltered() {
+  return this.__altered;
+}
+function withMutations(fn) {
+  var mutable = this.asMutable();
+  fn(mutable);
+  return mutable.wasAltered() ? mutable.__ensureOwner(this.__ownerID) : this;
+}
+var IS_MAP_SYMBOL = "@@__IMMUTABLE_MAP__@@";
+function isMap3(maybeMap) {
+  return Boolean(maybeMap && // @ts-expect-error: maybeMap is typed as `{}`, need to change in 6.0 to `maybeMap && typeof maybeMap === 'object' && IS_MAP_SYMBOL in maybeMap`
+  maybeMap[IS_MAP_SYMBOL]);
+}
+function invariant(condition, error) {
+  if (!condition) {
+    throw new Error(error);
+  }
+}
+function assertNotInfinite(size) {
+  invariant(size !== Infinity, "Cannot perform this action with an infinite size.");
+}
+var Map2 = /* @__PURE__ */ (function(KeyedCollection2) {
+  function Map22(value) {
+    return value === void 0 || value === null ? emptyMap() : isMap3(value) && !isOrdered(value) ? value : emptyMap().withMutations(function(map22) {
+      var iter = KeyedCollection2(value);
+      assertNotInfinite(iter.size);
+      iter.forEach(function(v, k) {
+        return map22.set(k, v);
+      });
+    });
+  }
+  if (KeyedCollection2) Map22.__proto__ = KeyedCollection2;
+  Map22.prototype = Object.create(KeyedCollection2 && KeyedCollection2.prototype);
+  Map22.prototype.constructor = Map22;
+  Map22.prototype.toString = function toString5() {
+    return this.__toString("Map {", "}");
+  };
+  Map22.prototype.get = function get11(k, notSetValue) {
+    return this._root ? this._root.get(0, void 0, k, notSetValue) : notSetValue;
+  };
+  Map22.prototype.set = function set3(k, v) {
+    return updateMap(this, k, v);
+  };
+  Map22.prototype.remove = function remove3(k) {
+    return updateMap(this, k, NOT_SET);
+  };
+  Map22.prototype.deleteAll = function deleteAll(keys2) {
+    var collection = Collection2(keys2);
+    if (collection.size === 0) {
+      return this;
+    }
+    return this.withMutations(function(map22) {
+      collection.forEach(function(key) {
+        return map22.remove(key);
+      });
+    });
+  };
+  Map22.prototype.clear = function clear2() {
+    if (this.size === 0) {
+      return this;
+    }
+    if (this.__ownerID) {
+      this.size = 0;
+      this._root = null;
+      this.__hash = void 0;
+      this.__altered = true;
+      return this;
+    }
+    return emptyMap();
+  };
+  Map22.prototype.sort = function sort2(comparator) {
+    return OrderedMap(sortFactory(this, comparator));
+  };
+  Map22.prototype.sortBy = function sortBy2(mapper, comparator) {
+    return OrderedMap(sortFactory(this, comparator, mapper));
+  };
+  Map22.prototype.map = function map22(mapper, context) {
+    var this$1$1 = this;
+    return this.withMutations(function(map3) {
+      map3.forEach(function(value, key) {
+        map3.set(key, mapper.call(context, value, key, this$1$1));
+      });
+    });
+  };
+  Map22.prototype.__iterator = function __iterator2(type, reverse3) {
+    return new MapIterator(this, type, reverse3);
+  };
+  Map22.prototype.__iterate = function __iterate2(fn, reverse3) {
+    var this$1$1 = this;
+    var iterations = 0;
+    this._root && this._root.iterate(function(entry) {
+      iterations++;
+      return fn(entry[1], entry[0], this$1$1);
+    }, reverse3);
+    return iterations;
+  };
+  Map22.prototype.__ensureOwner = function __ensureOwner2(ownerID) {
+    if (ownerID === this.__ownerID) {
+      return this;
+    }
+    if (!ownerID) {
+      if (this.size === 0) {
+        return emptyMap();
+      }
+      this.__ownerID = ownerID;
+      this.__altered = false;
+      return this;
+    }
+    return makeMap(this.size, this._root, ownerID, this.__hash);
+  };
+  return Map22;
+})(KeyedCollection);
+Map2.isMap = isMap3;
+var MapPrototype = Map2.prototype;
+MapPrototype[IS_MAP_SYMBOL] = true;
+MapPrototype[DELETE] = MapPrototype.remove;
+MapPrototype.removeAll = MapPrototype.deleteAll;
+MapPrototype.setIn = setIn;
+MapPrototype.removeIn = MapPrototype.deleteIn = deleteIn;
+MapPrototype.update = update;
+MapPrototype.updateIn = updateIn$1;
+MapPrototype.merge = MapPrototype.concat = merge$1;
+MapPrototype.mergeWith = mergeWith$1;
+MapPrototype.mergeDeep = mergeDeep;
+MapPrototype.mergeDeepWith = mergeDeepWith;
+MapPrototype.mergeIn = mergeIn;
+MapPrototype.mergeDeepIn = mergeDeepIn;
+MapPrototype.withMutations = withMutations;
+MapPrototype.wasAltered = wasAltered;
+MapPrototype.asImmutable = asImmutable;
+MapPrototype["@@transducer/init"] = MapPrototype.asMutable = asMutable;
+MapPrototype["@@transducer/step"] = function(result2, arr) {
+  return result2.set(arr[0], arr[1]);
+};
+MapPrototype["@@transducer/result"] = function(obj) {
+  return obj.asImmutable();
+};
+var ArrayMapNode = function ArrayMapNode2(ownerID, entries3) {
+  this.ownerID = ownerID;
+  this.entries = entries3;
+};
+ArrayMapNode.prototype.get = function get(shift, keyHash, key, notSetValue) {
+  var entries3 = this.entries;
+  for (var ii = 0, len = entries3.length; ii < len; ii++) {
+    if (is(key, entries3[ii][0])) {
+      return entries3[ii][1];
+    }
+  }
+  return notSetValue;
+};
+ArrayMapNode.prototype.update = function update2(ownerID, shift, keyHash, key, value, didChangeSize, didAlter) {
+  var removed = value === NOT_SET;
+  var entries3 = this.entries;
+  var idx = 0;
+  var len = entries3.length;
+  for (; idx < len; idx++) {
+    if (is(key, entries3[idx][0])) {
+      break;
+    }
+  }
+  var exists = idx < len;
+  if (exists ? entries3[idx][1] === value : removed) {
+    return this;
+  }
+  SetRef(didAlter);
+  (removed || !exists) && SetRef(didChangeSize);
+  if (removed && entries3.length === 1) {
+    return;
+  }
+  if (!exists && !removed && entries3.length >= MAX_ARRAY_MAP_SIZE) {
+    return createNodes(ownerID, entries3, key, value);
+  }
+  var isEditable = ownerID && ownerID === this.ownerID;
+  var newEntries = isEditable ? entries3 : arrCopy(entries3);
+  if (exists) {
+    if (removed) {
+      idx === len - 1 ? newEntries.pop() : newEntries[idx] = newEntries.pop();
+    } else {
+      newEntries[idx] = [key, value];
+    }
+  } else {
+    newEntries.push([key, value]);
+  }
+  if (isEditable) {
+    this.entries = newEntries;
+    return this;
+  }
+  return new ArrayMapNode(ownerID, newEntries);
+};
+var BitmapIndexedNode = function BitmapIndexedNode2(ownerID, bitmap, nodes2) {
+  this.ownerID = ownerID;
+  this.bitmap = bitmap;
+  this.nodes = nodes2;
+};
+BitmapIndexedNode.prototype.get = function get2(shift, keyHash, key, notSetValue) {
+  if (keyHash === void 0) {
+    keyHash = hash(key);
+  }
+  var bit = 1 << ((shift === 0 ? keyHash : keyHash >>> shift) & MASK);
+  var bitmap = this.bitmap;
+  return (bitmap & bit) === 0 ? notSetValue : this.nodes[popCount(bitmap & bit - 1)].get(
+    shift + SHIFT,
+    keyHash,
+    key,
+    notSetValue
+  );
+};
+BitmapIndexedNode.prototype.update = function update3(ownerID, shift, keyHash, key, value, didChangeSize, didAlter) {
+  if (keyHash === void 0) {
+    keyHash = hash(key);
+  }
+  var keyHashFrag = (shift === 0 ? keyHash : keyHash >>> shift) & MASK;
+  var bit = 1 << keyHashFrag;
+  var bitmap = this.bitmap;
+  var exists = (bitmap & bit) !== 0;
+  if (!exists && value === NOT_SET) {
+    return this;
+  }
+  var idx = popCount(bitmap & bit - 1);
+  var nodes2 = this.nodes;
+  var node = exists ? nodes2[idx] : void 0;
+  var newNode = updateNode(
+    node,
+    ownerID,
+    shift + SHIFT,
+    keyHash,
+    key,
+    value,
+    didChangeSize,
+    didAlter
+  );
+  if (newNode === node) {
+    return this;
+  }
+  if (!exists && newNode && nodes2.length >= MAX_BITMAP_INDEXED_SIZE) {
+    return expandNodes(ownerID, nodes2, bitmap, keyHashFrag, newNode);
+  }
+  if (exists && !newNode && nodes2.length === 2 && isLeafNode(nodes2[idx ^ 1])) {
+    return nodes2[idx ^ 1];
+  }
+  if (exists && newNode && nodes2.length === 1 && isLeafNode(newNode)) {
+    return newNode;
+  }
+  var isEditable = ownerID && ownerID === this.ownerID;
+  var newBitmap = exists ? newNode ? bitmap : bitmap ^ bit : bitmap | bit;
+  var newNodes = exists ? newNode ? setAt(nodes2, idx, newNode, isEditable) : spliceOut(nodes2, idx, isEditable) : spliceIn(nodes2, idx, newNode, isEditable);
+  if (isEditable) {
+    this.bitmap = newBitmap;
+    this.nodes = newNodes;
+    return this;
+  }
+  return new BitmapIndexedNode(ownerID, newBitmap, newNodes);
+};
+var HashArrayMapNode = function HashArrayMapNode2(ownerID, count2, nodes2) {
+  this.ownerID = ownerID;
+  this.count = count2;
+  this.nodes = nodes2;
+};
+HashArrayMapNode.prototype.get = function get3(shift, keyHash, key, notSetValue) {
+  if (keyHash === void 0) {
+    keyHash = hash(key);
+  }
+  var idx = (shift === 0 ? keyHash : keyHash >>> shift) & MASK;
+  var node = this.nodes[idx];
+  return node ? node.get(shift + SHIFT, keyHash, key, notSetValue) : notSetValue;
+};
+HashArrayMapNode.prototype.update = function update4(ownerID, shift, keyHash, key, value, didChangeSize, didAlter) {
+  if (keyHash === void 0) {
+    keyHash = hash(key);
+  }
+  var idx = (shift === 0 ? keyHash : keyHash >>> shift) & MASK;
+  var removed = value === NOT_SET;
+  var nodes2 = this.nodes;
+  var node = nodes2[idx];
+  if (removed && !node) {
+    return this;
+  }
+  var newNode = updateNode(
+    node,
+    ownerID,
+    shift + SHIFT,
+    keyHash,
+    key,
+    value,
+    didChangeSize,
+    didAlter
+  );
+  if (newNode === node) {
+    return this;
+  }
+  var newCount = this.count;
+  if (!node) {
+    newCount++;
+  } else if (!newNode) {
+    newCount--;
+    if (newCount < MIN_HASH_ARRAY_MAP_SIZE) {
+      return packNodes(ownerID, nodes2, newCount, idx);
+    }
+  }
+  var isEditable = ownerID && ownerID === this.ownerID;
+  var newNodes = setAt(nodes2, idx, newNode, isEditable);
+  if (isEditable) {
+    this.count = newCount;
+    this.nodes = newNodes;
+    return this;
+  }
+  return new HashArrayMapNode(ownerID, newCount, newNodes);
+};
+var HashCollisionNode = function HashCollisionNode2(ownerID, keyHash, entries3) {
+  this.ownerID = ownerID;
+  this.keyHash = keyHash;
+  this.entries = entries3;
+  this._index = void 0;
+};
+HashCollisionNode.prototype._positionOf = function _positionOf(key, buildIndex) {
+  var entries3 = this.entries;
+  var index = this._index;
+  if (index === void 0 && buildIndex && entries3.length >= MIN_HASH_COLLISION_INDEX_SIZE) {
+    index = this._buildIndex();
+  }
+  if (index !== void 0) {
+    var positions = index[hashCollisionKey(key)];
+    if (positions !== void 0) {
+      for (var jj = 0; jj < positions.length; jj++) {
+        var ii = positions[jj];
+        if (is(key, entries3[ii][0])) {
+          return ii;
+        }
+      }
+    }
+    return -1;
+  }
+  for (var ii$1 = 0, len = entries3.length; ii$1 < len; ii$1++) {
+    if (is(key, entries3[ii$1][0])) {
+      return ii$1;
+    }
+  }
+  return -1;
+};
+HashCollisionNode.prototype._buildIndex = function _buildIndex() {
+  var index = /* @__PURE__ */ Object.create(null);
+  var entries3 = this.entries;
+  for (var ii = 0, len = entries3.length; ii < len; ii++) {
+    var secondaryHash = hashCollisionKey(entries3[ii][0]);
+    var positions = index[secondaryHash];
+    if (positions !== void 0) {
+      positions.push(ii);
+    } else {
+      index[secondaryHash] = [ii];
+    }
+  }
+  this._index = index;
+  return index;
+};
+HashCollisionNode.prototype.get = function get4(shift, keyHash, key, notSetValue) {
+  var idx = this._positionOf(key, true);
+  return idx === -1 ? notSetValue : this.entries[idx][1];
+};
+HashCollisionNode.prototype.update = function update5(ownerID, shift, keyHash, key, value, didChangeSize, didAlter) {
+  if (keyHash === void 0) {
+    keyHash = hash(key);
+  }
+  var removed = value === NOT_SET;
+  if (keyHash !== this.keyHash) {
+    if (removed) {
+      return this;
+    }
+    SetRef(didAlter);
+    SetRef(didChangeSize);
+    return mergeIntoNode(this, ownerID, shift, keyHash, [key, value]);
+  }
+  var entries3 = this.entries;
+  var len = entries3.length;
+  var isEditable = ownerID && ownerID === this.ownerID;
+  var foundIdx = this._positionOf(key, isEditable);
+  var idx = foundIdx === -1 ? len : foundIdx;
+  var exists = foundIdx !== -1;
+  if (exists ? entries3[idx][1] === value : removed) {
+    return this;
+  }
+  SetRef(didAlter);
+  (removed || !exists) && SetRef(didChangeSize);
+  if (removed && len === 2) {
+    return new ValueNode(ownerID, this.keyHash, entries3[idx ^ 1]);
+  }
+  var newEntries = isEditable ? entries3 : arrCopy(entries3);
+  if (exists) {
+    if (removed) {
+      idx === len - 1 ? newEntries.pop() : newEntries[idx] = newEntries.pop();
+      if (isEditable) {
+        this._index = void 0;
+      }
+    } else {
+      newEntries[idx] = [key, value];
+    }
+  } else {
+    newEntries.push([key, value]);
+    if (isEditable && this._index !== void 0) {
+      var secondaryHash = hashCollisionKey(key);
+      var positions = this._index[secondaryHash];
+      if (positions !== void 0) {
+        positions.push(len);
+      } else {
+        this._index[secondaryHash] = [len];
+      }
+    }
+  }
+  if (isEditable) {
+    this.entries = newEntries;
+    return this;
+  }
+  return new HashCollisionNode(ownerID, this.keyHash, newEntries);
+};
+var ValueNode = function ValueNode2(ownerID, keyHash, entry) {
+  this.ownerID = ownerID;
+  this.keyHash = keyHash;
+  this.entry = entry;
+};
+ValueNode.prototype.get = function get5(shift, keyHash, key, notSetValue) {
+  return is(key, this.entry[0]) ? this.entry[1] : notSetValue;
+};
+ValueNode.prototype.update = function update6(ownerID, shift, keyHash, key, value, didChangeSize, didAlter) {
+  var removed = value === NOT_SET;
+  var keyMatch = is(key, this.entry[0]);
+  if (keyMatch ? value === this.entry[1] : removed) {
+    return this;
+  }
+  SetRef(didAlter);
+  if (removed) {
+    SetRef(didChangeSize);
+    return;
+  }
+  if (keyMatch) {
+    if (ownerID && ownerID === this.ownerID) {
+      this.entry[1] = value;
+      return this;
+    }
+    return new ValueNode(ownerID, this.keyHash, [key, value]);
+  }
+  SetRef(didChangeSize);
+  return mergeIntoNode(this, ownerID, shift, hash(key), [key, value]);
+};
+ArrayMapNode.prototype.iterate = HashCollisionNode.prototype.iterate = function(fn, reverse3) {
+  var entries3 = this.entries;
+  for (var ii = 0, maxIndex = entries3.length - 1; ii <= maxIndex; ii++) {
+    if (fn(entries3[reverse3 ? maxIndex - ii : ii]) === false) {
+      return false;
+    }
+  }
+};
+BitmapIndexedNode.prototype.iterate = HashArrayMapNode.prototype.iterate = function(fn, reverse3) {
+  var nodes2 = this.nodes;
+  for (var ii = 0, maxIndex = nodes2.length - 1; ii <= maxIndex; ii++) {
+    var node = nodes2[reverse3 ? maxIndex - ii : ii];
+    if (node && node.iterate(fn, reverse3) === false) {
+      return false;
+    }
+  }
+};
+ValueNode.prototype.iterate = function(fn, reverse3) {
+  return fn(this.entry);
+};
+var MapIterator = /* @__PURE__ */ (function(Iterator3) {
+  function MapIterator2(map22, type, reverse3) {
+    this._type = type;
+    this._reverse = reverse3;
+    this._stack = map22._root && mapIteratorFrame(map22._root);
+  }
+  if (Iterator3) MapIterator2.__proto__ = Iterator3;
+  MapIterator2.prototype = Object.create(Iterator3 && Iterator3.prototype);
+  MapIterator2.prototype.constructor = MapIterator2;
+  MapIterator2.prototype.next = function next() {
+    var type = this._type;
+    var stack = this._stack;
+    while (stack) {
+      var node = stack.node;
+      var index = stack.index++;
+      var maxIndex = void 0;
+      if (node.entry) {
+        if (index === 0) {
+          return mapIteratorValue(type, node.entry);
+        }
+      } else if (node.entries) {
+        maxIndex = node.entries.length - 1;
+        if (index <= maxIndex) {
+          return mapIteratorValue(
+            type,
+            node.entries[this._reverse ? maxIndex - index : index]
+          );
+        }
+      } else {
+        maxIndex = node.nodes.length - 1;
+        if (index <= maxIndex) {
+          var subNode = node.nodes[this._reverse ? maxIndex - index : index];
+          if (subNode) {
+            if (subNode.entry) {
+              return mapIteratorValue(type, subNode.entry);
+            }
+            stack = this._stack = mapIteratorFrame(subNode, stack);
+          }
+          continue;
+        }
+      }
+      stack = this._stack = this._stack.__prev;
+    }
+    return iteratorDone();
+  };
+  return MapIterator2;
+})(Iterator);
+function mapIteratorValue(type, entry) {
+  return iteratorValue(type, entry[0], entry[1]);
+}
+function mapIteratorFrame(node, prev) {
+  return {
+    node,
+    index: 0,
+    __prev: prev
+  };
+}
+function makeMap(size, root, ownerID, hash2) {
+  var map22 = Object.create(MapPrototype);
+  map22.size = size;
+  map22._root = root;
+  map22.__ownerID = ownerID;
+  map22.__hash = hash2;
+  map22.__altered = false;
+  return map22;
+}
+var EMPTY_MAP;
+function emptyMap() {
+  return EMPTY_MAP || (EMPTY_MAP = makeMap(0));
+}
+function updateMap(map22, k, v) {
+  var newRoot;
+  var newSize;
+  if (!map22._root) {
+    if (v === NOT_SET) {
+      return map22;
+    }
+    newSize = 1;
+    newRoot = new ArrayMapNode(map22.__ownerID, [[k, v]]);
+  } else {
+    var didChangeSize = MakeRef();
+    var didAlter = MakeRef();
+    newRoot = updateNode(
+      map22._root,
+      map22.__ownerID,
+      0,
+      void 0,
+      k,
+      v,
+      didChangeSize,
+      didAlter
+    );
+    if (!didAlter.value) {
+      return map22;
+    }
+    newSize = map22.size + (didChangeSize.value ? v === NOT_SET ? -1 : 1 : 0);
+  }
+  if (map22.__ownerID) {
+    map22.size = newSize;
+    map22._root = newRoot;
+    map22.__hash = void 0;
+    map22.__altered = true;
+    return map22;
+  }
+  return newRoot ? makeMap(newSize, newRoot) : emptyMap();
+}
+function updateNode(node, ownerID, shift, keyHash, key, value, didChangeSize, didAlter) {
+  if (!node) {
+    if (value === NOT_SET) {
+      return node;
+    }
+    SetRef(didAlter);
+    SetRef(didChangeSize);
+    return new ValueNode(ownerID, keyHash, [key, value]);
+  }
+  return node.update(
+    ownerID,
+    shift,
+    keyHash,
+    key,
+    value,
+    didChangeSize,
+    didAlter
+  );
+}
+function isLeafNode(node) {
+  return node.constructor === ValueNode || node.constructor === HashCollisionNode;
+}
+function mergeIntoNode(node, ownerID, shift, keyHash, entry) {
+  if (node.keyHash === keyHash) {
+    return new HashCollisionNode(ownerID, keyHash, [node.entry, entry]);
+  }
+  var idx1 = (shift === 0 ? node.keyHash : node.keyHash >>> shift) & MASK;
+  var idx2 = (shift === 0 ? keyHash : keyHash >>> shift) & MASK;
+  var newNode;
+  var nodes2 = idx1 === idx2 ? [mergeIntoNode(node, ownerID, shift + SHIFT, keyHash, entry)] : (newNode = new ValueNode(ownerID, keyHash, entry), idx1 < idx2 ? [node, newNode] : [newNode, node]);
+  return new BitmapIndexedNode(ownerID, 1 << idx1 | 1 << idx2, nodes2);
+}
+function createNodes(ownerID, entries3, key, value) {
+  if (!ownerID) {
+    ownerID = new OwnerID();
+  }
+  var node = new ValueNode(ownerID, hash(key), [key, value]);
+  for (var ii = 0; ii < entries3.length; ii++) {
+    var entry = entries3[ii];
+    node = node.update(ownerID, 0, void 0, entry[0], entry[1]);
+  }
+  return node;
+}
+function packNodes(ownerID, nodes2, count2, excluding) {
+  var bitmap = 0;
+  var packedII = 0;
+  var packedNodes = new Array(count2);
+  for (var ii = 0, bit = 1, len = nodes2.length; ii < len; ii++, bit <<= 1) {
+    var node = nodes2[ii];
+    if (node !== void 0 && ii !== excluding) {
+      bitmap |= bit;
+      packedNodes[packedII++] = node;
+    }
+  }
+  return new BitmapIndexedNode(ownerID, bitmap, packedNodes);
+}
+function expandNodes(ownerID, nodes2, bitmap, including, node) {
+  var count2 = 0;
+  var expandedNodes = new Array(SIZE);
+  for (var ii = 0; bitmap !== 0; ii++, bitmap >>>= 1) {
+    expandedNodes[ii] = bitmap & 1 ? nodes2[count2++] : void 0;
+  }
+  expandedNodes[including] = node;
+  return new HashArrayMapNode(ownerID, count2 + 1, expandedNodes);
+}
+function popCount(x) {
+  x -= x >> 1 & 1431655765;
+  x = (x & 858993459) + (x >> 2 & 858993459);
+  x = x + (x >> 4) & 252645135;
+  x += x >> 8;
+  x += x >> 16;
+  return x & 127;
+}
+function setAt(array, idx, val, canEdit) {
+  var newArray = canEdit ? array : arrCopy(array);
+  newArray[idx] = val;
+  return newArray;
+}
+function spliceIn(array, idx, val, canEdit) {
+  var newLen = array.length + 1;
+  if (canEdit && idx + 1 === newLen) {
+    array[idx] = val;
+    return array;
+  }
+  var newArray = new Array(newLen);
+  var after = 0;
+  for (var ii = 0; ii < newLen; ii++) {
+    if (ii === idx) {
+      newArray[ii] = val;
+      after = -1;
+    } else {
+      newArray[ii] = array[ii + after];
+    }
+  }
+  return newArray;
+}
+function spliceOut(array, idx, canEdit) {
+  var newLen = array.length - 1;
+  if (canEdit && idx === newLen) {
+    array.pop();
+    return array;
+  }
+  var newArray = new Array(newLen);
+  var after = 0;
+  for (var ii = 0; ii < newLen; ii++) {
+    if (ii === idx) {
+      after = 1;
+    }
+    newArray[ii] = array[ii + after];
+  }
+  return newArray;
+}
+var MAX_ARRAY_MAP_SIZE = SIZE / 4;
+var MAX_BITMAP_INDEXED_SIZE = SIZE / 2;
+var MIN_HASH_ARRAY_MAP_SIZE = SIZE / 4;
+var MIN_HASH_COLLISION_INDEX_SIZE = 16;
+function coerceKeyPath(keyPath) {
+  if (isArrayLike(keyPath) && typeof keyPath !== "string") {
+    return keyPath;
+  }
+  if (isOrdered(keyPath)) {
+    return keyPath.toArray();
+  }
+  throw new TypeError("Invalid keyPath: expected Ordered Collection or Array: " + keyPath);
+}
+function quoteString(value) {
+  try {
+    return typeof value === "string" ? JSON.stringify(value) : String(value);
+  } catch (_ignoreError) {
+    return JSON.stringify(value);
+  }
+}
+function has(collection, key) {
+  return isImmutable(collection) ? (
+    // @ts-expect-error key might be a number or symbol, which is not handled be Record key type
+    collection.has(key)
+  ) : (
+    // @ts-expect-error key might be anything else than PropertyKey, and will return false in that case but runtime is OK
+    isDataStructure(collection) && hasOwnProperty.call(collection, key)
+  );
+}
+function get6(collection, key, notSetValue) {
+  return isImmutable(collection) ? collection.get(key, notSetValue) : !has(collection, key) ? notSetValue : (
+    // @ts-expect-error weird "get" here,
+    typeof collection.get === "function" ? (
+      // @ts-expect-error weird "get" here,
+      collection.get(key)
+    ) : (
+      // @ts-expect-error key is unknown here,
+      collection[key]
+    )
+  );
+}
+function remove(collection, key) {
+  if (!isDataStructure(collection)) {
+    throw new TypeError("Cannot update non-data-structure value: " + collection);
+  }
+  if (isImmutable(collection)) {
+    if (!collection.remove) {
+      throw new TypeError("Cannot update immutable value without .remove() method: " + collection);
+    }
+    return collection.remove(key);
+  }
+  if (!hasOwnProperty.call(collection, key)) {
+    return collection;
+  }
+  var collectionCopy = shallowCopy(collection);
+  if (Array.isArray(collectionCopy)) {
+    collectionCopy.splice(key, 1);
+  } else {
+    delete collectionCopy[key];
+  }
+  return collectionCopy;
+}
+function set2(collection, key, value) {
+  if (isProtoKey(key)) {
+    return collection;
+  }
+  if (!isDataStructure(collection)) {
+    throw new TypeError("Cannot update non-data-structure value: " + collection);
+  }
+  if (isImmutable(collection)) {
+    if (!collection.set) {
+      throw new TypeError("Cannot update immutable value without .set() method: " + collection);
+    }
+    return collection.set(key, value);
+  }
+  if (hasOwnProperty.call(collection, key) && value === collection[key]) {
+    return collection;
+  }
+  var collectionCopy = shallowCopy(collection);
+  collectionCopy[key] = value;
+  return collectionCopy;
+}
+function updateIn(collection, keyPath, notSetValue, updater) {
+  if (!updater) {
+    updater = notSetValue;
+    notSetValue = void 0;
+  }
+  var updatedValue = updateInDeeply(
+    isImmutable(collection),
+    // @ts-expect-error type issues with Record and mixed types
+    collection,
+    coerceKeyPath(keyPath),
+    0,
+    notSetValue,
+    updater
+  );
+  return updatedValue === NOT_SET ? notSetValue : updatedValue;
+}
+function updateInDeeply(inImmutable, existing, keyPath, i, notSetValue, updater) {
+  var wasNotSet = existing === NOT_SET;
+  if (i === keyPath.length) {
+    var existingValue = wasNotSet ? notSetValue : existing;
+    var newValue = updater(existingValue);
+    return newValue === existingValue ? existing : newValue;
+  }
+  if (!wasNotSet && !isDataStructure(existing)) {
+    throw new TypeError("Cannot update within non-data-structure value in path [" + Array.from(keyPath).slice(0, i).map(quoteString) + "]: " + existing);
+  }
+  var key = keyPath[i];
+  var nextExisting = wasNotSet ? NOT_SET : get6(existing, key, NOT_SET);
+  var nextUpdated = updateInDeeply(
+    nextExisting === NOT_SET ? inImmutable : isImmutable(nextExisting),
+    // @ts-expect-error mixed type
+    nextExisting,
+    keyPath,
+    i + 1,
+    notSetValue,
+    updater
+  );
+  return nextUpdated === nextExisting ? existing : nextUpdated === NOT_SET ? remove(existing, key) : set2(wasNotSet ? inImmutable ? emptyMap() : {} : existing, key, nextUpdated);
+}
+function removeIn(collection, keyPath) {
+  return updateIn(collection, keyPath, function() {
+    return NOT_SET;
+  });
+}
+function deleteIn(keyPath) {
+  return removeIn(this, keyPath);
+}
+var IS_LIST_SYMBOL = "@@__IMMUTABLE_LIST__@@";
+function isList(maybeList) {
+  return Boolean(maybeList && // @ts-expect-error: maybeList is typed as `{}`, need to change in 6.0 to `maybeList && typeof maybeList === 'object' && IS_LIST_SYMBOL in maybeList`
+  maybeList[IS_LIST_SYMBOL]);
+}
+var List = /* @__PURE__ */ (function(IndexedCollection2) {
+  function List2(value) {
+    var empty = emptyList();
+    if (value === void 0 || value === null) {
+      return empty;
+    }
+    if (isList(value)) {
+      return value;
+    }
+    var iter = IndexedCollection2(value);
+    var size = iter.size;
+    if (size === 0) {
+      return empty;
+    }
+    assertNotInfinite(size);
+    if (size > 0 && size < SIZE) {
+      return makeList(0, size, SHIFT, void 0, new VNode(iter.toArray()));
+    }
+    return empty.withMutations(function(list) {
+      list.setSize(size);
+      iter.forEach(function(v, i) {
+        return list.set(i, v);
+      });
+    });
+  }
+  if (IndexedCollection2) List2.__proto__ = IndexedCollection2;
+  List2.prototype = Object.create(IndexedCollection2 && IndexedCollection2.prototype);
+  List2.prototype.constructor = List2;
+  List2.of = function of() {
+    return this(arguments);
+  };
+  List2.prototype.toString = function toString5() {
+    return this.__toString("List [", "]");
+  };
+  List2.prototype.get = function get11(index, notSetValue) {
+    index = wrapIndex(this, index);
+    if (index >= 0 && index < this.size) {
+      index += this._origin;
+      var node = listNodeFor(this, index);
+      return node && node.array[index & MASK];
+    }
+    return notSetValue;
+  };
+  List2.prototype.set = function set3(index, value) {
+    return updateList(this, index, value);
+  };
+  List2.prototype.remove = function remove3(index) {
+    return !this.has(index) ? this : index === 0 ? this.shift() : index === this.size - 1 ? this.pop() : this.splice(index, 1);
+  };
+  List2.prototype.insert = function insert(index, value) {
+    return this.splice(index, 0, value);
+  };
+  List2.prototype.clear = function clear2() {
+    if (this.size === 0) {
+      return this;
+    }
+    if (this.__ownerID) {
+      this.size = this._origin = this._capacity = 0;
+      this._level = SHIFT;
+      this._root = this._tail = this.__hash = void 0;
+      this.__altered = true;
+      return this;
+    }
+    return emptyList();
+  };
+  List2.prototype.push = function push() {
+    var values2 = arguments;
+    var oldSize = this.size;
+    return this.withMutations(function(list) {
+      setListBounds(list, 0, oldSize + values2.length);
+      for (var ii = 0; ii < values2.length; ii++) {
+        list.set(oldSize + ii, values2[ii]);
+      }
+    });
+  };
+  List2.prototype.pop = function pop() {
+    return setListBounds(this, 0, -1);
+  };
+  List2.prototype.unshift = function unshift() {
+    var values2 = arguments;
+    return this.withMutations(function(list) {
+      setListBounds(list, -values2.length);
+      for (var ii = 0; ii < values2.length; ii++) {
+        list.set(ii, values2[ii]);
+      }
+    });
+  };
+  List2.prototype.shift = function shift() {
+    return setListBounds(this, 1);
+  };
+  List2.prototype.shuffle = function shuffle(random) {
+    if (random === void 0) random = Math.random;
+    return this.withMutations(function(mutable) {
+      var current = mutable.size;
+      var destination;
+      var tmp;
+      while (current) {
+        destination = Math.floor(random() * current--);
+        tmp = mutable.get(destination);
+        mutable.set(destination, mutable.get(current));
+        mutable.set(current, tmp);
+      }
+    });
+  };
+  List2.prototype.concat = function concat2() {
+    var arguments$1 = arguments;
+    var seqs = [];
+    for (var i = 0; i < arguments.length; i++) {
+      var argument = arguments$1[i];
+      var seq2 = IndexedCollection2(
+        typeof argument !== "string" && hasIterator(argument) ? argument : [argument]
+      );
+      if (seq2.size !== 0) {
+        seqs.push(seq2);
+      }
+    }
+    if (seqs.length === 0) {
+      return this;
+    }
+    if (this.size === 0 && !this.__ownerID && seqs.length === 1) {
+      return this.constructor(seqs[0]);
+    }
+    return this.withMutations(function(list) {
+      seqs.forEach(function(seq22) {
+        return seq22.forEach(function(value) {
+          return list.push(value);
+        });
+      });
+    });
+  };
+  List2.prototype.setSize = function setSize(size) {
+    return setListBounds(this, 0, size);
+  };
+  List2.prototype.map = function map22(mapper, context) {
+    var this$1$1 = this;
+    return this.withMutations(function(list) {
+      for (var i = 0; i < this$1$1.size; i++) {
+        list.set(i, mapper.call(context, list.get(i), i, this$1$1));
+      }
+    });
+  };
+  List2.prototype.slice = function slice3(begin, end) {
+    var size = this.size;
+    if (wholeSlice(begin, end, size)) {
+      return this;
+    }
+    return setListBounds(
+      this,
+      resolveBegin(begin, size),
+      resolveEnd2(end, size)
+    );
+  };
+  List2.prototype.__iterator = function __iterator2(type, reverse3) {
+    var index = reverse3 ? this.size : 0;
+    var values2 = iterateList(this, reverse3);
+    return new Iterator(function() {
+      var value = values2();
+      return value === DONE2 ? iteratorDone() : iteratorValue(type, reverse3 ? --index : index++, value);
+    });
+  };
+  List2.prototype.__iterate = function __iterate2(fn, reverse3) {
+    var index = reverse3 ? this.size : 0;
+    var values2 = iterateList(this, reverse3);
+    var value;
+    while ((value = values2()) !== DONE2) {
+      if (fn(value, reverse3 ? --index : index++, this) === false) {
+        break;
+      }
+    }
+    return index;
+  };
+  List2.prototype.__ensureOwner = function __ensureOwner2(ownerID) {
+    if (ownerID === this.__ownerID) {
+      return this;
+    }
+    if (!ownerID) {
+      if (this.size === 0) {
+        return emptyList();
+      }
+      this.__ownerID = ownerID;
+      this.__altered = false;
+      return this;
+    }
+    return makeList(
+      this._origin,
+      this._capacity,
+      this._level,
+      this._root,
+      this._tail,
+      ownerID,
+      this.__hash
+    );
+  };
+  return List2;
+})(IndexedCollection);
+List.isList = isList;
+var ListPrototype = List.prototype;
+ListPrototype[IS_LIST_SYMBOL] = true;
+ListPrototype[DELETE] = ListPrototype.remove;
+ListPrototype.merge = ListPrototype.concat;
+ListPrototype.setIn = setIn;
+ListPrototype.deleteIn = ListPrototype.removeIn = deleteIn;
+ListPrototype.update = update;
+ListPrototype.updateIn = updateIn$1;
+ListPrototype.mergeIn = mergeIn;
+ListPrototype.mergeDeepIn = mergeDeepIn;
+ListPrototype.withMutations = withMutations;
+ListPrototype.wasAltered = wasAltered;
+ListPrototype.asImmutable = asImmutable;
+ListPrototype["@@transducer/init"] = ListPrototype.asMutable = asMutable;
+ListPrototype["@@transducer/step"] = function(result2, arr) {
+  return result2.push(arr);
+};
+ListPrototype["@@transducer/result"] = function(obj) {
+  return obj.asImmutable();
+};
+var VNode = function VNode2(array, ownerID) {
+  this.array = array;
+  this.ownerID = ownerID;
+};
+VNode.prototype.removeBefore = function removeBefore(ownerID, level, index) {
+  if ((index & (1 << level + SHIFT) - 1) === 0 || this.array.length === 0) {
+    return this;
+  }
+  var originIndex = index >>> level & MASK;
+  if (originIndex >= this.array.length) {
+    return new VNode([], ownerID);
+  }
+  var removingFirst = originIndex === 0;
+  var newChild;
+  if (level > 0) {
+    var oldChild = this.array[originIndex];
+    newChild = oldChild && oldChild.removeBefore(ownerID, level - SHIFT, index);
+    if (newChild === oldChild && removingFirst) {
+      return this;
+    }
+  }
+  if (removingFirst && !newChild) {
+    return this;
+  }
+  var editable = editableVNode(this, ownerID);
+  if (!removingFirst) {
+    for (var ii = 0; ii < originIndex; ii++) {
+      editable.array[ii] = void 0;
+    }
+  }
+  if (newChild) {
+    editable.array[originIndex] = newChild;
+  }
+  return editable;
+};
+VNode.prototype.removeAfter = function removeAfter(ownerID, level, index) {
+  if (index === (level ? 1 << level + SHIFT : SIZE) || this.array.length === 0) {
+    return this;
+  }
+  var sizeIndex = index - 1 >>> level & MASK;
+  if (sizeIndex >= this.array.length) {
+    return this;
+  }
+  var newChild;
+  if (level > 0) {
+    var oldChild = this.array[sizeIndex];
+    newChild = oldChild && oldChild.removeAfter(ownerID, level - SHIFT, index);
+    if (newChild === oldChild && sizeIndex === this.array.length - 1) {
+      return this;
+    }
+  }
+  var editable = editableVNode(this, ownerID);
+  editable.array.splice(sizeIndex + 1);
+  if (newChild) {
+    editable.array[sizeIndex] = newChild;
+  }
+  return editable;
+};
+var DONE2 = {};
+function iterateList(list, reverse3) {
+  var left = list._origin;
+  var right = list._capacity;
+  var tailPos = getTailOffset(right);
+  var tail = list._tail;
+  return iterateNodeOrLeaf(list._root, list._level, 0);
+  function iterateNodeOrLeaf(node, level, offset) {
+    return level === 0 ? iterateLeaf(node, offset) : iterateNode(node, level, offset);
+  }
+  function iterateLeaf(node, offset) {
+    var array = offset === tailPos ? tail && tail.array : node && node.array;
+    var from = offset > left ? 0 : left - offset;
+    var to = right - offset;
+    if (to > SIZE) {
+      to = SIZE;
+    }
+    return function() {
+      if (from === to) {
+        return DONE2;
+      }
+      var idx = reverse3 ? --to : from++;
+      return array && array[idx];
+    };
+  }
+  function iterateNode(node, level, offset) {
+    var values2;
+    var array = node && node.array;
+    var from = offset > left ? 0 : left - offset >> level;
+    var to = (right - offset >> level) + 1;
+    if (to > SIZE) {
+      to = SIZE;
+    }
+    return function() {
+      while (true) {
+        if (values2) {
+          var value = values2();
+          if (value !== DONE2) {
+            return value;
+          }
+          values2 = null;
+        }
+        if (from === to) {
+          return DONE2;
+        }
+        var idx = reverse3 ? --to : from++;
+        values2 = iterateNodeOrLeaf(
+          array && array[idx],
+          level - SHIFT,
+          offset + (idx << level)
+        );
+      }
+    };
+  }
+}
+function makeList(origin, capacity, level, root, tail, ownerID, hash2) {
+  var list = Object.create(ListPrototype);
+  list.size = capacity - origin;
+  list._origin = origin;
+  list._capacity = capacity;
+  list._level = level;
+  list._root = root;
+  list._tail = tail;
+  list.__ownerID = ownerID;
+  list.__hash = hash2;
+  list.__altered = false;
+  return list;
+}
+function emptyList() {
+  return makeList(0, 0, SHIFT);
+}
+function updateList(list, index, value) {
+  index = wrapIndex(list, index);
+  if (index !== index) {
+    return list;
+  }
+  if (index >= list.size || index < 0) {
+    return list.withMutations(function(list2) {
+      index < 0 ? setListBounds(list2, index).set(0, value) : setListBounds(list2, 0, index + 1).set(index, value);
+    });
+  }
+  index += list._origin;
+  var newTail = list._tail;
+  var newRoot = list._root;
+  var didAlter = MakeRef();
+  if (index >= getTailOffset(list._capacity)) {
+    newTail = updateVNode(newTail, list.__ownerID, 0, index, value, didAlter);
+  } else {
+    newRoot = updateVNode(
+      newRoot,
+      list.__ownerID,
+      list._level,
+      index,
+      value,
+      didAlter
+    );
+  }
+  if (!didAlter.value) {
+    return list;
+  }
+  if (list.__ownerID) {
+    list._root = newRoot;
+    list._tail = newTail;
+    list.__hash = void 0;
+    list.__altered = true;
+    return list;
+  }
+  return makeList(list._origin, list._capacity, list._level, newRoot, newTail);
+}
+function updateVNode(node, ownerID, level, index, value, didAlter) {
+  var idx = index >>> level & MASK;
+  var nodeHas = node && idx < node.array.length;
+  if (!nodeHas && value === void 0) {
+    return node;
+  }
+  var newNode;
+  if (level > 0) {
+    var lowerNode = node && node.array[idx];
+    var newLowerNode = updateVNode(
+      lowerNode,
+      ownerID,
+      level - SHIFT,
+      index,
+      value,
+      didAlter
+    );
+    if (newLowerNode === lowerNode) {
+      return node;
+    }
+    newNode = editableVNode(node, ownerID);
+    newNode.array[idx] = newLowerNode;
+    return newNode;
+  }
+  if (nodeHas && node.array[idx] === value) {
+    return node;
+  }
+  if (didAlter) {
+    SetRef(didAlter);
+  }
+  newNode = editableVNode(node, ownerID);
+  if (value === void 0 && idx === newNode.array.length - 1) {
+    newNode.array.pop();
+  } else {
+    newNode.array[idx] = value;
+  }
+  return newNode;
+}
+function editableVNode(node, ownerID) {
+  if (ownerID && node && ownerID === node.ownerID) {
+    return node;
+  }
+  return new VNode(node ? node.array.slice() : [], ownerID);
+}
+function listNodeFor(list, rawIndex) {
+  if (rawIndex >= getTailOffset(list._capacity)) {
+    return list._tail;
+  }
+  if (rawIndex < 1 << list._level + SHIFT) {
+    var node = list._root;
+    var level = list._level;
+    while (node && level > 0) {
+      node = node.array[rawIndex >>> level & MASK];
+      level -= SHIFT;
+    }
+    return node;
+  }
+}
+function validateListBoundsRequest(list, begin, end) {
+  var requestedOrigin = list._origin + (begin === void 0 ? 0 : begin);
+  var requestedCapacity = end === void 0 ? list._capacity : end < 0 ? list._capacity + end : list._origin + end;
+  if (Number.isFinite(requestedCapacity) && requestedCapacity > MAX_LIST_SIZE || Number.isFinite(requestedOrigin) && requestedOrigin < -MAX_LIST_SIZE || Number.isFinite(requestedCapacity) && Number.isFinite(requestedOrigin) && requestedCapacity - requestedOrigin > MAX_LIST_SIZE) {
+    throw new RangeError(
+      "Invalid List size: a List cannot hold more than " + MAX_LIST_SIZE + " (2 ** 30) values."
+    );
+  }
+}
+function setListBounds(list, begin, end) {
+  validateListBoundsRequest(list, begin, end);
+  if (begin !== void 0) {
+    begin |= 0;
+  }
+  if (end !== void 0) {
+    end |= 0;
+  }
+  var owner = list.__ownerID || new OwnerID();
+  var oldOrigin = list._origin;
+  var oldCapacity = list._capacity;
+  var newOrigin = oldOrigin + begin;
+  var newCapacity = end === void 0 ? oldCapacity : end < 0 ? oldCapacity + end : oldOrigin + end;
+  if (newOrigin === oldOrigin && newCapacity === oldCapacity) {
+    return list;
+  }
+  if (newOrigin >= newCapacity) {
+    return list.clear();
+  }
+  var newLevel = list._level;
+  var newRoot = list._root;
+  var offsetShift = 0;
+  while (newOrigin + offsetShift < 0) {
+    newRoot = new VNode(
+      newRoot && newRoot.array.length ? [void 0, newRoot] : [],
+      owner
+    );
+    newLevel += SHIFT;
+    offsetShift += levelCapacity(newLevel);
+  }
+  if (offsetShift) {
+    newOrigin += offsetShift;
+    oldOrigin += offsetShift;
+    newCapacity += offsetShift;
+    oldCapacity += offsetShift;
+  }
+  var oldTailOffset = getTailOffset(oldCapacity);
+  var newTailOffset = getTailOffset(newCapacity);
+  while (newTailOffset >= levelCapacity(newLevel + SHIFT)) {
+    newRoot = new VNode(
+      newRoot && newRoot.array.length ? [newRoot] : [],
+      owner
+    );
+    newLevel += SHIFT;
+  }
+  var oldTail = list._tail;
+  var newTail = newTailOffset < oldTailOffset ? listNodeFor(list, newCapacity - 1) : newTailOffset > oldTailOffset ? new VNode([], owner) : oldTail;
+  if (oldTail && newTailOffset > oldTailOffset && newOrigin < oldCapacity && oldTail.array.length) {
+    newRoot = editableVNode(newRoot, owner);
+    var node = newRoot;
+    for (var level = newLevel; level > SHIFT; level -= SHIFT) {
+      var idx = oldTailOffset >>> level & MASK;
+      node = node.array[idx] = editableVNode(node.array[idx], owner);
+    }
+    node.array[oldTailOffset >>> SHIFT & MASK] = oldTail;
+  }
+  if (newCapacity < oldCapacity) {
+    newTail = newTail && newTail.removeAfter(owner, 0, newCapacity);
+  }
+  if (newOrigin >= newTailOffset) {
+    newOrigin -= newTailOffset;
+    newCapacity -= newTailOffset;
+    newLevel = SHIFT;
+    newRoot = void 0;
+    newTail = newTail && newTail.removeBefore(owner, 0, newOrigin);
+  } else if (newOrigin > oldOrigin || newTailOffset < oldTailOffset) {
+    offsetShift = 0;
+    while (newRoot) {
+      var beginIndex = newOrigin >>> newLevel & MASK;
+      if (beginIndex !== newTailOffset >>> newLevel & MASK) {
+        break;
+      }
+      if (beginIndex) {
+        offsetShift += (1 << newLevel) * beginIndex;
+      }
+      newLevel -= SHIFT;
+      newRoot = newRoot.array[beginIndex];
+    }
+    if (newRoot && newOrigin > oldOrigin) {
+      newRoot = newRoot.removeBefore(owner, newLevel, newOrigin - offsetShift);
+    }
+    if (newRoot && newTailOffset < oldTailOffset) {
+      newRoot = newRoot.removeAfter(
+        owner,
+        newLevel,
+        newTailOffset - offsetShift
+      );
+    }
+    if (offsetShift) {
+      newOrigin -= offsetShift;
+      newCapacity -= offsetShift;
+    }
+  }
+  if (list.__ownerID) {
+    list.size = newCapacity - newOrigin;
+    list._origin = newOrigin;
+    list._capacity = newCapacity;
+    list._level = newLevel;
+    list._root = newRoot;
+    list._tail = newTail;
+    list.__hash = void 0;
+    list.__altered = true;
+    return list;
+  }
+  return makeList(newOrigin, newCapacity, newLevel, newRoot, newTail);
+}
+function getTailOffset(size) {
+  return size < SIZE ? 0 : size - 1 >>> SHIFT << SHIFT;
+}
+var MAX_LIST_SIZE = Math.pow(2, 30);
+function levelCapacity(exp) {
+  return exp < 31 ? 1 << exp : Math.pow(2, exp);
+}
+function isOrderedMap(maybeOrderedMap) {
+  return isMap3(maybeOrderedMap) && isOrdered(maybeOrderedMap);
+}
+var OrderedMap = /* @__PURE__ */ (function(Map22) {
+  function OrderedMap2(value) {
+    return value === void 0 || value === null ? emptyOrderedMap() : isOrderedMap(value) ? value : emptyOrderedMap().withMutations(function(map22) {
+      var iter = KeyedCollection(value);
+      assertNotInfinite(iter.size);
+      iter.forEach(function(v, k) {
+        return map22.set(k, v);
+      });
+    });
+  }
+  if (Map22) OrderedMap2.__proto__ = Map22;
+  OrderedMap2.prototype = Object.create(Map22 && Map22.prototype);
+  OrderedMap2.prototype.constructor = OrderedMap2;
+  OrderedMap2.of = function of() {
+    return this(arguments);
+  };
+  OrderedMap2.prototype.toString = function toString5() {
+    return this.__toString("OrderedMap {", "}");
+  };
+  OrderedMap2.prototype.get = function get11(k, notSetValue) {
+    var index = this._map.get(k);
+    return index !== void 0 ? this._list.get(index)[1] : notSetValue;
+  };
+  OrderedMap2.prototype.clear = function clear2() {
+    if (this.size === 0) {
+      return this;
+    }
+    if (this.__ownerID) {
+      this.size = 0;
+      this._map.clear();
+      this._list.clear();
+      this.__altered = true;
+      return this;
+    }
+    return emptyOrderedMap();
+  };
+  OrderedMap2.prototype.set = function set3(k, v) {
+    return updateOrderedMap(this, k, v);
+  };
+  OrderedMap2.prototype.remove = function remove3(k) {
+    return updateOrderedMap(this, k, NOT_SET);
+  };
+  OrderedMap2.prototype.__iterate = function __iterate2(fn, reverse3) {
+    var this$1$1 = this;
+    return this._list.__iterate(
+      function(entry) {
+        return entry && fn(entry[1], entry[0], this$1$1);
+      },
+      reverse3
+    );
+  };
+  OrderedMap2.prototype.__iterator = function __iterator2(type, reverse3) {
+    return this._list.fromEntrySeq().__iterator(type, reverse3);
+  };
+  OrderedMap2.prototype.__ensureOwner = function __ensureOwner2(ownerID) {
+    if (ownerID === this.__ownerID) {
+      return this;
+    }
+    var newMap = this._map.__ensureOwner(ownerID);
+    var newList = this._list.__ensureOwner(ownerID);
+    if (!ownerID) {
+      if (this.size === 0) {
+        return emptyOrderedMap();
+      }
+      this.__ownerID = ownerID;
+      this.__altered = false;
+      this._map = newMap;
+      this._list = newList;
+      return this;
+    }
+    return makeOrderedMap(newMap, newList, ownerID, this.__hash);
+  };
+  return OrderedMap2;
+})(Map2);
+OrderedMap.isOrderedMap = isOrderedMap;
+OrderedMap.prototype[IS_ORDERED_SYMBOL] = true;
+OrderedMap.prototype[DELETE] = OrderedMap.prototype.remove;
+function makeOrderedMap(map22, list, ownerID, hash2) {
+  var omap2 = Object.create(OrderedMap.prototype);
+  omap2.size = map22 ? map22.size : 0;
+  omap2._map = map22;
+  omap2._list = list;
+  omap2.__ownerID = ownerID;
+  omap2.__hash = hash2;
+  omap2.__altered = false;
+  return omap2;
+}
+var EMPTY_ORDERED_MAP;
+function emptyOrderedMap() {
+  return EMPTY_ORDERED_MAP || (EMPTY_ORDERED_MAP = makeOrderedMap(emptyMap(), emptyList()));
+}
+function updateOrderedMap(omap2, k, v) {
+  var map22 = omap2._map;
+  var list = omap2._list;
+  var i = map22.get(k);
+  var has5 = i !== void 0;
+  var newMap;
+  var newList;
+  if (v === NOT_SET) {
+    if (!has5) {
+      return omap2;
+    }
+    if (list.size >= SIZE && list.size >= map22.size * 2) {
+      newList = list.filter(function(entry, idx) {
+        return entry !== void 0 && i !== idx;
+      });
+      newMap = newList.toKeyedSeq().map(function(entry) {
+        return entry[0];
+      }).flip().toMap();
+      if (omap2.__ownerID) {
+        newMap.__ownerID = newList.__ownerID = omap2.__ownerID;
+      }
+    } else {
+      newMap = map22.remove(k);
+      newList = i === list.size - 1 ? list.pop() : list.set(i, void 0);
+    }
+  } else if (has5) {
+    if (v === list.get(i)[1]) {
+      return omap2;
+    }
+    newMap = map22;
+    newList = list.set(i, [k, v]);
+  } else {
+    newMap = map22.set(k, list.size);
+    newList = list.set(list.size, [k, v]);
+  }
+  if (omap2.__ownerID) {
+    omap2.size = newMap.size;
+    omap2._map = newMap;
+    omap2._list = newList;
+    omap2.__hash = void 0;
+    omap2.__altered = true;
+    return omap2;
+  }
+  return makeOrderedMap(newMap, newList);
+}
+var IS_STACK_SYMBOL = "@@__IMMUTABLE_STACK__@@";
+function isStack(maybeStack) {
+  return Boolean(maybeStack && // @ts-expect-error: maybeStack is typed as `{}`, need to change in 6.0 to `maybeStack && typeof maybeStack === 'object' && MAYBE_STACK_SYMBOL in maybeStack`
+  maybeStack[IS_STACK_SYMBOL]);
+}
+var Stack = /* @__PURE__ */ (function(IndexedCollection2) {
+  function Stack2(value) {
+    return value === void 0 || value === null ? emptyStack() : isStack(value) ? value : emptyStack().pushAll(value);
+  }
+  if (IndexedCollection2) Stack2.__proto__ = IndexedCollection2;
+  Stack2.prototype = Object.create(IndexedCollection2 && IndexedCollection2.prototype);
+  Stack2.prototype.constructor = Stack2;
+  Stack2.of = function of() {
+    return this(arguments);
+  };
+  Stack2.prototype.toString = function toString5() {
+    return this.__toString("Stack [", "]");
+  };
+  Stack2.prototype.get = function get11(index, notSetValue) {
+    var head = this._head;
+    index = wrapIndex(this, index);
+    while (head && index--) {
+      head = head.next;
+    }
+    return head ? head.value : notSetValue;
+  };
+  Stack2.prototype.peek = function peek() {
+    return this._head && this._head.value;
+  };
+  Stack2.prototype.push = function push() {
+    var arguments$1 = arguments;
+    if (arguments.length === 0) {
+      return this;
+    }
+    var newSize = this.size + arguments.length;
+    var head = this._head;
+    for (var ii = arguments.length - 1; ii >= 0; ii--) {
+      head = {
+        value: arguments$1[ii],
+        next: head
+      };
+    }
+    if (this.__ownerID) {
+      this.size = newSize;
+      this._head = head;
+      this.__hash = void 0;
+      this.__altered = true;
+      return this;
+    }
+    return makeStack(newSize, head);
+  };
+  Stack2.prototype.pushAll = function pushAll(iter) {
+    iter = IndexedCollection2(iter);
+    if (iter.size === 0) {
+      return this;
+    }
+    if (this.size === 0 && isStack(iter)) {
+      return iter;
+    }
+    assertNotInfinite(iter.size);
+    var newSize = this.size;
+    var head = this._head;
+    iter.__iterate(
+      function(value) {
+        newSize++;
+        head = {
+          value,
+          next: head
+        };
+      },
+      /* reverse */
+      true
+    );
+    if (this.__ownerID) {
+      this.size = newSize;
+      this._head = head;
+      this.__hash = void 0;
+      this.__altered = true;
+      return this;
+    }
+    return makeStack(newSize, head);
+  };
+  Stack2.prototype.pop = function pop() {
+    return this.slice(1);
+  };
+  Stack2.prototype.clear = function clear2() {
+    if (this.size === 0) {
+      return this;
+    }
+    if (this.__ownerID) {
+      this.size = 0;
+      this._head = void 0;
+      this.__hash = void 0;
+      this.__altered = true;
+      return this;
+    }
+    return emptyStack();
+  };
+  Stack2.prototype.slice = function slice3(begin, end) {
+    if (wholeSlice(begin, end, this.size)) {
+      return this;
+    }
+    var resolvedBegin = resolveBegin(begin, this.size);
+    var resolvedEnd = resolveEnd2(end, this.size);
+    if (resolvedEnd !== this.size) {
+      return IndexedCollection2.prototype.slice.call(this, begin, end);
+    }
+    var newSize = this.size - resolvedBegin;
+    var head = this._head;
+    while (resolvedBegin--) {
+      head = head.next;
+    }
+    if (this.__ownerID) {
+      this.size = newSize;
+      this._head = head;
+      this.__hash = void 0;
+      this.__altered = true;
+      return this;
+    }
+    return makeStack(newSize, head);
+  };
+  Stack2.prototype.__ensureOwner = function __ensureOwner2(ownerID) {
+    if (ownerID === this.__ownerID) {
+      return this;
+    }
+    if (!ownerID) {
+      if (this.size === 0) {
+        return emptyStack();
+      }
+      this.__ownerID = ownerID;
+      this.__altered = false;
+      return this;
+    }
+    return makeStack(this.size, this._head, ownerID, this.__hash);
+  };
+  Stack2.prototype.__iterate = function __iterate2(fn, reverse3) {
+    var this$1$1 = this;
+    if (reverse3) {
+      return new ArraySeq(this.toArray()).__iterate(
+        function(v, k) {
+          return fn(v, k, this$1$1);
+        },
+        reverse3
+      );
+    }
+    var iterations = 0;
+    var node = this._head;
+    while (node) {
+      if (fn(node.value, iterations++, this) === false) {
+        break;
+      }
+      node = node.next;
+    }
+    return iterations;
+  };
+  Stack2.prototype.__iterator = function __iterator2(type, reverse3) {
+    if (reverse3) {
+      return new ArraySeq(this.toArray()).__iterator(type, reverse3);
+    }
+    var iterations = 0;
+    var node = this._head;
+    return new Iterator(function() {
+      if (node) {
+        var value = node.value;
+        node = node.next;
+        return iteratorValue(type, iterations++, value);
+      }
+      return iteratorDone();
+    });
+  };
+  return Stack2;
+})(IndexedCollection);
+Stack.isStack = isStack;
+var StackPrototype = Stack.prototype;
+StackPrototype[IS_STACK_SYMBOL] = true;
+StackPrototype.shift = StackPrototype.pop;
+StackPrototype.unshift = StackPrototype.push;
+StackPrototype.unshiftAll = StackPrototype.pushAll;
+StackPrototype.withMutations = withMutations;
+StackPrototype.wasAltered = wasAltered;
+StackPrototype.asImmutable = asImmutable;
+StackPrototype["@@transducer/init"] = StackPrototype.asMutable = asMutable;
+StackPrototype["@@transducer/step"] = function(result2, arr) {
+  return result2.unshift(arr);
+};
+StackPrototype["@@transducer/result"] = function(obj) {
+  return obj.asImmutable();
+};
+function makeStack(size, head, ownerID, hash2) {
+  var map22 = Object.create(StackPrototype);
+  map22.size = size;
+  map22._head = head;
+  map22.__ownerID = ownerID;
+  map22.__hash = hash2;
+  map22.__altered = false;
+  return map22;
+}
+var EMPTY_STACK;
+function emptyStack() {
+  return EMPTY_STACK || (EMPTY_STACK = makeStack(0));
+}
+function reduce(collection, reducer, reduction, context, useFirst, reverse3) {
+  assertNotInfinite(collection.size);
+  collection.__iterate(function(v, k, c) {
+    if (useFirst) {
+      useFirst = false;
+      reduction = v;
+    } else {
+      reduction = reducer.call(context, reduction, v, k, c);
+    }
+  }, reverse3);
+  return reduction;
+}
+function keyMapper(v, k) {
+  return k;
+}
+function entryMapper(v, k) {
+  return [k, v];
+}
+function not(predicate) {
+  return function() {
+    var args = [], len = arguments.length;
+    while (len--) args[len] = arguments[len];
+    return !predicate.apply(this, args);
+  };
+}
+function neg(predicate) {
+  return function() {
+    var args = [], len = arguments.length;
+    while (len--) args[len] = arguments[len];
+    return -predicate.apply(this, args);
+  };
+}
+function defaultNegComparator(a, b) {
+  return a < b ? 1 : a > b ? -1 : 0;
+}
+function deepEqual(a, b) {
+  if (a === b) {
+    return true;
+  }
+  if (!isCollection3(b) || // @ts-expect-error size should exists on Collection
+  a.size !== void 0 && b.size !== void 0 && a.size !== b.size || // @ts-expect-error __hash exists on Collection
+  a.__hash !== void 0 && // @ts-expect-error __hash exists on Collection
+  b.__hash !== void 0 && // @ts-expect-error __hash exists on Collection
+  a.__hash !== b.__hash || isKeyed(a) !== isKeyed(b) || isIndexed(a) !== isIndexed(b) || // @ts-expect-error Range extends Collection, which implements [Symbol.iterator], so it is valid
+  isOrdered(a) !== isOrdered(b)) {
+    return false;
+  }
+  if (a.size === 0 && b.size === 0) {
+    return true;
+  }
+  var notAssociative = !isAssociative(a);
+  if (isOrdered(a)) {
+    var entries3 = a.entries();
+    return b.every(function(v, k) {
+      var entry = entries3.next().value;
+      return entry && is(entry[1], v) && (notAssociative || is(entry[0], k));
+    }) && entries3.next().done;
+  }
+  var flipped = false;
+  if (a.size === void 0) {
+    if (b.size === void 0) {
+      if (typeof a.cacheResult === "function") {
+        a.cacheResult();
+      }
+    } else {
+      flipped = true;
+      var _ = a;
+      a = b;
+      b = _;
+    }
+  }
+  var allEqual = true;
+  var bSize = (
+    // @ts-expect-error b is Range | Repeat | Collection<unknown, unknown> as it may have been flipped, and __iterate is valid
+    b.__iterate(function(v, k) {
+      if (notAssociative ? (
+        // @ts-expect-error has exists on Collection
+        !a.has(v)
+      ) : flipped ? (
+        // @ts-expect-error type of `get` does not "catch" the version with `notSetValue`
+        !is(v, a.get(k, NOT_SET))
+      ) : (
+        // @ts-expect-error type of `get` does not "catch" the version with `notSetValue`
+        !is(a.get(k, NOT_SET), v)
+      )) {
+        allEqual = false;
+        return false;
+      }
+    })
+  );
+  return allEqual && // @ts-expect-error size should exists on Collection
+  a.size === bSize;
+}
+var Range = /* @__PURE__ */ (function(IndexedSeq2) {
+  function Range2(start, end, step2) {
+    if (step2 === void 0) step2 = 1;
+    if (!(this instanceof Range2)) {
+      return new Range2(start, end, step2);
+    }
+    invariant(step2 !== 0, "Cannot step a Range by 0");
+    invariant(
+      start !== void 0,
+      "You must define a start value when using Range"
+    );
+    invariant(
+      end !== void 0,
+      "You must define an end value when using Range"
+    );
+    step2 = Math.abs(step2);
+    if (end < start) {
+      step2 = -step2;
+    }
+    this._start = start;
+    this._end = end;
+    this._step = step2;
+    this.size = Math.max(0, Math.ceil((end - start) / step2 - 1) + 1);
+    if (this.size === 0) {
+      if (EMPTY_RANGE) {
+        return EMPTY_RANGE;
+      }
+      EMPTY_RANGE = this;
+    }
+  }
+  if (IndexedSeq2) Range2.__proto__ = IndexedSeq2;
+  Range2.prototype = Object.create(IndexedSeq2 && IndexedSeq2.prototype);
+  Range2.prototype.constructor = Range2;
+  Range2.prototype.toString = function toString5() {
+    return this.size === 0 ? "Range []" : "Range [ " + this._start + "..." + this._end + (this._step !== 1 ? " by " + this._step : "") + " ]";
+  };
+  Range2.prototype.get = function get11(index, notSetValue) {
+    return this.has(index) ? this._start + wrapIndex(this, index) * this._step : notSetValue;
+  };
+  Range2.prototype.includes = function includes3(searchValue) {
+    var possibleIndex = (searchValue - this._start) / this._step;
+    return possibleIndex >= 0 && possibleIndex < this.size && possibleIndex === Math.floor(possibleIndex);
+  };
+  Range2.prototype.slice = function slice3(begin, end) {
+    if (wholeSlice(begin, end, this.size)) {
+      return this;
+    }
+    begin = resolveBegin(begin, this.size);
+    end = resolveEnd2(end, this.size);
+    if (end <= begin) {
+      return new Range2(0, 0);
+    }
+    return new Range2(
+      this.get(begin, this._end),
+      this.get(end, this._end),
+      this._step
+    );
+  };
+  Range2.prototype.indexOf = function indexOf2(searchValue) {
+    var offsetValue = searchValue - this._start;
+    if (offsetValue % this._step === 0) {
+      var index = offsetValue / this._step;
+      if (index >= 0 && index < this.size) {
+        return index;
+      }
+    }
+    return -1;
+  };
+  Range2.prototype.lastIndexOf = function lastIndexOf2(searchValue) {
+    return this.indexOf(searchValue);
+  };
+  Range2.prototype.__iterate = function __iterate2(fn, reverse3) {
+    var size = this.size;
+    var step2 = this._step;
+    var value = reverse3 ? this._start + (size - 1) * step2 : this._start;
+    var i = 0;
+    while (i !== size) {
+      if (fn(value, reverse3 ? size - ++i : i++, this) === false) {
+        break;
+      }
+      value += reverse3 ? -step2 : step2;
+    }
+    return i;
+  };
+  Range2.prototype.__iterator = function __iterator2(type, reverse3) {
+    var size = this.size;
+    var step2 = this._step;
+    var value = reverse3 ? this._start + (size - 1) * step2 : this._start;
+    var i = 0;
+    return new Iterator(function() {
+      if (i === size) {
+        return iteratorDone();
+      }
+      var v = value;
+      value += reverse3 ? -step2 : step2;
+      return iteratorValue(type, reverse3 ? size - ++i : i++, v);
+    });
+  };
+  Range2.prototype.equals = function equals3(other) {
+    return other instanceof Range2 ? this._start === other._start && this._end === other._end && this._step === other._step : deepEqual(this, other);
+  };
+  return Range2;
+})(IndexedSeq);
+var EMPTY_RANGE;
+var IS_SET_SYMBOL = "@@__IMMUTABLE_SET__@@";
+function isSet(maybeSet) {
+  return Boolean(maybeSet && // @ts-expect-error: maybeSet is typed as `{}`,  need to change in 6.0 to `maybeSeq && typeof maybeSet === 'object' && MAYBE_SET_SYMBOL in maybeSet`
+  maybeSet[IS_SET_SYMBOL]);
+}
+var Set2 = /* @__PURE__ */ (function(SetCollection2) {
+  function Set22(value) {
+    return value === void 0 || value === null ? emptySet() : isSet(value) && !isOrdered(value) ? value : emptySet().withMutations(function(set3) {
+      var iter = SetCollection2(value);
+      assertNotInfinite(iter.size);
+      iter.forEach(function(v) {
+        return set3.add(v);
+      });
+    });
+  }
+  if (SetCollection2) Set22.__proto__ = SetCollection2;
+  Set22.prototype = Object.create(SetCollection2 && SetCollection2.prototype);
+  Set22.prototype.constructor = Set22;
+  Set22.of = function of() {
+    return this(arguments);
+  };
+  Set22.fromKeys = function fromKeys(value) {
+    return this(KeyedCollection(value).keySeq());
+  };
+  Set22.intersect = function intersect(sets) {
+    sets = Collection2(sets).toArray();
+    return sets.length ? SetPrototype.intersect.apply(Set22(sets.pop()), sets) : emptySet();
+  };
+  Set22.union = function union(sets) {
+    sets = Collection2(sets).toArray();
+    return sets.length ? SetPrototype.union.apply(Set22(sets.pop()), sets) : emptySet();
+  };
+  Set22.prototype.toString = function toString5() {
+    return this.__toString("Set {", "}");
+  };
+  Set22.prototype.has = function has5(value) {
+    return this._map.has(value);
+  };
+  Set22.prototype.add = function add(value) {
+    return updateSet(this, this._map.set(value, value));
+  };
+  Set22.prototype.remove = function remove3(value) {
+    return updateSet(this, this._map.remove(value));
+  };
+  Set22.prototype.clear = function clear2() {
+    return updateSet(this, this._map.clear());
+  };
+  Set22.prototype.map = function map22(mapper, context) {
+    var this$1$1 = this;
+    var didChanges = false;
+    var newMap = updateSet(
+      this,
+      this._map.mapEntries(function(ref) {
+        var v = ref[1];
+        var mapped = mapper.call(context, v, v, this$1$1);
+        if (mapped !== v) {
+          didChanges = true;
+        }
+        return [mapped, mapped];
+      }, context)
+    );
+    return didChanges ? newMap : this;
+  };
+  Set22.prototype.union = function union() {
+    var iters = [], len = arguments.length;
+    while (len--) iters[len] = arguments[len];
+    iters = iters.filter(function(x) {
+      return x.size !== 0;
+    });
+    if (iters.length === 0) {
+      return this;
+    }
+    if (this.size === 0 && !this.__ownerID && iters.length === 1) {
+      return this.constructor(iters[0]);
+    }
+    return this.withMutations(function(set3) {
+      for (var ii = 0; ii < iters.length; ii++) {
+        if (typeof iters[ii] === "string") {
+          set3.add(iters[ii]);
+        } else {
+          SetCollection2(iters[ii]).forEach(function(value) {
+            return set3.add(value);
+          });
+        }
+      }
+    });
+  };
+  Set22.prototype.intersect = function intersect() {
+    var iters = [], len = arguments.length;
+    while (len--) iters[len] = arguments[len];
+    if (iters.length === 0) {
+      return this;
+    }
+    iters = iters.map(function(iter) {
+      return SetCollection2(iter);
+    });
+    var toRemove = [];
+    this.forEach(function(value) {
+      if (!iters.every(function(iter) {
+        return iter.includes(value);
+      })) {
+        toRemove.push(value);
+      }
+    });
+    return this.withMutations(function(set3) {
+      toRemove.forEach(function(value) {
+        set3.remove(value);
+      });
+    });
+  };
+  Set22.prototype.subtract = function subtract() {
+    var iters = [], len = arguments.length;
+    while (len--) iters[len] = arguments[len];
+    if (iters.length === 0) {
+      return this;
+    }
+    iters = iters.map(function(iter) {
+      return SetCollection2(iter);
+    });
+    var toRemove = [];
+    this.forEach(function(value) {
+      if (iters.some(function(iter) {
+        return iter.includes(value);
+      })) {
+        toRemove.push(value);
+      }
+    });
+    return this.withMutations(function(set3) {
+      toRemove.forEach(function(value) {
+        set3.remove(value);
+      });
+    });
+  };
+  Set22.prototype.sort = function sort2(comparator) {
+    return OrderedSet(sortFactory(this, comparator));
+  };
+  Set22.prototype.sortBy = function sortBy2(mapper, comparator) {
+    return OrderedSet(sortFactory(this, comparator, mapper));
+  };
+  Set22.prototype.wasAltered = function wasAltered3() {
+    return this._map.wasAltered();
+  };
+  Set22.prototype.__iterate = function __iterate2(fn, reverse3) {
+    var this$1$1 = this;
+    return this._map.__iterate(function(k) {
+      return fn(k, k, this$1$1);
+    }, reverse3);
+  };
+  Set22.prototype.__iterator = function __iterator2(type, reverse3) {
+    return this._map.__iterator(type, reverse3);
+  };
+  Set22.prototype.__ensureOwner = function __ensureOwner2(ownerID) {
+    if (ownerID === this.__ownerID) {
+      return this;
+    }
+    var newMap = this._map.__ensureOwner(ownerID);
+    if (!ownerID) {
+      if (this.size === 0) {
+        return this.__empty();
+      }
+      this.__ownerID = ownerID;
+      this._map = newMap;
+      return this;
+    }
+    return this.__make(newMap, ownerID);
+  };
+  return Set22;
+})(SetCollection);
+Set2.isSet = isSet;
+var SetPrototype = Set2.prototype;
+SetPrototype[IS_SET_SYMBOL] = true;
+SetPrototype[DELETE] = SetPrototype.remove;
+SetPrototype.merge = SetPrototype.concat = SetPrototype.union;
+SetPrototype.withMutations = withMutations;
+SetPrototype.asImmutable = asImmutable;
+SetPrototype["@@transducer/init"] = SetPrototype.asMutable = asMutable;
+SetPrototype["@@transducer/step"] = function(result2, arr) {
+  return result2.add(arr);
+};
+SetPrototype["@@transducer/result"] = function(obj) {
+  return obj.asImmutable();
+};
+SetPrototype.__empty = emptySet;
+SetPrototype.__make = makeSet;
+function updateSet(set3, newMap) {
+  if (set3.__ownerID) {
+    set3.size = newMap.size;
+    set3._map = newMap;
+    return set3;
+  }
+  return newMap === set3._map ? set3 : newMap.size === 0 ? set3.__empty() : set3.__make(newMap);
+}
+function makeSet(map22, ownerID) {
+  var set3 = Object.create(SetPrototype);
+  set3.size = map22 ? map22.size : 0;
+  set3._map = map22;
+  set3.__ownerID = ownerID;
+  return set3;
+}
+var EMPTY_SET;
+function emptySet() {
+  return EMPTY_SET || (EMPTY_SET = makeSet(emptyMap()));
+}
+function getIn$1(collection, searchKeyPath, notSetValue) {
+  var keyPath = coerceKeyPath(searchKeyPath);
+  var i = 0;
+  while (i !== keyPath.length) {
+    collection = get6(collection, keyPath[i++], NOT_SET);
+    if (collection === NOT_SET) {
+      return notSetValue;
+    }
+  }
+  return collection;
+}
+function getIn(searchKeyPath, notSetValue) {
+  return getIn$1(this, searchKeyPath, notSetValue);
+}
+function hasIn$1(collection, keyPath) {
+  return getIn$1(collection, keyPath, NOT_SET) !== NOT_SET;
+}
+function hasIn(searchKeyPath) {
+  return hasIn$1(this, searchKeyPath);
+}
+function toObject() {
+  assertNotInfinite(this.size);
+  var object = {};
+  this.__iterate(function(v, k) {
+    if (isProtoKey(k)) {
+      return;
+    }
+    object[k] = v;
+  });
+  return object;
+}
+function toJS2(value) {
+  if (!value || typeof value !== "object") {
+    return value;
+  }
+  if (!isCollection3(value)) {
+    if (!isDataStructure(value)) {
+      return value;
+    }
+    value = Seq(value);
+  }
+  if (isKeyed(value)) {
+    var result$1 = {};
+    value.__iterate(function(v, k) {
+      if (isProtoKey(k)) {
+        return;
+      }
+      result$1[k] = toJS2(v);
+    });
+    return result$1;
+  }
+  var result2 = [];
+  value.__iterate(function(v) {
+    result2.push(toJS2(v));
+  });
+  return result2;
+}
+function hashCollection(collection) {
+  if (collection.size === Infinity) {
+    return 0;
+  }
+  var ordered = isOrdered(collection);
+  var keyed = isKeyed(collection);
+  var h = ordered ? 1 : 0;
+  collection.__iterate(keyed ? ordered ? function(v, k) {
+    h = 31 * h + hashMerge(hash(v), hash(k)) | 0;
+  } : function(v, k) {
+    h = h + hashMerge(hash(v), hash(k)) | 0;
+  } : ordered ? function(v) {
+    h = 31 * h + hash(v) | 0;
+  } : function(v) {
+    h = h + hash(v) | 0;
+  });
+  return murmurHashOfSize(collection.size, h);
+}
+function murmurHashOfSize(size, h) {
+  h = imul(h, 3432918353);
+  h = imul(h << 15 | h >>> -15, 461845907);
+  h = imul(h << 13 | h >>> -13, 5);
+  h = (h + 3864292196 | 0) ^ size;
+  h = imul(h ^ h >>> 16, 2246822507);
+  h = imul(h ^ h >>> 13, 3266489909);
+  h = smi(h ^ h >>> 16);
+  return h;
+}
+function hashMerge(a, b) {
+  return a ^ b + 2654435769 + (a << 6) + (a >> 2) | 0;
+}
+function mixin(ctor, methods) {
+  var keyCopier = function(key) {
+    ctor.prototype[key] = methods[key];
+  };
+  Object.keys(methods).forEach(keyCopier);
+  Object.getOwnPropertySymbols && Object.getOwnPropertySymbols(methods).forEach(keyCopier);
+  return ctor;
+}
+Collection2.Iterator = Iterator;
+mixin(Collection2, {
+  // ### Conversion to other types
+  toArray: function toArray() {
+    assertNotInfinite(this.size);
+    var array = new Array(this.size || 0);
+    var useTuples = isKeyed(this);
+    var i = 0;
+    this.__iterate(function(v, k) {
+      array[i++] = useTuples ? [k, v] : v;
+    });
+    return array;
+  },
+  toIndexedSeq: function toIndexedSeq() {
+    return new ToIndexedSequence(this);
+  },
+  toJS: function toJS$1() {
+    return toJS2(this);
+  },
+  toKeyedSeq: function toKeyedSeq() {
+    return new ToKeyedSequence(this, true);
+  },
+  toMap: function toMap() {
+    return Map2(this.toKeyedSeq());
+  },
+  toObject,
+  toOrderedMap: function toOrderedMap() {
+    return OrderedMap(this.toKeyedSeq());
+  },
+  toOrderedSet: function toOrderedSet() {
+    return OrderedSet(isKeyed(this) ? this.valueSeq() : this);
+  },
+  toSet: function toSet() {
+    return Set2(isKeyed(this) ? this.valueSeq() : this);
+  },
+  toSetSeq: function toSetSeq() {
+    return new ToSetSequence(this);
+  },
+  toSeq: function toSeq() {
+    return isIndexed(this) ? this.toIndexedSeq() : isKeyed(this) ? this.toKeyedSeq() : this.toSetSeq();
+  },
+  toStack: function toStack() {
+    return Stack(isKeyed(this) ? this.valueSeq() : this);
+  },
+  toList: function toList() {
+    return List(isKeyed(this) ? this.valueSeq() : this);
+  },
+  // ### Common JavaScript methods and properties
+  toString: function toString3() {
+    return "[Collection]";
+  },
+  __toString: function __toString(head, tail) {
+    if (this.size === 0) {
+      return head + tail;
+    }
+    return head + " " + this.toSeq().map(this.__toStringMapper).join(", ") + " " + tail;
+  },
+  // ### ES6 Collection methods (ES6 Array and Map)
+  concat: function concat() {
+    var values2 = [], len = arguments.length;
+    while (len--) values2[len] = arguments[len];
+    return reify(this, concatFactory(this, values2));
+  },
+  includes: function includes(searchValue) {
+    return this.some(function(value) {
+      return is(value, searchValue);
+    });
+  },
+  entries: function entries() {
+    return this.__iterator(ITERATE_ENTRIES);
+  },
+  every: function every(predicate, context) {
+    assertNotInfinite(this.size);
+    var returnValue = true;
+    this.__iterate(function(v, k, c) {
+      if (!predicate.call(context, v, k, c)) {
+        returnValue = false;
+        return false;
+      }
+    });
+    return returnValue;
+  },
+  filter: function filter(predicate, context) {
+    return reify(this, filterFactory(this, predicate, context, true));
+  },
+  partition: function partition(predicate, context) {
+    return partitionFactory(this, predicate, context);
+  },
+  find: function find(predicate, context, notSetValue) {
+    var entry = this.findEntry(predicate, context);
+    return entry ? entry[1] : notSetValue;
+  },
+  forEach: function forEach(sideEffect, context) {
+    assertNotInfinite(this.size);
+    return this.__iterate(context ? sideEffect.bind(context) : sideEffect);
+  },
+  join: function join(separator) {
+    assertNotInfinite(this.size);
+    separator = separator !== void 0 ? "" + separator : ",";
+    var joined = "";
+    var isFirst = true;
+    this.__iterate(function(v) {
+      isFirst ? isFirst = false : joined += separator;
+      joined += v !== null && v !== void 0 ? v.toString() : "";
+    });
+    return joined;
+  },
+  keys: function keys() {
+    return this.__iterator(ITERATE_KEYS);
+  },
+  map: function map2(mapper, context) {
+    return reify(this, mapFactory(this, mapper, context));
+  },
+  reduce: function reduce$1(reducer, initialReduction, context) {
+    return reduce(
+      this,
+      reducer,
+      initialReduction,
+      context,
+      arguments.length < 2,
+      false
+    );
+  },
+  reduceRight: function reduceRight(reducer, initialReduction, context) {
+    return reduce(
+      this,
+      reducer,
+      initialReduction,
+      context,
+      arguments.length < 2,
+      true
+    );
+  },
+  reverse: function reverse() {
+    return reify(this, reverseFactory(this, true));
+  },
+  slice: function slice(begin, end) {
+    return reify(this, sliceFactory(this, begin, end, true));
+  },
+  some: function some(predicate, context) {
+    assertNotInfinite(this.size);
+    var returnValue = false;
+    this.__iterate(function(v, k, c) {
+      if (predicate.call(context, v, k, c)) {
+        returnValue = true;
+        return false;
+      }
+    });
+    return returnValue;
+  },
+  sort: function sort(comparator) {
+    return reify(this, sortFactory(this, comparator));
+  },
+  values: function values() {
+    return this.__iterator(ITERATE_VALUES);
+  },
+  // ### More sequential methods
+  butLast: function butLast() {
+    return this.slice(0, -1);
+  },
+  isEmpty: function isEmpty2() {
+    return this.size !== void 0 ? this.size === 0 : !this.some(function() {
+      return true;
+    });
+  },
+  count: function count(predicate, context) {
+    return ensureSize(
+      predicate ? this.toSeq().filter(predicate, context) : this
+    );
+  },
+  countBy: function countBy(grouper, context) {
+    return countByFactory(this, grouper, context);
+  },
+  equals: function equals(other) {
+    return deepEqual(this, other);
+  },
+  entrySeq: function entrySeq() {
+    var collection = this;
+    if (collection._cache) {
+      return new ArraySeq(collection._cache);
+    }
+    var entriesSequence = collection.toSeq().map(entryMapper).toIndexedSeq();
+    entriesSequence.fromEntrySeq = function() {
+      return collection.toSeq();
+    };
+    return entriesSequence;
+  },
+  filterNot: function filterNot(predicate, context) {
+    return this.filter(not(predicate), context);
+  },
+  findEntry: function findEntry(predicate, context, notSetValue) {
+    var found2 = notSetValue;
+    this.__iterate(function(v, k, c) {
+      if (predicate.call(context, v, k, c)) {
+        found2 = [k, v];
+        return false;
+      }
+    });
+    return found2;
+  },
+  findKey: function findKey(predicate, context) {
+    var entry = this.findEntry(predicate, context);
+    return entry && entry[0];
+  },
+  findLast: function findLast(predicate, context, notSetValue) {
+    return this.toKeyedSeq().reverse().find(predicate, context, notSetValue);
+  },
+  findLastEntry: function findLastEntry(predicate, context, notSetValue) {
+    return this.toKeyedSeq().reverse().findEntry(predicate, context, notSetValue);
+  },
+  findLastKey: function findLastKey(predicate, context) {
+    return this.toKeyedSeq().reverse().findKey(predicate, context);
+  },
+  first: function first(notSetValue) {
+    return this.find(returnTrue, null, notSetValue);
+  },
+  flatMap: function flatMap(mapper, context) {
+    return reify(this, flatMapFactory(this, mapper, context));
+  },
+  flatten: function flatten(depth) {
+    return reify(this, flattenFactory(this, depth, true));
+  },
+  fromEntrySeq: function fromEntrySeq() {
+    return new FromEntriesSequence(this);
+  },
+  get: function get7(searchKey, notSetValue) {
+    return this.find(function(_, key) {
+      return is(key, searchKey);
+    }, void 0, notSetValue);
+  },
+  getIn,
+  groupBy: function groupBy(grouper, context) {
+    return groupByFactory(this, grouper, context);
+  },
+  has: function has2(searchKey) {
+    return this.get(searchKey, NOT_SET) !== NOT_SET;
+  },
+  hasIn,
+  isSubset: function isSubset(iter) {
+    iter = typeof iter.includes === "function" ? iter : Collection2(iter);
+    return this.every(function(value) {
+      return iter.includes(value);
+    });
+  },
+  isSuperset: function isSuperset(iter) {
+    iter = typeof iter.isSubset === "function" ? iter : Collection2(iter);
+    return iter.isSubset(this);
+  },
+  keyOf: function keyOf2(searchValue) {
+    return this.findKey(function(value) {
+      return is(value, searchValue);
+    });
+  },
+  keySeq: function keySeq() {
+    return this.toSeq().map(keyMapper).toIndexedSeq();
+  },
+  last: function last(notSetValue) {
+    return this.toSeq().reverse().first(notSetValue);
+  },
+  lastKeyOf: function lastKeyOf(searchValue) {
+    return this.toKeyedSeq().reverse().keyOf(searchValue);
+  },
+  max: function max(comparator) {
+    return maxFactory(this, comparator);
+  },
+  maxBy: function maxBy(mapper, comparator) {
+    return maxFactory(this, comparator, mapper);
+  },
+  min: function min(comparator) {
+    return maxFactory(
+      this,
+      comparator ? neg(comparator) : defaultNegComparator
+    );
+  },
+  minBy: function minBy(mapper, comparator) {
+    return maxFactory(
+      this,
+      comparator ? neg(comparator) : defaultNegComparator,
+      mapper
+    );
+  },
+  rest: function rest() {
+    return this.slice(1);
+  },
+  skip: function skip(amount) {
+    return amount === 0 ? this : this.slice(Math.max(0, amount));
+  },
+  skipLast: function skipLast(amount) {
+    return amount === 0 ? this : this.slice(0, -Math.max(0, amount));
+  },
+  skipWhile: function skipWhile(predicate, context) {
+    return reify(this, skipWhileFactory(this, predicate, context, true));
+  },
+  skipUntil: function skipUntil(predicate, context) {
+    return this.skipWhile(not(predicate), context);
+  },
+  sortBy: function sortBy(mapper, comparator) {
+    return reify(this, sortFactory(this, comparator, mapper));
+  },
+  take: function take(amount) {
+    return this.slice(0, Math.max(0, amount));
+  },
+  takeLast: function takeLast(amount) {
+    return this.slice(-Math.max(0, amount));
+  },
+  takeWhile: function takeWhile(predicate, context) {
+    return reify(this, takeWhileFactory(this, predicate, context));
+  },
+  takeUntil: function takeUntil(predicate, context) {
+    return this.takeWhile(not(predicate), context);
+  },
+  update: function update7(fn) {
+    return fn(this);
+  },
+  valueSeq: function valueSeq() {
+    return this.toIndexedSeq();
+  },
+  // ### Hashable Object
+  hashCode: function hashCode() {
+    return this.__hash || (this.__hash = hashCollection(this));
+  }
+  // ### Internal
+  // abstract __iterate(fn, reverse)
+  // abstract __iterator(type, reverse)
+});
+var CollectionPrototype = Collection2.prototype;
+CollectionPrototype[IS_COLLECTION_SYMBOL] = true;
+CollectionPrototype[ITERATOR_SYMBOL] = CollectionPrototype.values;
+CollectionPrototype.toJSON = CollectionPrototype.toArray;
+CollectionPrototype.__toStringMapper = quoteString;
+CollectionPrototype.inspect = CollectionPrototype.toSource = function() {
+  return this.toString();
+};
+CollectionPrototype.chain = CollectionPrototype.flatMap;
+CollectionPrototype.contains = CollectionPrototype.includes;
+mixin(KeyedCollection, {
+  // ### More sequential methods
+  flip: function flip() {
+    return reify(this, flipFactory(this));
+  },
+  mapEntries: function mapEntries(mapper, context) {
+    var this$1$1 = this;
+    var iterations = 0;
+    return reify(
+      this,
+      this.toSeq().map(function(v, k) {
+        return mapper.call(context, [k, v], iterations++, this$1$1);
+      }).fromEntrySeq()
+    );
+  },
+  mapKeys: function mapKeys(mapper, context) {
+    var this$1$1 = this;
+    return reify(
+      this,
+      this.toSeq().flip().map(function(k, v) {
+        return mapper.call(context, k, v, this$1$1);
+      }).flip()
+    );
+  }
+});
+var KeyedCollectionPrototype = KeyedCollection.prototype;
+KeyedCollectionPrototype[IS_KEYED_SYMBOL] = true;
+KeyedCollectionPrototype[ITERATOR_SYMBOL] = CollectionPrototype.entries;
+KeyedCollectionPrototype.toJSON = toObject;
+KeyedCollectionPrototype.__toStringMapper = function(v, k) {
+  return quoteString(k) + ": " + quoteString(v);
+};
+mixin(IndexedCollection, {
+  // ### Conversion to other types
+  toKeyedSeq: function toKeyedSeq2() {
+    return new ToKeyedSequence(this, false);
+  },
+  // ### ES6 Collection methods (ES6 Array and Map)
+  filter: function filter2(predicate, context) {
+    return reify(this, filterFactory(this, predicate, context, false));
+  },
+  findIndex: function findIndex(predicate, context) {
+    var entry = this.findEntry(predicate, context);
+    return entry ? entry[0] : -1;
+  },
+  indexOf: function indexOf(searchValue) {
+    var key = this.keyOf(searchValue);
+    return key === void 0 ? -1 : key;
+  },
+  lastIndexOf: function lastIndexOf(searchValue) {
+    var key = this.lastKeyOf(searchValue);
+    return key === void 0 ? -1 : key;
+  },
+  reverse: function reverse2() {
+    return reify(this, reverseFactory(this, false));
+  },
+  slice: function slice2(begin, end) {
+    return reify(this, sliceFactory(this, begin, end, false));
+  },
+  splice: function splice(index, removeNum) {
+    var numArgs = arguments.length;
+    removeNum = Math.max(removeNum || 0, 0);
+    if (numArgs === 0 || numArgs === 2 && !removeNum) {
+      return this;
+    }
+    index = resolveBegin(index, index < 0 ? this.count() : this.size);
+    var spliced = this.slice(0, index);
+    return reify(
+      this,
+      numArgs === 1 ? spliced : spliced.concat(arrCopy(arguments, 2), this.slice(index + removeNum))
+    );
+  },
+  // ### More collection methods
+  findLastIndex: function findLastIndex(predicate, context) {
+    var entry = this.findLastEntry(predicate, context);
+    return entry ? entry[0] : -1;
+  },
+  first: function first2(notSetValue) {
+    return this.get(0, notSetValue);
+  },
+  flatten: function flatten2(depth) {
+    return reify(this, flattenFactory(this, depth, false));
+  },
+  get: function get8(index, notSetValue) {
+    index = wrapIndex(this, index);
+    return index < 0 || this.size === Infinity || this.size !== void 0 && index > this.size ? notSetValue : this.find(function(_, key) {
+      return key === index;
+    }, void 0, notSetValue);
+  },
+  has: function has3(index) {
+    index = wrapIndex(this, index);
+    return index >= 0 && (this.size !== void 0 ? this.size === Infinity || index < this.size : this.find(function(_, key) {
+      return key === index;
+    }, void 0, NOT_SET) !== NOT_SET);
+  },
+  interpose: function interpose(separator) {
+    return reify(this, interposeFactory(this, separator));
+  },
+  interleave: function interleave() {
+    var collections = [this].concat(arrCopy(arguments));
+    var zipped = zipWithFactory(this.toSeq(), IndexedSeq.of, collections);
+    var interleaved = zipped.flatten(true);
+    if (zipped.size) {
+      interleaved.size = zipped.size * collections.length;
+    }
+    return reify(this, interleaved);
+  },
+  keySeq: function keySeq2() {
+    return this.size === void 0 ? this.toSeq().map(keyMapper).toIndexedSeq() : Range(0, this.size);
+  },
+  last: function last2(notSetValue) {
+    return this.get(-1, notSetValue);
+  },
+  skipWhile: function skipWhile2(predicate, context) {
+    return reify(this, skipWhileFactory(this, predicate, context, false));
+  },
+  zip: function zip() {
+    var collections = [this].concat(arrCopy(arguments));
+    return reify(this, zipWithFactory(this, defaultZipper, collections));
+  },
+  zipAll: function zipAll() {
+    var collections = [this].concat(arrCopy(arguments));
+    return reify(this, zipWithFactory(this, defaultZipper, collections, true));
+  },
+  zipWith: function zipWith(zipper) {
+    var collections = arrCopy(arguments);
+    collections[0] = this;
+    return reify(this, zipWithFactory(this, zipper, collections));
+  }
+});
+var IndexedCollectionPrototype = IndexedCollection.prototype;
+IndexedCollectionPrototype[IS_INDEXED_SYMBOL] = true;
+IndexedCollectionPrototype[IS_ORDERED_SYMBOL] = true;
+mixin(SetCollection, {
+  // ### ES6 Collection methods (ES6 Array and Map)
+  get: function get9(value, notSetValue) {
+    return this.has(value) ? value : notSetValue;
+  },
+  includes: function includes2(value) {
+    return this.has(value);
+  },
+  // ### More sequential methods
+  keySeq: function keySeq3() {
+    return this.valueSeq();
+  }
+});
+var SetCollectionPrototype = SetCollection.prototype;
+SetCollectionPrototype.has = CollectionPrototype.includes;
+SetCollectionPrototype.contains = SetCollectionPrototype.includes;
+SetCollectionPrototype.keys = SetCollectionPrototype.values;
+mixin(KeyedSeq, KeyedCollectionPrototype);
+mixin(IndexedSeq, IndexedCollectionPrototype);
+mixin(SetSeq, SetCollectionPrototype);
+function defaultZipper() {
+  return arrCopy(arguments);
+}
+function isOrderedSet(maybeOrderedSet) {
+  return isSet(maybeOrderedSet) && isOrdered(maybeOrderedSet);
+}
+var OrderedSet = /* @__PURE__ */ (function(Set22) {
+  function OrderedSet2(value) {
+    return value === void 0 || value === null ? emptyOrderedSet() : isOrderedSet(value) ? value : emptyOrderedSet().withMutations(function(set3) {
+      var iter = SetCollection(value);
+      assertNotInfinite(iter.size);
+      iter.forEach(function(v) {
+        return set3.add(v);
+      });
+    });
+  }
+  if (Set22) OrderedSet2.__proto__ = Set22;
+  OrderedSet2.prototype = Object.create(Set22 && Set22.prototype);
+  OrderedSet2.prototype.constructor = OrderedSet2;
+  OrderedSet2.of = function of() {
+    return this(arguments);
+  };
+  OrderedSet2.fromKeys = function fromKeys(value) {
+    return this(KeyedCollection(value).keySeq());
+  };
+  OrderedSet2.prototype.toString = function toString5() {
+    return this.__toString("OrderedSet {", "}");
+  };
+  return OrderedSet2;
+})(Set2);
+OrderedSet.isOrderedSet = isOrderedSet;
+var OrderedSetPrototype = OrderedSet.prototype;
+OrderedSetPrototype[IS_ORDERED_SYMBOL] = true;
+OrderedSetPrototype.zip = IndexedCollectionPrototype.zip;
+OrderedSetPrototype.zipWith = IndexedCollectionPrototype.zipWith;
+OrderedSetPrototype.zipAll = IndexedCollectionPrototype.zipAll;
+OrderedSetPrototype.__empty = emptyOrderedSet;
+OrderedSetPrototype.__make = makeOrderedSet;
+function makeOrderedSet(map22, ownerID) {
+  var set3 = Object.create(OrderedSetPrototype);
+  set3.size = map22 ? map22.size : 0;
+  set3._map = map22;
+  set3.__ownerID = ownerID;
+  return set3;
+}
+var EMPTY_ORDERED_SET;
+function emptyOrderedSet() {
+  return EMPTY_ORDERED_SET || (EMPTY_ORDERED_SET = makeOrderedSet(emptyOrderedMap()));
+}
+function throwOnInvalidDefaultValues(defaultValues) {
+  if (isRecord(defaultValues)) {
+    throw new Error(
+      "Can not call `Record` with an immutable Record as default values. Use a plain javascript object instead."
+    );
+  }
+  if (isImmutable(defaultValues)) {
+    throw new Error(
+      "Can not call `Record` with an immutable Collection as default values. Use a plain javascript object instead."
+    );
+  }
+  if (defaultValues === null || typeof defaultValues !== "object") {
+    throw new Error(
+      "Can not call `Record` with a non-object as default values. Use a plain javascript object instead."
+    );
+  }
+}
+var Record = function Record2(defaultValues, name) {
+  var hasInitialized;
+  throwOnInvalidDefaultValues(defaultValues);
+  var RecordType = function Record3(values2) {
+    var this$1$1 = this;
+    if (values2 instanceof RecordType) {
+      return values2;
+    }
+    if (!(this instanceof RecordType)) {
+      return new RecordType(values2);
+    }
+    if (!hasInitialized) {
+      hasInitialized = true;
+      var keys2 = Object.keys(defaultValues);
+      var indices = RecordTypePrototype._indices = {};
+      RecordTypePrototype._name = name;
+      RecordTypePrototype._keys = keys2;
+      RecordTypePrototype._defaultValues = defaultValues;
+      for (var i = 0; i < keys2.length; i++) {
+        var propName = keys2[i];
+        indices[propName] = i;
+        if (RecordTypePrototype[propName]) {
+          typeof console === "object" && console.warn && console.warn(
+            "Cannot define " + recordName(this) + ' with property "' + propName + '" since that property name is part of the Record API.'
+          );
+        } else {
+          setProp(RecordTypePrototype, propName);
+        }
+      }
+    }
+    this.__ownerID = void 0;
+    this._values = List().withMutations(function(l) {
+      l.setSize(this$1$1._keys.length);
+      KeyedCollection(values2).forEach(function(v, k) {
+        l.set(this$1$1._indices[k], v === this$1$1._defaultValues[k] ? void 0 : v);
+      });
+    });
+    return this;
+  };
+  var RecordTypePrototype = RecordType.prototype = Object.create(RecordPrototype);
+  RecordTypePrototype.constructor = RecordType;
+  if (name) {
+    RecordType.displayName = name;
+  }
+  return RecordType;
+};
+Record.prototype.toString = function toString4() {
+  var str = recordName(this) + " { ";
+  var keys2 = this._keys;
+  var k;
+  for (var i = 0, l = keys2.length; i !== l; i++) {
+    k = keys2[i];
+    str += (i ? ", " : "") + k + ": " + quoteString(this.get(k));
+  }
+  return str + " }";
+};
+Record.prototype.equals = function equals2(other) {
+  return this === other || isRecord(other) && recordSeq(this).equals(recordSeq(other));
+};
+Record.prototype.hashCode = function hashCode2() {
+  return recordSeq(this).hashCode();
+};
+Record.prototype.has = function has4(k) {
+  return this._indices.hasOwnProperty(k);
+};
+Record.prototype.get = function get10(k, notSetValue) {
+  if (!this.has(k)) {
+    return notSetValue;
+  }
+  var index = this._indices[k];
+  var value = this._values.get(index);
+  return value === void 0 ? this._defaultValues[k] : value;
+};
+Record.prototype.set = function set22(k, v) {
+  if (this.has(k)) {
+    var newValues = this._values.set(
+      this._indices[k],
+      v === this._defaultValues[k] ? void 0 : v
+    );
+    if (newValues !== this._values && !this.__ownerID) {
+      return makeRecord(this, newValues);
+    }
+  }
+  return this;
+};
+Record.prototype.remove = function remove2(k) {
+  return this.set(k);
+};
+Record.prototype.clear = function clear() {
+  var newValues = this._values.clear().setSize(this._keys.length);
+  return this.__ownerID ? this : makeRecord(this, newValues);
+};
+Record.prototype.wasAltered = function wasAltered2() {
+  return this._values.wasAltered();
+};
+Record.prototype.toSeq = function toSeq2() {
+  return recordSeq(this);
+};
+Record.prototype.toJS = function toJS$12() {
+  return toJS2(this);
+};
+Record.prototype.entries = function entries2() {
+  return this.__iterator(ITERATE_ENTRIES);
+};
+Record.prototype.__iterator = function __iterator(type, reverse3) {
+  return recordSeq(this).__iterator(type, reverse3);
+};
+Record.prototype.__iterate = function __iterate(fn, reverse3) {
+  return recordSeq(this).__iterate(fn, reverse3);
+};
+Record.prototype.__ensureOwner = function __ensureOwner(ownerID) {
+  if (ownerID === this.__ownerID) {
+    return this;
+  }
+  var newValues = this._values.__ensureOwner(ownerID);
+  if (!ownerID) {
+    this.__ownerID = ownerID;
+    this._values = newValues;
+    return this;
+  }
+  return makeRecord(this, newValues, ownerID);
+};
+Record.isRecord = isRecord;
+Record.getDescriptiveName = recordName;
+var RecordPrototype = Record.prototype;
+RecordPrototype[IS_RECORD_SYMBOL] = true;
+RecordPrototype[DELETE] = RecordPrototype.remove;
+RecordPrototype.deleteIn = RecordPrototype.removeIn = deleteIn;
+RecordPrototype.getIn = getIn;
+RecordPrototype.hasIn = CollectionPrototype.hasIn;
+RecordPrototype.merge = merge$1;
+RecordPrototype.mergeWith = mergeWith$1;
+RecordPrototype.mergeIn = mergeIn;
+RecordPrototype.mergeDeep = mergeDeep;
+RecordPrototype.mergeDeepWith = mergeDeepWith;
+RecordPrototype.mergeDeepIn = mergeDeepIn;
+RecordPrototype.setIn = setIn;
+RecordPrototype.update = update;
+RecordPrototype.updateIn = updateIn$1;
+RecordPrototype.withMutations = withMutations;
+RecordPrototype.asMutable = asMutable;
+RecordPrototype.asImmutable = asImmutable;
+RecordPrototype[ITERATOR_SYMBOL] = RecordPrototype.entries;
+RecordPrototype.toJSON = RecordPrototype.toObject = CollectionPrototype.toObject;
+RecordPrototype.inspect = RecordPrototype.toSource = function() {
+  return this.toString();
+};
+function makeRecord(likeRecord, values2, ownerID) {
+  var record = Object.create(Object.getPrototypeOf(likeRecord));
+  record._values = values2;
+  record.__ownerID = ownerID;
+  return record;
+}
+function recordName(record) {
+  return record.constructor.displayName || record.constructor.name || "Record";
+}
+function recordSeq(record) {
+  return keyedSeqFromValue(record._keys.map(function(k) {
+    return [k, record.get(k)];
+  }));
+}
+function setProp(prototype, name) {
+  try {
+    Object.defineProperty(prototype, name, {
+      get: function() {
+        return this.get(name);
+      },
+      set: function(value) {
+        invariant(this.__ownerID, "Cannot set on an immutable record.");
+        this.set(name, value);
+      }
+    });
+  } catch (error) {
+  }
+}
+
 // src/text/patterns.ts
 var escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // src/harness/reports.ts
-var TAG = /<\/([a-zA-Z][^\s/>]*)\s*>|<([a-zA-Z][^\s/>]*)((?:\s+[^\s/>=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>/g;
-var ATTR = /([^\s/>=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-var ENTITY = /&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|(amp|lt|gt|quot|apos));/g;
-var NAMED_ENTITIES = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'"
-};
-var REPLACEMENT_CHARACTER = "\uFFFD";
-var LAST_CODE_POINT = 1114111;
-var FIRST_SURROGATE = 55296;
-var LAST_SURROGATE = 57343;
-var numericReference = (digits, radix) => {
-  const point = parseInt(digits, radix);
-  return point > 0 && point <= LAST_CODE_POINT && !(point >= FIRST_SURROGATE && point <= LAST_SURROGATE) ? String.fromCodePoint(point) : REPLACEMENT_CHARACTER;
-};
-var unescaped = (text) => text.replace(
-  ENTITY,
-  (_, dec, hex, name) => dec !== void 0 ? numericReference(dec, 10) : hex !== void 0 ? numericReference(hex, 16) : NAMED_ENTITIES[name ?? ""] ?? ""
-);
-var attrsOf = (text) => Object.fromEntries(
-  [...text.matchAll(ATTR)].map((m) => [
-    (m[1] ?? "").toLowerCase(),
-    unescaped(m[2] ?? m[3] ?? m[4] ?? "")
-  ])
-);
 function* nodes(stack) {
   for (let node = stack; node !== void 0; node = node.below) {
     yield node;
   }
 }
 var bottomFirst = (stack) => [...nodes(stack)].map((node) => node.top).toReversed();
+var pushed = (stack, top2) => ({ top: top2, below: stack });
+var tagEvents = (text) => {
+  const events = [];
+  const add = (event) => {
+    events.push(event);
+  };
+  const none = () => void 0;
+  const tokenizer = new Tokenizer(
+    { xmlMode: false, decodeEntities: false, recognizeSelfClosing: true },
+    {
+      onopentagname: (start, end) => add({ on: "open", start, end }),
+      onattribname: (start, end) => add({ on: "name", start, end }),
+      onattribdata: (start, end) => add({ on: "data", start, end }),
+      onattribend: () => add({ on: "attribute" }),
+      onopentagend: (at2) => add({ on: "start", end: at2 + 1, empty: false }),
+      onselfclosingtag: (at2) => add({ on: "start", end: at2 + 1, empty: true }),
+      onclosetag: (start, end) => add({ on: "close", start, end }),
+      onattribentity: none,
+      oncdata: none,
+      oncomment: none,
+      ondeclaration: none,
+      onend: none,
+      onprocessinginstruction: none,
+      ontext: none,
+      ontextentity: none,
+      isInForeignContext: () => true
+    }
+  );
+  tokenizer.write(text);
+  tokenizer.end();
+  return events;
+};
+var endTagEnd = (text, end) => {
+  const at2 = text.indexOf(">", end);
+  return at2 < 0 ? text.length : at2 + 1;
+};
+var withEvent = (text, reading, event) => {
+  const { start, attribute } = reading;
+  return event.on === "open" ? { tags: reading.tags, start: { name: text.slice(event.start, event.end).toLowerCase(), at: event.start - 1, attrs: void 0 } } : event.on === "name" ? { ...reading, attribute: { name: text.slice(event.start, event.end).toLowerCase(), data: void 0 } } : event.on === "data" ? { ...reading, ...attribute === void 0 ? {} : { attribute: { ...attribute, data: pushed(attribute.data, text.slice(event.start, event.end)) } } } : event.on === "attribute" ? {
+    tags: reading.tags,
+    ...start === void 0 ? {} : {
+      start: attribute === void 0 ? start : { ...start, attrs: pushed(start.attrs, [attribute.name, decodeXML(bottomFirst(attribute.data).join(""))]) }
+    }
+  } : event.on === "start" ? {
+    tags: start === void 0 ? reading.tags : pushed(reading.tags, {
+      kind: "start",
+      name: start.name,
+      attrs: Object.fromEntries(bottomFirst(start.attrs)),
+      empty: event.empty,
+      start: start.at,
+      end: event.end
+    })
+  } : {
+    tags: pushed(reading.tags, {
+      kind: "end",
+      name: text.slice(event.start, event.end).toLowerCase(),
+      start: event.start - 2,
+      end: endTagEnd(text, event.end)
+    })
+  };
+};
+var tagsOf = (text) => bottomFirst(tagEvents(text).reduce((reading, event) => withEvent(text, reading, event), { tags: void 0 }).tags);
 var withData = (state, data) => data === "" || state.open === void 0 ? state : {
   ...state,
   parts: { top: { at: state.open.top.at, data }, below: state.parts }
 };
-var nodeWhere = (stack, isIt) => {
-  for (const node of nodes(stack)) {
-    if (isIt(node.top)) {
-      return node;
-    }
-  }
-  return void 0;
+var withInnermostClosed = (state) => {
+  const innermost = state.open?.top;
+  const below = innermost === void 0 ? void 0 : state.depths.get(innermost.id)?.below;
+  return innermost === void 0 ? state : {
+    ...state,
+    open: state.open?.below,
+    depths: below === void 0 ? state.depths.remove(innermost.id) : state.depths.set(innermost.id, below)
+  };
 };
-var closing = (open, tag) => {
-  const match = nodeWhere(open, (opened2) => opened2.tag === tag);
-  return match === void 0 ? open : match.below;
+var closing = (state, id) => {
+  const depth = state.depths.get(id)?.top;
+  return depth === void 0 || state.open === void 0 ? state : Array.from({ length: state.open.top.depth - depth + 1 }).reduce(withInnermostClosed, state);
 };
-var withTag = (state, m) => {
-  const closed = m[1]?.toLowerCase();
-  const tag = (m[2] ?? "").toLowerCase();
+var opening = (state, tag, id) => {
   const depth = state.open === void 0 ? 0 : state.open.top.depth + 1;
-  return closed !== void 0 ? { ...state, open: closing(state.open, closed) } : {
-    found: { top: { tag, attrs: attrsOf(m[3] ?? ""), depth }, below: state.found },
+  return {
+    found: pushed(state.found, { tag: tag.name, attrs: tag.attrs, depth }),
     count: state.count + 1,
-    open: m[4] === "/" ? state.open : { top: { at: state.count, tag, depth }, below: state.open },
+    open: tag.empty ? state.open : pushed(state.open, { at: state.count, id, depth }),
+    depths: tag.empty ? state.depths : state.depths.set(id, pushed(state.depths.get(id), depth)),
     parts: state.parts
   };
+};
+var withTag = (state, tag, id) => tag.kind === "start" ? opening(state, tag, id) : closing(state, id);
+var namesNumbered = (names) => {
+  const ids = new Map([...new Set(names)].map((name, id) => [name, id]));
+  return names.map((name) => ids.get(name) ?? -1);
 };
 var ownTexts = (parts) => {
   const byElement = parts.toSorted((a, b) => a.at - b.at);
@@ -8422,16 +14901,13 @@ var ownTexts = (parts) => {
 };
 var elements = (text) => nestedElements(text).map(({ tag, attrs, text: own }) => ({ tag, attrs, text: own }));
 var nestedElements = (text) => {
-  const tags = [...text.matchAll(TAG)];
-  const ends = tags.map((m) => (m.index ?? 0) + m[0].length);
+  const tags = tagsOf(text);
+  const ids = namesNumbered(tags.map((tag) => tag.name));
   const parsed2 = tags.reduce(
-    (state, m, n) => withTag(
-      withData(state, unescaped(text.slice(ends[n - 1] ?? 0, m.index ?? 0))),
-      m
-    ),
-    { found: void 0, count: 0, open: void 0, parts: void 0 }
+    (state, tag, n) => withTag(withData(state, decodeXML(text.slice(tags[n - 1]?.end ?? 0, tag.start))), tag, ids[n] ?? -1),
+    { found: void 0, count: 0, open: void 0, depths: Map2(), parts: void 0 }
   );
-  const done = withData(parsed2, unescaped(text.slice(ends.at(-1) ?? 0)));
+  const done = withData(parsed2, decodeXML(text.slice(tags.at(-1)?.end ?? 0)));
   const texts = ownTexts(bottomFirst(done.parts));
   return bottomFirst(done.found).map(({ tag, attrs, depth }, at2) => ({
     tag,
@@ -8470,9 +14946,9 @@ var CONDITION_TESTS = ["kind", "outcome", "actor"];
 var roleOf = (entry) => typeof entry === "string" ? entry : entry.role;
 var whenOf = (entry) => typeof entry === "string" ? void 0 : entry.when;
 var mayHold = (condition, facts) => CONDITION_TESTS.every((test) => {
-  const values = condition?.[test];
+  const values2 = condition?.[test];
   const fact = facts[test];
-  return values === void 0 || fact === void 0 || values.includes(fact);
+  return values2 === void 0 || fact === void 0 || values2.includes(fact);
 }) && (condition?.evidence !== true || facts.evidence !== false) && (condition?.["has-default"] !== true || facts.hasDefault !== false);
 var effectObjects = (event) => (event.effects ?? []).flatMap((effect) => typeof effect === "string" ? [] : [effect]);
 var effectValues = (event, key) => effectObjects(event).flatMap((effect) => {
@@ -8548,10 +15024,10 @@ var PARTS = {
   [SOURCE.ciRun]: ["owner", "repo", "run"]
 };
 var formTokens = (form) => {
-  const [head = "", ...rest] = form.split(PART_OPEN);
+  const [head = "", ...rest2] = form.split(PART_OPEN);
   return [
     { literal: head },
-    ...rest.flatMap((piece) => {
+    ...rest2.flatMap((piece) => {
       const close = piece.indexOf(PART_CLOSE);
       return close < 0 ? [{ literal: `${PART_OPEN}${piece}` }] : [{ part: piece.slice(0, close) }, { literal: piece.slice(close + PART_CLOSE.length) }];
     })
@@ -8689,14 +15165,14 @@ var callsOf = (record) => record.type === "assistant" && isOwn(record) ? blocksO
 }) : [];
 var isWakeup = (record) => record.type === "user" && isOwn(record) && record.wakeupSource === WAKEUP_SOURCE;
 var appended = (levels, added) => {
-  const last = levels.at(-1);
-  return last !== void 0 && last.length <= added.length ? appended(levels.slice(0, -1), [...last, ...added]) : [...levels, added];
+  const last3 = levels.at(-1);
+  return last3 !== void 0 && last3.length <= added.length ? appended(levels.slice(0, -1), [...last3, ...added]) : [...levels, added];
 };
 var keyedIn = (levels, key) => levels.findLast((level) => level.has(key))?.get(key);
 var withKeyed = (levels, key, value) => {
   const merged2 = (sofar, level) => {
-    const last = sofar.at(-1);
-    return last !== void 0 && last.size <= level.size ? merged2(sofar.slice(0, -1), new Map([...last, ...level])) : [...sofar, level];
+    const last3 = sofar.at(-1);
+    return last3 !== void 0 && last3.size <= level.size ? merged2(sofar.slice(0, -1), new Map([...last3, ...level])) : [...sofar, level];
   };
   return merged2(levels, /* @__PURE__ */ new Map([[key, value]]));
 };
@@ -8718,10 +15194,10 @@ var dueOf = (made, input) => {
 };
 var firingsOf = (records) => {
   const wakeups = records.filter(isWakeup);
-  const first = new Map(
+  const first3 = new Map(
     wakeups.flatMap((record) => typeof record.promptId === "string" ? [[record.promptId, record]] : []).toReversed()
   );
-  return new Set(wakeups.filter((record) => typeof record.promptId !== "string" || first.get(record.promptId) === record));
+  return new Set(wakeups.filter((record) => typeof record.promptId !== "string" || first3.get(record.promptId) === record));
 };
 var freeFrom = (at2, until, isTaken) => at2 < until && isTaken(at2) ? freeFrom(at2 + 1, until, isTaken) : at2;
 var wakeupsOf = (records, refused2) => {
@@ -8803,8 +15279,8 @@ var repeatsOf = (records, calls) => {
   );
   return new Map(
     notices.flatMap(({ record, at: at2, notice }) => {
-      const first = named2.get(notice.id);
-      return notice.callId === void 0 && first !== void 0 && first.at < at2 ? [[record, { source: first.source, call: first.call }]] : [];
+      const first3 = named2.get(notice.id);
+      return notice.callId === void 0 && first3 !== void 0 && first3.at < at2 ? [[record, { source: first3.source, call: first3.call }]] : [];
     })
   );
 };
@@ -9008,8 +15484,8 @@ var segmentsOf = (grammar, line) => {
 var markerEnd = (grammar, line) => new RegExp(`^\\s*(?:${listMarks(grammar)})(?: +|$)`, "u").exec(line)?.[0].length ?? 0;
 var endsThere = (read) => read !== void 0 && "end" in read;
 var referencesOfLine = (grammar, words, line) => {
-  const skip = markerEnd(grammar, line);
-  const segments = segmentsOf(grammar, line).map((segment, k) => k === 0 ? { ...segment, start: Math.min(skip, segment.end) } : segment);
+  const skip2 = markerEnd(grammar, line);
+  const segments = segmentsOf(grammar, line).map((segment, k) => k === 0 ? { ...segment, start: Math.min(skip2, segment.end) } : segment);
   const reads = segments.map((segment) => readSegment(grammar, words, line.slice(segment.start, segment.end)));
   const broken = reads.findIndex((read, k) => read === void 0 && (k === 0 || endsThere(reads[k - 1])));
   const found2 = reads.slice(0, broken < 0 ? reads.length : broken).flatMap((read, k) => read === void 0 ? [] : [{ read, segment: segments[k] ?? { start: 0, end: 0 }, k }]);
@@ -9155,15 +15631,15 @@ var commandNamed = (word) => {
   ).map(([command]) => command);
   return found2.length === 1 ? found2[0] : void 0;
 };
-var between = (text, opening, closing2) => {
-  const at2 = text.indexOf(opening);
-  return at2 < 0 ? void 0 : text.slice(at2 + opening.length).split(closing2)[0];
+var between = (text, opening2, closing2) => {
+  const at2 = text.indexOf(opening2);
+  return at2 < 0 ? void 0 : text.slice(at2 + opening2.length).split(closing2)[0];
 };
 var commandWords = (prompt) => {
   const name = between(prompt, "<command-name>", "</command-name>");
   const words = prompt.split(/\s+/).filter((word) => word !== "");
-  const first = words[0] ?? "";
-  return name !== void 0 ? SKILL_COMMANDS.includes(name.trim().replace(/^\//, "")) ? (between(prompt, "<command-args>", "</command-args>") ?? "").split(/\s+/).filter((word) => word !== "") : [] : first.startsWith("/") && SKILL_COMMANDS.includes(first.slice(1)) ? words.slice(1) : words;
+  const first3 = words[0] ?? "";
+  return name !== void 0 ? SKILL_COMMANDS.includes(name.trim().replace(/^\//, "")) ? (between(prompt, "<command-args>", "</command-args>") ?? "").split(/\s+/).filter((word) => word !== "") : [] : first3.startsWith("/") && SKILL_COMMANDS.includes(first3.slice(1)) ? words.slice(1) : words;
 };
 var commandOfWord = (word) => {
   const bare = word.trim().replace(TRAILING, "");
@@ -9235,13 +15711,13 @@ var writerOf = (record) => record.pluginPrompt !== void 0 ? pluginText(record) =
 var promptOwnerOf = (record) => record.type === "user" && record.isSidechain !== true && record.isCompactSummary !== true && !COMMAND_OUTPUT.test(promptOf(record)) ? writerOf(record) : void 0;
 var reportNames = (text) => {
   const found2 = text.includes("<") ? elements(text) : [];
-  const first = (tag) => found2.find((element) => element.tag === tag);
-  const summary = first("summary")?.text ?? "";
-  const isFinished = DONE_STATUSES.includes((first("status")?.text ?? "").toLowerCase()) && !isStillWaiting(summary) || (first("event")?.text ?? "").startsWith(MONITOR_ENDED2);
-  const session = first("cross-session-message");
-  const agent = first("agent-message");
-  return session !== void 0 ? [session.attrs["from-name"] ?? ""] : agent !== void 0 ? [agent.attrs["from"] ?? ""] : first("task-notification") !== void 0 && isFinished ? [
-    first("task-id")?.text ?? "",
+  const first3 = (tag) => found2.find((element) => element.tag === tag);
+  const summary = first3("summary")?.text ?? "";
+  const isFinished = DONE_STATUSES.includes((first3("status")?.text ?? "").toLowerCase()) && !isStillWaiting(summary) || (first3("event")?.text ?? "").startsWith(MONITOR_ENDED2);
+  const session = first3("cross-session-message");
+  const agent = first3("agent-message");
+  return session !== void 0 ? [session.attrs["from-name"] ?? ""] : agent !== void 0 ? [agent.attrs["from"] ?? ""] : first3("task-notification") !== void 0 && isFinished ? [
+    first3("task-id")?.text ?? "",
     ...[...summary.matchAll(QUOTED)].map((m) => m[1] ?? "")
   ] : void 0;
 };
@@ -9272,25 +15748,25 @@ var saidIn = (record) => {
   const text = textOf2(contentOf(record));
   return text.trim() === "" ? [] : [text];
 };
-var opened = (model, prompt, owner, rest, calls) => {
+var opened = (model, prompt, owner, rest2, calls) => {
   const promptId = typeof prompt.promptId === "string" ? prompt.promptId : "";
   const id = promptId.slice(0, ID_LENGTH);
-  const replies = rest.filter(isReply);
-  const last = replies.at(-1);
+  const replies = rest2.filter(isReply);
+  const last3 = replies.at(-1);
   const base = {
     id,
     prompt: messageOf(owner, promptOf(prompt)),
     replies: replies.flatMap(saidIn),
     decide: replies.flatMap(decideOf),
-    messages: rest.flatMap((record) => queuedOf(record) ?? []),
+    messages: rest2.flatMap((record) => queuedOf(record) ?? []),
     ...timed("promptedAt", prompt),
-    ...last === void 0 ? {} : timed("answeredAt", last)
+    ...last3 === void 0 ? {} : timed("answeredAt", last3)
   };
   return {
     promptId,
-    answered: last === void 0 ? void 0 : answers(last),
+    answered: last3 === void 0 ? void 0 : answers(last3),
     promptObserved: observationsOf(model, prompt, calls, id),
-    later: rest.flatMap((record) => {
+    later: rest2.flatMap((record) => {
       const queued = queuedOf(record);
       return [
         ...observationsOf(model, record, calls, id),
@@ -9316,22 +15792,22 @@ var repeatRuns = (turns) => {
   return starts.map((start, k) => sorted.slice(start, starts[k + 1])).toSorted((one, other) => (one[0]?.n ?? 0) - (other[0]?.n ?? 0)).map((run2) => run2.map((each) => each.opened));
 };
 var merged = (repeats) => {
-  const first = repeats[0];
-  const last = repeats.findLast((other) => other.answered !== void 0);
-  const turn = first === void 0 ? void 0 : unanswered(first.turn);
-  const events = first === void 0 || turn === void 0 ? [] : [
-    ...personEntriesOf(turn, turn.prompt, first.promptId),
-    ...first.promptObserved,
+  const first3 = repeats[0];
+  const last3 = repeats.findLast((other) => other.answered !== void 0);
+  const turn = first3 === void 0 ? void 0 : unanswered(first3.turn);
+  const events = first3 === void 0 || turn === void 0 ? [] : [
+    ...personEntriesOf(turn, turn.prompt, first3.promptId),
+    ...first3.promptObserved,
     ...repeats.flatMap((other) => other.later)
   ];
   return turn === void 0 ? [] : [
     {
       ...turn,
-      ...last?.turn.answeredAt === void 0 ? {} : { answeredAt: last.turn.answeredAt },
+      ...last3?.turn.answeredAt === void 0 ? {} : { answeredAt: last3.turn.answeredAt },
       replies: repeats.flatMap((other) => other.turn.replies),
       decide: repeats.flatMap((other) => other.turn.decide),
       messages: repeats.flatMap((other) => other.turn.messages),
-      ...last?.answered === true ? {} : { unanswered: true },
+      ...last3?.answered === true ? {} : { unanswered: true },
       ...events.length === 0 ? {} : { events }
     }
   ];
@@ -9386,12 +15862,12 @@ var ANSWER_NUMBERS_LINE = new RegExp(
   String.raw`^\s*${NUMBERED}(?:\s*[/;,]\s*${NUMBERED})*\s*$`
 );
 var answerOfMatch = (line, m, found2) => {
-  const rest = line.slice((m.index ?? 0) + m[0].length);
+  const rest2 = line.slice((m.index ?? 0) + m[0].length);
   return {
     turn: found2.turn ?? "",
     number: Number(found2.number),
     letters: found2.letters ?? [],
-    note: (found2.letters === void 0 ? rest : /^:\s*(.*)$/.exec(rest)?.[1] ?? "").trim()
+    note: (found2.letters === void 0 ? rest2 : /^:\s*(.*)$/.exec(rest2)?.[1] ?? "").trim()
   };
 };
 var spacedLetters = (text) => text === void 0 ? void 0 : pickInWords(text) ?? [];
@@ -9425,8 +15901,8 @@ var answersOfLine = (line) => {
 // src/items/frees.ts
 var FREES = SPEC.frees;
 var OPENING2 = `${FREES.label}:`;
-var once = (values) => [
-  ...new Set(values)
+var once = (values2) => [
+  ...new Set(values2)
 ];
 var freesOfLine = (line) => {
   const text = line.trim();
@@ -9612,14 +16088,14 @@ var blockOf = (lex, at2) => {
       return { kind: lex.kind, at: at2, lines };
   }
 };
-var extended = (last, lex) => last.kind === "item" && isUnder(last.head, lex) ? {
-  ...last,
-  lines: [...last.lines, lex.line],
-  body: [...last.body, bodyLineOf(lex)]
-} : last.kind === "topic" && last.isTitled && last.lines.length === 1 && lex.kind === "rule" || last.kind === "code" && lex.kind === "code" ? { ...last, lines: [...last.lines, lex.line] } : void 0;
+var extended = (last3, lex) => last3.kind === "item" && isUnder(last3.head, lex) ? {
+  ...last3,
+  lines: [...last3.lines, lex.line],
+  body: [...last3.body, bodyLineOf(lex)]
+} : last3.kind === "topic" && last3.isTitled && last3.lines.length === 1 && lex.kind === "rule" || last3.kind === "code" && lex.kind === "code" ? { ...last3, lines: [...last3.lines, lex.line] } : void 0;
 var grouped = (blocks, lex, at2) => {
-  const last = blocks.at(-1);
-  const grown2 = last === void 0 ? void 0 : extended(last, lex);
+  const last3 = blocks.at(-1);
+  const grown2 = last3 === void 0 ? void 0 : extended(last3, lex);
   return grown2 === void 0 ? [...blocks, blockOf(lex, at2)] : [...blocks.slice(0, -1), grown2];
 };
 var parseReply = (text) => lexemesOf(text.split("\n")).reduce(grouped, []);
@@ -9642,9 +16118,9 @@ var LIST_KEYS = Object.keys(SPEC.lists).filter((key) => SPEC.lists[key]["rolls-u
 var SEPARATOR2 = SPEC.characters.separator;
 var keyOfName = (name) => LIST_KEYS.find((key) => SPEC.lists[key].header === name);
 var ROLL_UP3 = SPEC["roll-up"];
-var TAG2 = escaped(SPEC.tag.glyph);
+var TAG = escaped(SPEC.tag.glyph);
 var SUFFIX = new RegExp(
-  String.raw`\s*${TAG2}\s+(${TURN_ID})${SUBSCRIPT_CHAR}*\s*$`,
+  String.raw`\s*${TAG}\s+(${TURN_ID})${SUBSCRIPT_CHAR}*\s*$`,
   "u"
 );
 var BOLD2 = /\*\*(.+?)\*\*/;
@@ -9793,24 +16269,24 @@ var latestDecideItems = (turns, start) => {
       (text) => decideItemsOfText(text).map((item) => ({ ...item, id: turn.id, at: at2 }))
     )
   );
-  const last = new Map(raised.map((item, n) => [subjectKey(item.summary), n]));
-  return raised.filter((item, n) => last.get(subjectKey(item.summary)) === n);
+  const last3 = new Map(raised.map((item, n) => [subjectKey(item.summary), n]));
+  return raised.filter((item, n) => last3.get(subjectKey(item.summary)) === n);
 };
 var decidedOf = (answers2, latest) => new Set(
   latest.filter((item) => isAnswered(answers2, item.id, item.at, item.number)).map((item) => subjectKey(item.summary))
 );
 var windowStart = (turns, window) => windowFrom(turns.length, window, reassessStart(turns));
 var windowFrom = (length, window, floor) => Math.max(window > 0 && window <= length ? length - window : 0, floor);
-var keyOf2 = (item) => `${item.list}	${subjectKey(summaryOf(item.line))}`;
+var keyOf3 = (item) => `${item.list}	${subjectKey(summaryOf(item.line))}`;
 var rollUp = (turns, window) => rollUpIn(factsOf2(turns), window);
 var rollUpIn = (facts, window) => {
   const start = windowFrom(facts.turns.length, window, facts.start);
   const items = facts.items.filter((item) => item.at >= start);
-  const keys = items.map(keyOf2);
-  const last = new Map(keys.map((key, n) => [key, n]));
-  const firsts = [...new Set(keys)];
+  const keys2 = items.map(keyOf3);
+  const last3 = new Map(keys2.map((key, n) => [key, n]));
+  const firsts = [...new Set(keys2)];
   return firsts.flatMap((key) => {
-    const n = last.get(key);
+    const n = last3.get(key);
     const found2 = n === void 0 ? void 0 : items[n];
     const item = found2 !== void 0 && found2.isPinned && found2.frees.length === 0 ? { ...found2, frees: facts.latestOwn.get(key)?.frees ?? found2.frees } : found2;
     return item === void 0 ? [] : [item];
@@ -9832,7 +16308,7 @@ var SETTLERS = {
   report: {
     settles: (item, { reports, lastOwn }) => {
       const summary = summaryOf(item.line);
-      const printed = lastOwn.get(keyOf2(item)) ?? -1;
+      const printed = lastOwn.get(keyOf3(item)) ?? -1;
       return reports.some(
         ({ n, names, report }) => n > printed && reportNamesItem(summary, names, report)
       );
@@ -9880,7 +16356,7 @@ var countsOf = (items) => {
       SPEC.lists[key].glyph,
       items.filter((item) => item.list === key).length
     ]
-  ).filter(([, count]) => count > 0).map(([glyph, count]) => `${glyph} ${count}`);
+  ).filter(([, count2]) => count2 > 0).map(([glyph, count2]) => `${glyph} ${count2}`);
   return shown.length > 0 ? `${ROLL_UP3.glyph} ${ROLL_UP3["count-label"]}: ${shown.join(ROLL_UP3["count-separator"])}` : "";
 };
 var countLine = (turns, window, merged2 = /* @__PURE__ */ new Set()) => countLineIn(factsOf2(turns), window, merged2);
@@ -9897,7 +16373,7 @@ var factsOf2 = (turns) => {
     words: wordAnsweredIn(lines),
     items,
     latestOwn: new Map(
-      items.filter((item) => !item.isPinned && item.at >= start).map((item) => [keyOf2(item), item])
+      items.filter((item) => !item.isPinned && item.at >= start).map((item) => [keyOf3(item), item])
     )
   };
 };
@@ -9916,10 +16392,10 @@ var turnDurations = (turns) => turns.slice(0, -1).flatMap((turn, n) => {
   return start === void 0 || end === void 0 || end < start ? [] : [end - start];
 });
 var rollUpInterval = (turns) => {
-  const last = turnDurations(turns).slice(-INTERVAL.turns);
+  const last3 = turnDurations(turns).slice(-INTERVAL.turns);
   const most = INTERVAL["most-minutes"] * MINUTE;
-  const total = last.reduce((sum, duration) => sum + duration, 0);
-  return last.length === 0 ? most : Math.min(most, INTERVAL.times * total / last.length);
+  const total = last3.reduce((sum, duration) => sum + duration, 0);
+  return last3.length === 0 ? most : Math.min(most, INTERVAL.times * total / last3.length);
 };
 var lastFullAt = (turns) => timeOf2(
   turns.findLast((turn) => turn.unanswered !== true && printsFullRollUp(turn.replies.at(-1) ?? ""))?.answeredAt
@@ -9963,8 +16439,8 @@ var linkAt = (chars, start) => {
 var runsOf = (text) => {
   const chars = [...text];
   const links = chars.reduce((found2, _, n) => {
-    const last = found2.at(-1);
-    const link = last !== void 0 && n <= last[2] ? void 0 : linkAt(chars, n);
+    const last3 = found2.at(-1);
+    const link = last3 !== void 0 && n <= last3[2] ? void 0 : linkAt(chars, n);
     return link === void 0 ? found2 : [...found2, link];
   }, []);
   const plain = (from, to) => to > from ? [{ opening: "", shown: chars.slice(from, to).join(""), closing: "" }] : [];
@@ -9990,12 +16466,12 @@ var cutTo = (text, width) => {
   const runs = runsOf(text);
   const shown = runs.reduce((sum, run2) => sum + lengthOf(run2.shown), 0);
   return width <= 0 || shown <= width ? text : runs.reduce(
-    (state, { opening, shown: label, closing: closing2 }) => state.isDone ? state : lengthOf(label) <= state.budget ? {
-      out: `${state.out}${opening}${label}${closing2}`,
+    (state, { opening: opening2, shown: label, closing: closing2 }) => state.isDone ? state : lengthOf(label) <= state.budget ? {
+      out: `${state.out}${opening2}${label}${closing2}`,
       budget: state.budget - lengthOf(label),
       isDone: false
     } : state.budget <= 0 ? { out: `${state.out}${ELLIPSIS}`, budget: 0, isDone: true } : {
-      out: `${state.out}${opening}${[...label].slice(0, state.budget).join("")}${ELLIPSIS}${closing2}`,
+      out: `${state.out}${opening2}${[...label].slice(0, state.budget).join("")}${ELLIPSIS}${closing2}`,
       budget: 0,
       isDone: true
     },
@@ -10021,7 +16497,7 @@ var rollUpDraft = (turns, window, merged2 = /* @__PURE__ */ new Set(), width = N
         turns,
         raisedAt(
           turns,
-          occurrences.filter((found2) => keyOf2(found2) === keyOf2(item))
+          occurrences.filter((found2) => keyOf3(found2) === keyOf3(item))
         )
       )}`
     )
@@ -10186,18 +16662,18 @@ var numberingStep = (state, number, marker, indent) => {
   if (name === void 0 || !/^\d/.test(marker) || !isOuter) {
     return state;
   }
-  const count = Number(marker.slice(0, -1));
-  const last = state.lastNumber[name];
-  const checked2 = state.isFirstItem && last !== void 0 && count !== last + 1 ? found(
+  const count2 = Number(marker.slice(0, -1));
+  const last3 = state.lastNumber[name];
+  const checked2 = state.isFirstItem && last3 !== void 0 && count2 !== last3 + 1 ? found(
     state,
     number,
     "list-renumbered",
-    `this ${name} list starts at ${last + 1}, not ${count}`
+    `this ${name} list starts at ${last3 + 1}, not ${count2}`
   ) : state;
   return {
     ...checked2,
     isFirstItem: false,
-    lastNumber: { ...checked2.lastNumber, [name]: count }
+    lastNumber: { ...checked2.lastNumber, [name]: count2 }
   };
 };
 var itemStep = (state, number, line, item) => {
@@ -10210,9 +16686,9 @@ var itemStep = (state, number, line, item) => {
     marker,
     indent
   );
-  const rest = line.slice(whole.length);
-  const summary = /^\d/.test(marker) ? SUMMARY2.exec(rest) : null;
-  const after = summary === null ? "" : rest.slice(summary[0].length);
+  const rest2 = line.slice(whole.length);
+  const summary = /^\d/.test(marker) ? SUMMARY2.exec(rest2) : null;
+  const after = summary === null ? "" : rest2.slice(summary[0].length);
   const summed = summary !== null && after.trim() !== "" ? found(closed, number, "text-after-summary") : closed;
   const prevAt = summed.stack.at(-1);
   const prev = top(summed);
@@ -10260,8 +16736,8 @@ var step = (before, raw, at2) => {
     return blankStep(state, number, line);
   }
   const sep = SEP_LINE.exec(line);
-  const first = state.items[state.stack[0] ?? -1];
-  const endsList = first !== void 0 && !ITEM2.test(line) && indentOf3(line) < first.column;
+  const first3 = state.items[state.stack[0] ?? -1];
+  const endsList = first3 !== void 0 && !ITEM2.test(line) && indentOf3(line) < first3.column;
   const afterBlank = state.blankUnderSep !== void 0 && !(endsList && sep === null) ? found(state, state.blankUnderSep, "blank-beside-separator") : state;
   const cleared = { ...afterBlank, blankUnderSep: void 0 };
   const isRow = ROW.test(line);
@@ -10309,9 +16785,9 @@ var lintReply = (text) => {
   return [...end.findings, ...itemFindings(end.items)].toSorted(byLine);
 };
 var findingLine = (finding) => `${finding.line}: [${finding.rule}] ${RULES[finding.rule]}${finding.detail === void 0 ? "" : `; ${finding.detail}`}`;
-var countOf = (count) => `${count} finding${count === 1 ? "" : "s"}`;
+var countOf = (count2) => `${count2} finding${count2 === 1 ? "" : "s"}`;
 var CLEAN_DRAFT_TEXT = "The lint finds nothing: the draft keeps every rule it checks.";
-var findingsHeader = (count) => `The lint finds ${countOf(count)}; fix each before sending the response:`;
+var findingsHeader = (count2) => `The lint finds ${countOf(count2)}; fix each before sending the response:`;
 var draftLintText = (findings) => findings.length === 0 ? CLEAN_DRAFT_TEXT : [findingsHeader(findings.length), ...findings.map(findingLine)].join("\n");
 var replyLintText = (findings) => findings.length === 0 ? "" : [
   `The reply lint finds ${countOf(findings.length)} in the last final response; keep these rules in the next one:`,
@@ -10434,8 +16910,8 @@ var typeProblems = (value, checks, where) => Object.entries(checks).flatMap(([ke
   return got === void 0 || check === void 0 || check.is(got) ? [] : [`${where}.${key} isn't ${check.what}: ${JSON.stringify(got)}`];
 });
 var problemsOf = (parts) => parts.flatMap((part) => "problems" in part ? part.problems : []);
-var repeated = (values) => [
-  ...new Set(values.filter((value, n) => values.indexOf(value) !== n))
+var repeated = (values2) => [
+  ...new Set(values2.filter((value, n) => values2.indexOf(value) !== n))
 ];
 var unknownFields = (value, fields, where, shape) => isObject(value) ? Object.keys(value).filter((key) => !Object.hasOwn(fields, key)).map((key) => `${where}.${key} is no field of ${shape}`) : [];
 var listAt = (value, where) => value === void 0 ? { value: [] } : Array.isArray(value) ? { value } : { problems: [`${where} isn't a list`] };
@@ -10455,11 +16931,11 @@ var messageAt = (value, where) => {
 };
 var optionProblems = (option, at2) => {
   const letter = field(option, "letter");
-  const { first, last } = SPEC.reference.letters;
+  const { first: first3, last: last3 } = SPEC.reference.letters;
   return [
     ...unknownFields(option, OPTION_FIELDS, at2, "an option"),
     ...typeProblems(option, OPTION_CHECKS, at2),
-    ...typeof letter !== "string" || isOptionLetter(letter) ? [] : [`${at2}.letter ${JSON.stringify(letter)} isn't one of ${first} to ${last}`]
+    ...typeof letter !== "string" || isOptionLetter(letter) ? [] : [`${at2}.letter ${JSON.stringify(letter)} isn't one of ${first3} to ${last3}`]
   ];
 };
 var kindProblems = (value, where) => {
@@ -10594,8 +17070,8 @@ var turnAt = (value, where) => {
   };
 };
 var repeatedIds = (turns) => turns.flatMap((turn, n) => {
-  const first = turns.findIndex((other) => other.id === turn.id);
-  return first === n ? [] : [`turns[${n}].id ${turn.id} opens a second turn, as turns[${first}].id does`];
+  const first3 = turns.findIndex((other) => other.id === turn.id);
+  return first3 === n ? [] : [`turns[${n}].id ${turn.id} opens a second turn, as turns[${first3}].id does`];
 });
 var turnsOfJson = (text) => {
   const value = parsedJson(text);
@@ -10668,8 +17144,8 @@ var OPTIONS = {
 };
 var isCommand = (word) => Object.hasOwn(COMMANDS2, word);
 var numberOf = (option, text) => text === void 0 ? { value: void 0 } : /^\d+$/.test(text) ? { value: Number(text) } : { problems: [`--${option} takes a whole number, 0 or more, not ${JSON.stringify(text)}`] };
-var mergedOf = (values) => {
-  const read = values.map((value) => ({ value, found: pullRequestsOf(value) }));
+var mergedOf = (values2) => {
+  const read = values2.map((value) => ({ value, found: pullRequestsOf(value) }));
   const problems = read.filter(({ found: found2 }) => found2.length !== 1).map(
     ({ value, found: found2 }) => `--merged ${JSON.stringify(value)} names ${found2.length === 0 ? "no pull request" : `${found2.length} pull requests`}: give one, owner/repo#N or its URL`
   );
@@ -10688,42 +17164,42 @@ var requestOf = (argv, session) => {
   if (typeof args === "string") {
     return { problems: [args] };
   }
-  const { values, positionals } = args;
-  const [word, ...rest] = positionals;
-  const window = numberOf("window", values.window);
-  const width = numberOf("width", values.width);
-  const merged2 = mergedOf(values.merged ?? []);
-  const harness = values.harness ?? DEFAULT_HARNESS;
+  const { values: values2, positionals } = args;
+  const [word, ...rest2] = positionals;
+  const window = numberOf("window", values2.window);
+  const width = numberOf("width", values2.width);
+  const merged2 = mergedOf(values2.merged ?? []);
+  const harness = values2.harness ?? DEFAULT_HARNESS;
   const command = word !== void 0 && isCommand(word) ? word : void 0;
-  const isDrafted = command === "lint" && values.draft !== void 0;
+  const isDrafted = command === "lint" && values2.draft !== void 0;
   const commands = Object.keys(COMMANDS2).join(", ");
   const problems = [
     ...word === void 0 ? [`no command: give one of ${commands}`] : command === void 0 ? [`no command ${JSON.stringify(word)}: give one of ${commands}`] : [],
-    ...rest.map((extra) => `${JSON.stringify(extra)} is an argument no command takes`),
+    ...rest2.map((extra) => `${JSON.stringify(extra)} is an argument no command takes`),
     ..."problems" in window ? window.problems : [],
     ..."problems" in width ? width.problems : [],
     ..."problems" in merged2 ? merged2.problems : [],
     ...Object.hasOwn(ADAPTERS, harness) ? [] : [`--harness names no harness with an adapter here: ${harness}; give one of ${HARNESSES}`],
-    ...values.harness !== void 0 && values.transcript === void 0 ? ["--harness names the harness of a --transcript, and none is given"] : [],
-    ...values.draft !== void 0 && command !== "lint" ? ["--draft is lint's alone"] : [],
-    ...values.json === true && command !== "lint" ? ["--json is lint's alone"] : [],
-    ...command === "due" && values.window !== void 0 ? ["--window isn't due's: due times every turn"] : [],
-    ...command === "due" && values.width !== void 0 ? ["--width isn't due's: due prints no summary"] : [],
-    ...command === "due" && values.merged !== void 0 ? ["--merged isn't due's: due settles no item"] : [],
-    ...isDrafted && values.transcript !== void 0 ? ["lint reads a --draft or a --transcript's last final response, not both"] : [],
-    ...values.stdin === true && values.transcript !== void 0 ? ["--stdin and --transcript each name where the turns come from: give one"] : [],
-    ...isDrafted && values.stdin === true ? ["lint reads a --draft or the turns' last final response, not both"] : []
+    ...values2.harness !== void 0 && values2.transcript === void 0 ? ["--harness names the harness of a --transcript, and none is given"] : [],
+    ...values2.draft !== void 0 && command !== "lint" ? ["--draft is lint's alone"] : [],
+    ...values2.json === true && command !== "lint" ? ["--json is lint's alone"] : [],
+    ...command === "due" && values2.window !== void 0 ? ["--window isn't due's: due times every turn"] : [],
+    ...command === "due" && values2.width !== void 0 ? ["--width isn't due's: due prints no summary"] : [],
+    ...command === "due" && values2.merged !== void 0 ? ["--merged isn't due's: due settles no item"] : [],
+    ...isDrafted && values2.transcript !== void 0 ? ["lint reads a --draft or a --transcript's last final response, not both"] : [],
+    ...values2.stdin === true && values2.transcript !== void 0 ? ["--stdin and --transcript each name where the turns come from: give one"] : [],
+    ...isDrafted && values2.stdin === true ? ["lint reads a --draft or the turns' last final response, not both"] : []
   ];
-  return values.help === true ? { value: { help: true } } : problems.length > 0 || command === void 0 || !("value" in window) || !("value" in width) || !("value" in merged2) ? { problems } : {
+  return values2.help === true ? { value: { help: true } } : problems.length > 0 || command === void 0 || !("value" in window) || !("value" in width) || !("value" in merged2) ? { problems } : {
     value: {
       help: false,
       command,
-      source: isDrafted ? void 0 : sourceOf(values.transcript, values.stdin === true, session, harness),
-      draft: values.draft,
+      source: isDrafted ? void 0 : sourceOf(values2.transcript, values2.stdin === true, session, harness),
+      draft: values2.draft,
       window: window.value,
       width: width.value,
       merged: merged2.value,
-      json: values.json === true
+      json: values2.json === true
     }
   };
 };
@@ -10870,3 +17346,31 @@ var result = run(process.argv.slice(2));
 process.stdout.write(result.out);
 process.stderr.write(result.err);
 process.exitCode = result.code;
+/*! Bundled license information:
+
+immutable/dist/immutable.es.js:
+  (**
+   * @license
+   * MIT License
+   * 
+   * Copyright (c) 2014-present, Lee Byron and other contributors.
+   * 
+   * Permission is hereby granted, free of charge, to any person obtaining a copy
+   * of this software and associated documentation files (the "Software"), to deal
+   * in the Software without restriction, including without limitation the rights
+   * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   * copies of the Software, and to permit persons to whom the Software is
+   * furnished to do so, subject to the following conditions:
+   * 
+   * The above copyright notice and this permission notice shall be included in all
+   * copies or substantial portions of the Software.
+   * 
+   * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   * SOFTWARE.
+   *)
+*/

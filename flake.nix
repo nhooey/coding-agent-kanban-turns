@@ -84,8 +84,9 @@
           # skill's wrapper runs kanban.js with.
           nodejsSlim = pkgs."nodejs-slim_${lib.versions.major nodejs.version}";
 
-          # plugin/'s npm dependencies (the YAML parser and the
-          # persistent collections the fold holds its board in, and for
+          # plugin/'s npm dependencies (the YAML parser, the persistent
+          # collections the fold holds its board in and the HTML tokenizer
+          # the adapter reads reports with, and for
           # development TypeScript, Node's types, Jest's expect, fast-check,
           # for the property tests, ajv, which checks the protocol's
           # spec against its schema, and dependency-cruiser, with swc as
@@ -101,18 +102,24 @@
             inherit nodejs;
           };
 
-          # The libraries the plugin runs, the YAML parser and the
-          # persistent collections, each bundled into one ES module file
-          # with its licence beside it, for plugin/vendor/<library>/: the
+          # The libraries the plugin runs, the YAML parser, the persistent
+          # collections and the HTML tokenizer, each bundled into one ES
+          # module file with its licences beside it, for
+          # plugin/vendor/<library>/: the
           # engine loads a hooks module's `claude-code` import and the
           # plugin's own files, as plugin-authoring's reference says, so
           # each library goes in as a file of the plugin's. plugin/vendor/
           # commits them, for the marketplace install, the build and the
           # checks alike, and checks.vendor holds the committed files to
           # these. A bundle that names node_modules' store path fails to
-          # build: it would keep node_modules in the plugin's closure.
+          # build: it would keep node_modules in the plugin's closure. So
+          # does one holding a package, by esbuild's metafile read by jq,
+          # whose licence isn't beside it.
           pluginVendor = pkgs.runCommand "coding-agent-kanban-turns-vendor" {
-            nativeBuildInputs = [ pkgs.esbuild ];
+            nativeBuildInputs = [
+              pkgs.esbuild
+              pkgs.jq
+            ];
             nodeModules = "${pluginNodeModules}/node_modules";
             disallowedReferences = [ pluginNodeModules ];
           } (builtins.readFile ./nix/scripts/vendor/bundle.sh);
@@ -129,7 +136,7 @@
           # with no node_modules: the derived skill's script where Node is
           # on the path. Built from cli/, src/, types/ and vendor/ alone,
           # with the defaults file inlined, since it runs with no plugin
-          # folder beside it, and the licence of each library it bundles in
+          # folder beside it, and the licences of each library it bundles in
           # share/licenses/, read from esbuild's metafile by jq. It names no
           # store path, so it runs anywhere.
           kanbanJs = pkgs.runCommand "coding-agent-kanban-turns-kanban-js" {

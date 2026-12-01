@@ -2,9 +2,14 @@
 # those of vendor/'s bundled libraries the core it reaches imports, into one
 # ES module, $out/bin/kanban.js, that runs under Node 20 or later with no
 # node_modules: what the derived skill runs where Node is on the path.
-# The licence of each library the bundle holds goes beside it, in
-# share/licenses/<library>/, read from esbuild's account of the files it
-# bundled, so a library only the plugin's hooks reach brings no licence.
+# The licences of each library the bundle holds go beside it, in
+# share/licenses/<library>/, its own as LICENSE and those of the further
+# packages its vendor/ bundle holds as LICENSE-<package>, read from
+# esbuild's account of the files it bundled, so a library only the
+# plugin's hooks reach brings no licence. A library the bundle holds with
+# no LICENSE in its vendor/ folder fails the build; that the folder holds
+# a LICENSE-<package> for each further package its bundle holds is the
+# vendor bundle step's check, which checks.vendor holds vendor/ to.
 #
 # $src is plugin/'s cli/, src/, types/ and vendor/. The plugin's defaults
 # file goes in as BUNDLED_DEFAULTS, $bundledDefaults being its text as a
@@ -29,6 +34,10 @@ chmod +x "$out/bin/kanban.js"
 jq --raw-output '.inputs | keys[] | select(startswith("vendor/")) | split("/")[1]' "$TMPDIR/kanban.meta.json" |
   sort --unique |
   while IFS= read -r library; do
+    if [ ! -f "vendor/$library/LICENSE" ]; then
+      echo "cli/bundle.sh: kanban.js bundles vendor/$library/ with no LICENSE beside it" >&2
+      exit 1
+    fi
     mkdir -p "$out/share/licenses/$library"
-    cp "vendor/$library/LICENSE" "$out/share/licenses/$library/LICENSE"
+    cp "vendor/$library"/LICENSE* "$out/share/licenses/$library/"
   done
