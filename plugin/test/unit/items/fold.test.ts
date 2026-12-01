@@ -10,6 +10,7 @@ import { SPEC } from "../../../src/protocol/spec.ts";
 import type { EventOf, ItemShape, ItemWords, Json, Turn } from "../../../types/index.d.ts";
 import { plainBoard } from "../../fixtures/boards.ts";
 import { AGENT, TURNS, decision, event, task } from "../../fixtures/events.ts";
+import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
 
 const MODEL = SPEC.item;
 
@@ -636,6 +637,76 @@ describe("a preset's requires", () => {
 
     expect(boardRefused(board)).toEqual([]);
     expect(boardItems(board)[0]?.links).toEqual([{ rel: "blocked-by", to: "item:3" }]);
+  });
+});
+
+describe("the invariant that an open item owned outside the session is watched", () => {
+  const CI = { rel: "blocked-by", to: "ci:o/r/7" } as const;
+  const SHELL = { rel: "blocked-by", to: "shell:b1" } as const;
+  const outside = (...links: readonly Json[]) => task("external:ci", links.length === 0 ? {} : { links: [...links] });
+  const unlink = (link: Readonly<{ rel: string; to: string }>) =>
+    event("link", AGENT, { item: 1, args: { link: { ...link, remove: true } } });
+  const assign = (owner: string) => event("assign", AGENT, { item: 1, args: { owner } });
+
+  test("refuses a raise owned outside the session with no link a watch rule acts through, and takes one with such a link", () => {
+    expect(reasons([outside()])).toEqual(["unwatched"]);
+    expect(reasons([outside({ rel: "about", to: "ci:o/r/7" })])).toEqual(["unwatched"]);
+    expect(reasons([outside(CI)])).toEqual([]);
+    expect(itemOf([outside(CI)], 1)?.links).toEqual([CI]);
+  });
+
+  test("checks it after every other refusal, so a raise with no kind is refused as payload", () => {
+    expect(reasons([event("raise", AGENT, { args: { owner: "external:ci", summary: "The nightly build" } })])).toEqual(["payload"]);
+  });
+
+  test("refuses an assign to an owner outside the session on an item with no watched link, and takes one on an item with one", () => {
+    expect(reasons([task(), assign("external:ci")])).toEqual(["unwatched"]);
+    expect(itemOf([task(), assign("external:ci")], 1)?.owner).toBe(AGENT);
+    expect(reasons([task(AGENT, { links: [CI] }), assign("external:ci")])).toEqual([]);
+    expect(itemOf([task(AGENT, { links: [CI] }), assign("external:ci")], 1)?.owner).toBe("external:ci");
+  });
+
+  test("takes off one of two watched links, and refuses taking off the last", () => {
+    expect(reasons([outside(CI, SHELL), unlink(CI)])).toEqual([]);
+    expect(reasons([outside(CI, SHELL), unlink(CI), unlink(SHELL)])).toEqual(["unwatched"]);
+    expect(itemOf([outside(CI, SHELL), unlink(CI), unlink(SHELL)], 1)?.links).toEqual([SHELL]);
+  });
+
+  test("doesn't hold an item that stops being open, and holds it again where it's opened", () => {
+    const closed = [outside(CI), event("resolve", "user", { item: 1, args: { outcome: "done" } })];
+
+    expect(reasons(closed)).toEqual([]);
+    expect(itemOf(closed, 1)?.state).toBe("closed");
+    expect(reasons([...closed, event("reopen", "user", { item: 1 })])).toEqual([]);
+
+    const recorded = event("record", "external:gh", {
+      args: { kind: "question", owner: "external:gh", summary: "Did the deploy pass", payload: { words: "yes" } },
+    });
+
+    expect(reasons([recorded])).toEqual([]);
+    expect(reasons([recorded, event("reopen", "user", { item: 1 })])).toEqual(["unwatched"]);
+  });
+
+  test("holds a log from its first event: a raise that breaks it is refused, and the ids after it move up", () => {
+    const log = [outside(), task(), event("start", AGENT, { item: 1 })];
+
+    expect(reasons(log)).toEqual(["unwatched"]);
+    expect(itemOf(log, 1)).toMatchObject({ owner: AGENT, state: "active" });
+  });
+
+  test("reads a model with other names alike: its observer's class, its relations and its targets", () => {
+    const renamed = (links: readonly Json[]): EventOf<ItemShape> => ({
+      verb: "file",
+      by: "bot:main",
+      in: FIRST,
+      args: { kind: "chore", owner: "outsider:ci", summary: "The nightly build", links: [...links] },
+    });
+
+    expect(
+      [[], [{ rel: "concerns", to: "job:b1" }], [{ rel: "waits-on", to: "job:b1" }]].map((links) =>
+        boardRefused(fold<ItemShape>(RENAMED_ITEM, [renamed(links)])).map((each) => each.reason),
+      ),
+    ).toEqual([["unwatched"], ["unwatched"], []]);
   });
 });
 

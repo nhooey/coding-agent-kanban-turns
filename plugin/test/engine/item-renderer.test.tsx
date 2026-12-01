@@ -51,6 +51,7 @@ const SETTINGS: RenderSettings = {
       picks: "too many picks",
       cycle: "would close a cycle",
       superseded: "replaced by a question that takes other answers",
+      unwatched: "owned outside the session, with no link a report watches",
     },
     separators: { label: ": ", list: ", ", word: " " },
   },

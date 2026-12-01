@@ -263,6 +263,10 @@ labels:
     # answers: it picks otherwise, or its options aren't the question's
     # own.
     superseded: replaced by a question that takes other answers
+    # The spec's `unwatched` invariant: an open item owned outside the
+    # session with no link a report would watch, as a raise, an assign or
+    # a link taken off would leave it.
+    unwatched: owned outside the session, with no link a report watches
   # What parts the pieces of a row's words.
   separators:
     # A name from what it says: an option's name from its consequence,

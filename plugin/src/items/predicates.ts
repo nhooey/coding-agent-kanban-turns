@@ -1,12 +1,13 @@
-// The item model's predicates, which its derived fields and a session
-// event's `covers` are: each test a primitive, read over the board, the
-// item's links and their targets, and what the view knows that the log
-// doesn't: the targets' statuses, the pending events' items, the running
-// turn and the latest, and the time. Each reads the board's indexes, so a
-// predicate asked of every item scans none of them.
+// The item model's predicates, which its derived fields, a session
+// event's `covers` and its invariants are: each test a primitive, read
+// over the board, the item's links and their targets, and what the view
+// knows that the log doesn't: the targets' statuses, the pending events'
+// items, the running turn and the latest, and the time. Each reads the
+// board's indexes, so a predicate asked of every item scans none of them.
 
 import { CLOSED, CREATE, FIELD, OPEN, WATCH, classOf, effectValues, hasEffect, isSession } from "../protocol/item-model.ts";
-import { statusRule } from "../protocol/targets.ts";
+import { presetOf } from "../protocol/primitives.ts";
+import { actsThrough, statusRule } from "../protocol/targets.ts";
 import type { Category, ItemOf, ItemShape, LinkedFrom, Predicate } from "../../types/index.d.ts";
 import { itemAt, linkersOf, namingOf, touchesOf } from "./board.ts";
 import type { Board, Context, Touch } from "./board.ts";
@@ -34,6 +35,7 @@ export type Reading = Context &
 const LATEST_TURN = "latest-turn";
 const ACCEPTED = "accepted";
 const ANY_WATCH = "any";
+const LINKED = "linked";
 const SILENT = "silent";
 const RUNNING = "running";
 
@@ -82,20 +84,24 @@ const owned = (model: ItemShape, touches: readonly Touch<ItemShape>[]): readonly
   });
 
 /**
- * Whether an item has a watch, `any`, or has had no report for longer than
- * the reading allows, `silent`: since its watch's last, or since it was
- * raised or last given an owner where no report came since, whichever
- * came last; a time that's unknown is never silent.
+ * Whether an item has a watch, `any`; has a link to a target a watch rule
+ * acts through, for its preset, whether or not a report has come,
+ * `linked`; or has had no report for longer than the reading allows,
+ * `silent`: since its watch's last, or since it was raised or last given
+ * an owner where no report came since, whichever came last; a time that's
+ * unknown is never silent.
  */
-const watchHolds = (model: ItemShape, board: LBoard, id: number, value: string, reading: Reading): boolean => {
-  const touches = touchesOf(board, id);
+const watchHolds = (model: ItemShape, board: LBoard, item: ItemOf<ItemShape>, value: string, reading: Reading): boolean => {
+  const touches = touchesOf(board, item.id);
   const watches = withEffect(model, touches, WATCH);
   const latest = [...watches, ...owned(model, touches)].toSorted((one, other) => one.at - other.at).at(-1);
   const last = latest?.when;
 
   return value === ANY_WATCH
     ? watches.length > 0
-    : value === SILENT &&
+    : value === LINKED
+      ? item.links.some((link) => actsThrough(model, link.to, link.rel, presetOf(model, item)))
+      : value === SILENT &&
         last !== undefined &&
         reading.now !== undefined &&
         reading.silence !== undefined &&
@@ -174,7 +180,7 @@ const testHolds = (
                         targetCategory(model, board, link.to, reading) === predicate["target"],
                     )
                   : test === "watch"
-                    ? watchHolds(model, board, item.id, value, reading)
+                    ? watchHolds(model, board, item, value, reading)
                     : test === "pending-event"
                       ? value === ACCEPTED && reading.queued?.has(item.id) === true
                       : test === "covered-by"
@@ -190,6 +196,21 @@ export const holds = (
   reading: Reading,
 ): boolean =>
   Object.entries(predicate).every(([test, value]) => testHolds(model, board, item, predicate, test, value, reading));
+
+/** Whether an item breaks an invariant: its `of` holds of the item and its `needs` doesn't, read from the board alone. */
+const breaksOne = (model: ItemShape, board: LBoard, item: ItemOf<ItemShape>, invariant: ItemShape["invariants"][string]): boolean =>
+  holds(model, board, item, invariant.of, {}) && !holds(model, board, item, invariant.needs, {});
+
+/**
+ * The first of the model's invariants an item breaks as an event leaves
+ * it, by its name; none where it breaks none. Each invariant's predicates
+ * read the item and the log alone, as the build step holds them to, so no
+ * reading beyond the board is given. The fold refuses an event that leaves
+ * its item breaking one, so a log, folded from its first event, holds no
+ * item that does; and a card draws no control for such an event.
+ */
+export const brokenBy = (model: ItemShape, board: LBoard, item: ItemOf<ItemShape>): string | undefined =>
+  Object.entries(model.invariants).find(([, invariant]) => breaksOne(model, board, item, invariant))?.[0];
 
 /** Whether an item had an event with the effect `primitive` after the accepted event at `at`. */
 export const touchedSince = (model: ItemShape, board: LBoard, id: number, at: number, primitive: string): boolean =>

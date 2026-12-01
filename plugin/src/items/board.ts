@@ -27,7 +27,8 @@ import type { EventOf, ItemOf, ItemShape, ItemWords, Link, Resolution } from "..
  * close a cycle of a relation that holds none; and `superseded`, the
  * person's event on a superseded question whose head takes other answers,
  * picking otherwise or with options that aren't letter for letter and word
- * for word its own, with the head's id.
+ * for word its own, with the head's id; and, by its name, an invariant of
+ * the model's the event would leave its item breaking.
  */
 export type Reason =
   | "verb"
@@ -40,7 +41,11 @@ export type Reason =
   | "option"
   | "picks"
   | "cycle"
-  | "superseded";
+  | "superseded"
+  | Invariant;
+
+/** An invariant of the spec's item model, by its name, which the fold refuses an event that breaks it as. */
+export type Invariant = Extract<keyof SpecItem["invariants"], string>;
 
 /** An event the fold accepted: the item it acted on, the one it created among them, and every item it named or changed. */
 export type Accepted<M extends ItemShape = SpecItem> = Readonly<{

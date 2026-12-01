@@ -49,6 +49,7 @@ export const SETTINGS_SHAPE: Shape = {
       picks: "string",
       cycle: "string",
       superseded: "string",
+      unwatched: "string",
     },
     separators: { label: "string", list: "string", word: "string" },
   },

@@ -610,6 +610,35 @@ describe("the build step's item section", () => {
     ]);
   });
 
+  test("holds the spec's one invariant: an open item owned outside the session has a link a watch rule acts through", () => {
+    expect(item.invariants).toEqual({ unwatched: { of: { category: "open", owner: "external" }, needs: { watch: "linked" } } });
+  });
+
+  test("refuses an invariant naming what the section doesn't define, or testing more than the item and the log", () => {
+    expect(
+      problemsWith({
+        ...item,
+        invariants: {
+          unwatched: { of: { category: "open", owner: "robot" }, needs: { watch: "silent" } },
+          fresh: { of: { "raised-in": "latest-turn", ready: true }, needs: { "any-link": "about", target: "open" } },
+        },
+      }),
+    ).toEqual([
+      inSpec("the invariant unwatched's of names the actor robot, which the item section doesn't define"),
+      inSpec('the invariant unwatched\'s needs tests watch: "silent", which reads more than the item and the log'),
+      inSpec('the invariant fresh\'s of tests raised-in: "latest-turn", which reads more than the item and the log'),
+      inSpec("the invariant fresh's of tests ready: true, which reads more than the item and the log"),
+      inSpec('the invariant fresh\'s needs tests any-link: "about", which reads more than the item and the log'),
+      inSpec('the invariant fresh\'s needs tests target: "open", which reads more than the item and the log'),
+    ]);
+  });
+
+  test("the schema refuses an invariant without both its predicates", () => {
+    expect(problemsWith({ ...item, invariants: { unwatched: { of: { category: "open" } } } })).toEqual([
+      inSpec("/item/invariants/unwatched must have required property 'needs'"),
+    ]);
+  });
+
   test("refuses a linked-from test naming a relation or an actor the section doesn't define", () => {
     expect(
       problemsWith({

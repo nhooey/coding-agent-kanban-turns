@@ -1,0 +1,71 @@
+title: >-
+  An open item owned outside the session always has a link a report would
+  watch: a raise with none, an assign outside the session of an item with
+  none, and taking off the last such link are each refused as unwatched,
+  and the events around them stand
+example: false
+turns:
+  - id: f0000001
+    prompt: Wait on the nightly build.
+    events:
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: "external:ci", summary: The nightly build }
+        evidence: call-1
+      - verb: raise
+        by: agent:main
+        args:
+          kind: task
+          owner: "external:ci"
+          summary: The nightly build
+          links: [{ rel: blocked-by, to: "ci:o/r/7" }, { rel: blocked-by, to: "shell:b1" }]
+        evidence: call-2
+      - verb: raise
+        by: agent:main
+        args: { kind: task, owner: agent:main, summary: Tag the release }
+        evidence: call-3
+      - verb: assign
+        by: agent:main
+        item: 2
+        args: { owner: "external:release" }
+        evidence: call-4
+      - verb: link
+        by: agent:main
+        item: 1
+        args: { link: { rel: blocked-by, to: "ci:o/r/7", remove: true } }
+        evidence: call-5
+      - verb: link
+        by: agent:main
+        item: 1
+        args: { link: { rel: blocked-by, to: "shell:b1", remove: true } }
+        evidence: call-6
+    replies:
+      - text: "\
+          The build is watched.\n"
+        lint: []
+        turn-end-lints: false
+expect:
+  open: []
+  outstanding: []
+  counts: ""
+  items:
+    - id: 1
+      kind: task
+      summary: The nightly build
+      raised-by: agent:main
+      raised-in: f0000001
+      owner: "external:ci"
+      state: open
+      links: [{ rel: blocked-by, to: "shell:b1" }]
+    - id: 2
+      kind: task
+      summary: Tag the release
+      raised-by: agent:main
+      raised-in: f0000001
+      owner: agent:main
+      state: open
+      links: []
+  refused:
+    - { in: f0000001, verb: raise, reason: unwatched }
+    - { in: f0000001, verb: assign, item: 2, reason: unwatched }
+    - { in: f0000001, verb: link, item: 1, reason: unwatched }

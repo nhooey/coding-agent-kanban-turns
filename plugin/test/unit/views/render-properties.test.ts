@@ -29,6 +29,7 @@ import {
 } from "../../../src/items/draft-references.ts";
 import type { TakenBack } from "../../../src/items/draft-references.ts";
 import { fold, step } from "../../../src/items/fold.ts";
+import { brokenBy } from "../../../src/items/predicates.ts";
 import { answerReadingOf, lettersOf } from "../../../src/items/shapes.ts";
 import { isObject } from "../../../src/json/fields.ts";
 import type { Fields } from "../../../src/json/fields.ts";
@@ -826,10 +827,11 @@ describe("the renderer's invariants", () => {
         );
       });
 
-      test("a closed item offers reopen alone", () => {
+      test("a closed item offers reopen alone, and nothing where the item it opens would break an invariant", () => {
         const reopen = Object.entries(model.controls).find(([, control]) =>
           model.events[control.event]?.from?.every((state) => model.states[state]?.category === "closed"),
         );
+        const to = model.events[reopen?.[1].event ?? ""]?.to ?? "";
 
         fc.assert(
           fc.property(viewArb(model, settings), (view) => {
@@ -840,7 +842,9 @@ describe("the renderer's invariants", () => {
               .every((item) =>
                 isDeepStrictEqual(
                   render(item, "card", scene).controls.map((target) => partOf(target, item.id)),
-                  [`${CONTROL}.${reopen?.[0] ?? ""}`],
+                  brokenBy(model, view.board, { ...item, state: to } as Item) === undefined
+                    ? [`${CONTROL}.${reopen?.[0] ?? ""}`]
+                    : [],
                 ),
               );
           }),

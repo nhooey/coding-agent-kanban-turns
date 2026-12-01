@@ -1155,6 +1155,42 @@ const derivedProblems = (item: ItemShape): readonly string[] => [
   ...derivedCycleProblems(item),
 ];
 
+/**
+ * The tests an invariant's predicates may make, each with the values it
+ * may take where it's held to some: those that read the item and the log
+ * alone, so the fold judges an event alike wherever it's folded, never the
+ * time, a status, the draft or the turn.
+ */
+const INVARIANT_TESTS: Readonly<Record<string, readonly string[] | undefined>> = {
+  state: undefined,
+  category: undefined,
+  "raised-by": undefined,
+  owner: undefined,
+  watch: ["any", "linked"],
+};
+
+/** Each name an invariant's predicates give that the section doesn't define, and each test one makes that reads more than the item and the log. */
+export const invariantProblems = (item: ItemShape): readonly string[] =>
+  Object.entries(item.invariants).flatMap(([name, invariant]) =>
+    (["of", "needs"] as const).flatMap((part) => {
+      const where = `the invariant ${name}'s ${part}`;
+      const predicate = invariant[part];
+
+      return [
+        ...predicateProblems(item, where, predicate),
+        ...Object.entries(predicate)
+          .filter(([test, value]) => {
+            const values = INVARIANT_TESTS[test];
+
+            return (
+              !Object.hasOwn(INVARIANT_TESTS, test) || (values !== undefined && !(typeof value === "string" && values.includes(value)))
+            );
+          })
+          .map(([test, value]) => `${where} tests ${test}: ${JSON.stringify(value)}, which reads more than the item and the log`),
+      ];
+    }),
+  );
+
 /** Each field the primitives read by name that the item's fields lack, or give another type. */
 const fieldProblems = (item: ItemShape): readonly string[] =>
   Object.entries(PRIMITIVE_FIELDS).flatMap(([field, type]) => {
@@ -1422,6 +1458,7 @@ export const itemProblems = (spec: SpecShape): readonly string[] => [
   ...relationProblems(spec.item),
   ...wordsProblems(spec.item),
   ...derivedProblems(spec.item),
+  ...invariantProblems(spec.item),
   ...facetProblems(spec.item),
   ...controlProblems(spec),
   ...transitionProblems(spec.item),

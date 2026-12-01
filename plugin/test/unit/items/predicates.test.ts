@@ -4,10 +4,10 @@ import { expect } from "expect";
 import { itemAt } from "../../../src/items/board.ts";
 import type { Board, Entry } from "../../../src/items/board.ts";
 import { fold } from "../../../src/items/fold.ts";
-import { categoryOf, holds, touchedSince } from "../../../src/items/predicates.ts";
+import { brokenBy, categoryOf, holds, touchedSince } from "../../../src/items/predicates.ts";
 import type { Reading } from "../../../src/items/predicates.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
-import type { ItemShape, Predicate } from "../../../types/index.d.ts";
+import type { ItemOf, ItemShape, Predicate } from "../../../types/index.d.ts";
 import { AGENT, TURNS, event, task } from "../../fixtures/events.ts";
 
 const MODEL: ItemShape = SPEC.item;
@@ -102,6 +102,40 @@ describe("holds", () => {
       true,
       false,
     ]);
+  });
+});
+
+describe("watch: linked", () => {
+  test("holds of an item with a link a watch rule acts through, for its preset, whether or not a report came", () => {
+    const board = fold<ItemShape>(MODEL, [
+      task(AGENT, { links: [{ rel: "about", to: "github:o/r#1" }] }),
+      event("raise", AGENT, { args: { preset: "review", summary: "Review it", owner: "user", links: [{ rel: "about", to: "github:o/r#1" }] } }),
+    ]);
+
+    expect([of(2, { watch: "linked" }), of(1, { watch: "linked" }), of(1, { watch: "linked" }, {}, board), of(2, { watch: "linked" }, {}, board)]).toEqual([
+      true,
+      false,
+      false,
+      true,
+    ]);
+    expect(of(2, { watch: "any" })).toBe(false);
+  });
+});
+
+describe("brokenBy", () => {
+  const unheld: ItemShape = { ...MODEL, invariants: {} };
+  const board = fold<ItemShape>(unheld, [task("external:ci"), task("external:ci", { links: [{ rel: "blocked-by", to: "ci:o/r/7" }] }), task()]);
+  const at = (id: number): ItemOf<ItemShape> => itemAt(board, id) as ItemOf<ItemShape>;
+
+  test("names the invariant an item breaks as an event leaves it, none where it breaks none", () => {
+    expect([
+      brokenBy(MODEL, board, at(1)),
+      brokenBy(MODEL, board, at(2)),
+      brokenBy(MODEL, board, { ...at(3), owner: "external:ci" }),
+      brokenBy(MODEL, board, { ...at(2), links: [] }),
+      brokenBy(MODEL, board, { ...at(2), state: "closed", links: [] }),
+      brokenBy(MODEL, board, at(3)),
+    ]).toEqual(["unwatched", undefined, "unwatched", "unwatched", undefined, undefined]);
   });
 });
 

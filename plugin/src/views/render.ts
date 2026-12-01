@@ -7,7 +7,8 @@
 // the kind its glyph, or its preset's; the owner the word after the
 // summary. A card's controls come from the transition table: one row for
 // each of the model's controls whose event the person may fire on the item,
-// as the fold's guards say of the item as the log has it, each laid out by
+// as the fold's guards and the model's invariants say of the item as the
+// log has it, each laid out by
 // the one function, `controlRow`, that takes a control, its mark and the
 // blank after it, and nothing of the item. What's special is looked up by
 // the model's `special` names in `SPECIAL`, and nothing else branches on
@@ -23,7 +24,7 @@ import type { View } from "../items/derived.ts";
 import { step } from "../items/fold.ts";
 import { groupedBy } from "../items/grouped.ts";
 import { itemOfTarget, itemTarget } from "../items/links.ts";
-import { categoryOf } from "../items/predicates.ts";
+import { brokenBy, categoryOf } from "../items/predicates.ts";
 import { FIELD_TYPE, fieldOfType } from "../protocol/primitives.ts";
 import { statusOf } from "../items/statuses.ts";
 import {
@@ -383,13 +384,29 @@ const outcomeOf = (model: L, verb: string, args: Readonly<Record<string, Json>>)
   return typeof outcome === "string" ? outcome : undefined;
 };
 
+/** The item as the event `verb` with `args` would leave it, for the invariants: moved into its rule's state, and each field its rule sets from `args` set. */
+const leftBy = (model: L, item: LItem, verb: string, args: Readonly<Record<string, Json>>): LItem => {
+  const rule = model.events[verb];
+
+  return {
+    ...item,
+    ...(rule?.to === undefined ? {} : { state: rule.to }),
+    ...Object.fromEntries(
+      (rule === undefined ? [] : effectValues(rule, "set")).flatMap((name) => (Object.hasOwn(args, name) ? [[name, args[name]]] : [])),
+    ),
+  } as LItem;
+};
+
 /**
  * Whether the person may fire the event `verb` with `args` on the item, as
  * the fold's guards say: the verb fires from the item's state on its kind,
  * a role the person holds on it lets them, its conditions hold, and the
- * outcome it closes the item with is one the item's kind has.
+ * outcome it closes the item with is one the item's kind has; and, as the
+ * fold's last check says, the item it leaves breaks none of the model's
+ * invariants.
  */
-const personMayFire = (model: L, item: LItem, verb: string, args: Readonly<Record<string, Json>>): boolean => {
+const personMayFire = (seen: Seen, verb: string, args: Readonly<Record<string, Json>>): boolean => {
+  const { model, item } = seen;
   const outcome = outcomeOf(model, verb, args);
 
   return (
@@ -402,7 +419,8 @@ const personMayFire = (model: L, item: LItem, verb: string, args: Readonly<Recor
       hasDefault: item.response?.default !== undefined,
       ...(outcome === undefined ? {} : { outcome }),
     }) === undefined &&
-    (outcome === undefined || (model.kinds[item.kind]?.outcomes ?? []).includes(outcome))
+    (outcome === undefined || (model.kinds[item.kind]?.outcomes ?? []).includes(outcome)) &&
+    brokenBy(model, seen.view.board, leftBy(model, item, verb, args)) === undefined
   );
 };
 
@@ -483,7 +501,7 @@ const controlsOf = (seen: Seen): readonly Marked[] =>
     const label = labelOf(seen.view.settings, name);
     const queued = seen.pending.filter(({ event }) => gives(event, control.event, args));
 
-    return drawnOn(control, seen.item.kind) && personMayFire(seen.model, seen.item, control.event, args)
+    return drawnOn(control, seen.item.kind) && personMayFire(seen, control.event, args)
       ? [
           {
             control: {
@@ -530,7 +548,7 @@ const optionUnder = (option: ResponseOption): readonly Under[] => [
 const answerFor = (seen: Seen): AnswerRule | undefined => {
   const rule = answerRuleOf(seen.model);
 
-  return rule !== undefined && personMayFire(seen.model, seen.item, rule.verb, { [rule.outcomeArg]: rule.outcome })
+  return rule !== undefined && personMayFire(seen, rule.verb, { [rule.outcomeArg]: rule.outcome })
     ? rule
     : undefined;
 };

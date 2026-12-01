@@ -224,6 +224,9 @@ export const RENAMED_ITEM = {
       "linked-from": { rel: "waits-on", owner: "bot", category: "open" },
     },
   },
+  invariants: {
+    unwatched: { of: { category: "open", owner: "outsider" }, needs: { watch: "linked" } },
+  },
   facets: {
     owner: { of: "owner", by: "class", values: ["human", "bot", "outsider"] },
     state: { of: "state" },

@@ -213,7 +213,7 @@ definitions:
       raised-in: { enum: [latest-turn] }
       any-link: { $ref: "#/definitions/item-name" }
       target: { $ref: "#/definitions/category" }
-      watch: { enum: [any, silent] }
+      watch: { enum: [any, linked, silent] }
       pending-event: { enum: [accepted] }
       covered-by: { $ref: "#/definitions/item-name" }
       turn: { enum: [running] }
@@ -442,6 +442,7 @@ properties:
         relations,
         targets,
         derived,
+        invariants,
         facets,
         controls,
         special,
@@ -516,6 +517,18 @@ properties:
         type: object
         propertyNames: { $ref: "#/definitions/item-name" }
         additionalProperties: { $ref: "#/definitions/predicate" }
+      # Each invariant: the items it's of, and what holds of each; the
+      # loader holds both to the tests that read the item and the log.
+      invariants:
+        type: object
+        propertyNames: { $ref: "#/definitions/item-name" }
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required: [of, needs]
+          properties:
+            of: { $ref: "#/definitions/predicate" }
+            needs: { $ref: "#/definitions/predicate" }
       facets:
         type: object
         propertyNames: { $ref: "#/definitions/item-name" }

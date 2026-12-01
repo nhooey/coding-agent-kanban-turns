@@ -125,7 +125,7 @@ describe("watched and stale", () => {
       events: { ...MODEL.events, observe: { ...MODEL.events.observe, by: ["any"] } },
     };
     const log = [
-      task("external:ci"),
+      task("external:ci", { links: [{ rel: "blocked-by", to: "ci:o/r/7" }] }),
       event("observe", "external:ci", { item: 1, evidence: "poll", at: "2026-11-28T10:00:00Z" }),
     ];
     const at = (iso: string): View => ({ now: Date.parse(iso), silence: 60 * 60 * 1000 });

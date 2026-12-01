@@ -7,7 +7,7 @@ import fc from "fast-check";
 import type { Entry } from "../../src/items/board.ts";
 import { FIELD_TYPE, fieldOfType } from "../../src/protocol/primitives.ts";
 import type { Event } from "../../src/protocol/item-model.ts";
-import { RECORD, formParts, targetOf } from "../../src/protocol/targets.ts";
+import { RECORD, actsThrough, formParts, targetOf } from "../../src/protocol/targets.ts";
 import type { EventOf, ItemShape, ItemWords, Json } from "../../types/index.d.ts";
 
 /** The turns a random log's events are in, in log order. */
@@ -54,6 +54,14 @@ const entityLinkArb = (model: ItemShape): fc.Arbitrary<Json> =>
     ),
     to: fc.constantFrom(...sampleTargets(model)),
   });
+
+/** The links a watch rule acts through for an item of no preset, as an item owned outside the session needs: each relation and sample target of the model's. */
+export const watchedLinksOf = (model: ItemShape): readonly Json[] =>
+  sampleTargets(model).flatMap((to) =>
+    Object.keys(model.relations)
+      .filter((rel) => actsThrough(model, to, rel, undefined))
+      .map((rel): Json => ({ rel, to })),
+  );
 
 /** The actors of a model: the person, and two of each other class, by id. */
 export const actorsOf = (model: ItemShape): readonly string[] =>
@@ -107,7 +115,10 @@ const responseArb: fc.Arbitrary<Json> = fc.record(
  * The fields a creating event may give: mostly a kind or a preset and an
  * owner, as a raise needs, a preset's with a link to an entity most times,
  * as a preset that requires one takes; and now and then any of them, so
- * some raises lack one. The preset and links fields go by the names the
+ * some raises lack one. A kind's raise owned outside the session with no
+ * links, as the first of them gives, takes the model's first watched link,
+ * as the model's invariant needs, with no draw of its own, so a seeded
+ * sample stays as it was. The preset and links fields go by the names the
  * model gives their types.
  */
 const fieldsArb = (model: ItemShape): fc.Arbitrary<Readonly<Record<string, Json>>> => {
@@ -126,9 +137,16 @@ const fieldsArb = (model: ItemShape): fc.Arbitrary<Readonly<Record<string, Json>
     { requiredKeys: [] },
   );
 
+  const watched = watchedLinksOf(model).slice(0, 1);
+
   return fc
     .oneof(
-      { weight: 3, arbitrary: fc.record({ kind, owner, summary }) },
+      {
+        weight: 3,
+        arbitrary: fc
+          .record({ kind, owner, summary })
+          .map((fields) => (fields.owner.split(":")[0] === model.observer ? { ...fields, [linksField]: watched } : fields)),
+      },
       {
         weight: 3,
         arbitrary: fc.record(

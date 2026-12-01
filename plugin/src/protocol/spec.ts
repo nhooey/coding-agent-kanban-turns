@@ -919,6 +919,17 @@ export const SPEC = {
         }
       }
     },
+    "invariants": {
+      "unwatched": {
+        "of": {
+          "category": "open",
+          "owner": "external"
+        },
+        "needs": {
+          "watch": "linked"
+        }
+      }
+    },
     "facets": {
       "owner": {
         "of": "owner",

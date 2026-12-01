@@ -1362,7 +1362,9 @@ describe("stale", () => {
 
   test("an item another actor owns is never stale, nor one whose times are unknown", () => {
     const own = event("raise", AGENT, { at: RAISED, args: { kind: "task", owner: AGENT, summary: "Mine" } });
-    const untimed = event("raise", AGENT, { args: { kind: "task", owner: "external:github", summary: "CI" } });
+    const untimed = event("raise", AGENT, {
+      args: { kind: "task", owner: "external:github", summary: "CI", links: [{ rel: "blocked-by", to: "ci:o/r/7" }] },
+    });
 
     expect(staleOf([own], minutes(600))).toBe(false);
     expect(staleOf([untimed], minutes(600))).toBe(false);

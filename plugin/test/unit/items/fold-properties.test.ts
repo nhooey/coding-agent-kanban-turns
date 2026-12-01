@@ -21,6 +21,7 @@ import {
 } from "../../../src/items/board.ts";
 import type { Board, Entry, Refusal } from "../../../src/items/board.ts";
 import { rolesOf } from "../../../src/items/actors.ts";
+import { brokenBy } from "../../../src/items/predicates.ts";
 import { ARG, FIELD_TYPE, fieldOfType } from "../../../src/protocol/primitives.ts";
 import { answerFault } from "../../../src/items/shapes.ts";
 import { headOf } from "../../../src/items/links.ts";
@@ -139,6 +140,30 @@ describe("the fold's invariants", () => {
           ),
           RUNS,
         );
+      });
+
+      test("1a. no item on the board breaks one of the model's invariants, whoever's events, the tool's actor's among them, built it", () => {
+        const agent = model.actors.find((actor) => actor !== model.person && actor !== model.observer) ?? "";
+        const byTool = logArb(model).map((log) =>
+          log.map((entry) => ("verb" in entry && classOf(entry.by) !== model.person ? { ...entry, by: `${agent}:main` } : entry)),
+        );
+        const unbroken = (log: readonly Entry<ItemShape>[]): boolean => {
+          const board = fold(model, log);
+
+          return boardItems(board).every((item) => brokenBy(model, board, item) === undefined);
+        };
+
+        fc.assert(fc.property(logArb(model), unbroken), RUNS);
+        fc.assert(fc.property(byTool, unbroken), RUNS);
+        expect(
+          fc
+            .sample(logArb(model), { numRuns: 300, seed: 5 })
+            .some((log) =>
+              boardItems(fold(model, log)).some(
+                (item) => classOf(item.owner) === model.observer && model.states[item.state]?.category === "open",
+              ),
+            ),
+        ).toBe(true);
       });
 
       test("2. an item is closed exactly when it has a resolution", () => {

@@ -254,7 +254,9 @@ lists:
 #     unblocks;
 #     `linked-from`, some item with a link of the relation `rel` to it,
 #     its owner of the class `owner` and its state of the `category`, each
-#     where given; `watch`, a watch on a link target, `any`, or `silent`:
+#     where given; `watch`, a watch on a link target, `any`; a link to a
+#     target a watch rule acts through, for the item's preset, whether or
+#     not a report has come, `linked`; or `silent`:
 #     no report on it since its last, or since the item was raised or
 #     last given an owner where none came since, for longer than the
 #     setting `watch.stale-after-minutes` allows, a time that's unknown
@@ -264,6 +266,14 @@ lists:
 #     `unless` it had an event with that effect since; and a derived
 #     field's name, with whether it holds. No derived field reads itself
 #     through others.
+#   invariants: what holds of every item after any accepted event, by
+#     name: each item `of` holds of, `needs` holds of too. An event that
+#     would leave its item breaking one is refused, the invariant's name
+#     its reason, after every other check the fold makes of it, so a new
+#     verb is held to it with no code changed. Each predicate reads the
+#     item and the log alone, never the time, a status or the turn, so
+#     the fold judges an event alike wherever it's folded: by `state`,
+#     `category`, `raised-by`, `owner` and `watch`, `any` or `linked`.
 #   facets: what the pane's tree groups by: `of`, an item field or a
 #     derived field; `by: class`, an actor's class rather than its id;
 #     `values`, the order of its values; `order: newest-first`. The labels
@@ -572,6 +582,12 @@ item:
     blocks-agent:
       category: open
       linked-from: { rel: blocked-by, owner: agent, category: open }
+  invariants:
+    # An open item owned outside the session is closed by a report alone,
+    # so it always has a link a report would watch.
+    unwatched:
+      of: { category: open, owner: external }
+      needs: { watch: linked }
   facets:
     owner: { of: owner, by: class, values: [user, agent, external] }
     state: { of: state }

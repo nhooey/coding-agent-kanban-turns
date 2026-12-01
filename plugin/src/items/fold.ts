@@ -79,7 +79,7 @@ import type { Board, Context, Entry, Reason, StatusIndex, TurnEnd } from "./boar
 import { sameJson } from "../json/fields.ts";
 import { closesCycle, closingRelations, headOf, itemOfTarget, itemTarget } from "./links.ts";
 import type { Added } from "./links.ts";
-import { categoryOf, holds, touchedSince } from "./predicates.ts";
+import { brokenBy, categoryOf, holds, touchedSince } from "./predicates.ts";
 import { knownIn, statusIn, undoneIn, withReport } from "./statuses.ts";
 import { ARG, FIELD_TYPE, FOLD_SET, PAYLOAD, RAISED, fieldOfType, presetOf } from "../protocol/primitives.ts";
 import {
@@ -613,10 +613,12 @@ const idsOf = (...lists: readonly (readonly number[])[]): readonly number[] =>
  * An event's effects worked on its draft, its state moved and held to its
  * category, the links it added checked and the items they close closed,
  * the open items it could leave short of their preset's `requires` still
- * meeting it, and no cycle through the links it added, to its item or to
- * others: the verdict, or why it's refused. A raise's own links field
- * counts among the links it adds. The items it names are every item it
- * changed: its own, those its arguments name and those its links target.
+ * meeting it, no cycle through the links it added, to its item or to
+ * others, and its item, as the event leaves it, breaking none of the
+ * model's invariants, checked last, so every other refusal comes first:
+ * the verdict, or why it's refused. A raise's own links field counts
+ * among the links it adds. The items it names are every item it changed:
+ * its own, those its arguments name and those its links target.
  */
 const concluded = (
   model: L,
@@ -637,6 +639,11 @@ const concluded = (
     typeof done === "string" || item === undefined
       ? []
       : [...done.added.map((link) => ({ from: item.id, link })), ...done.others.filter(({ from }) => from !== item.id)];
+  const left = closed === undefined || isRefused(closed) || item === undefined ? undefined : itemAt(closed, item.id);
+  const breaks =
+    closed === undefined || isRefused(closed) || left === undefined
+      ? undefined
+      : (brokenBy(model, closed, left) as Reason | undefined);
 
   return typeof done === "string"
     ? refusal(done)
@@ -648,11 +655,13 @@ const concluded = (
           ? refusal("payload")
           : closesCycle(model, closed, added)
             ? refusal("cycle")
-            : {
-                board: closed,
-                item: item.id,
-                names: idsOf([item.id], argIds(rule, event), linkIds(done.added)),
-              };
+            : breaks !== undefined
+              ? refusal(breaks)
+              : {
+                  board: closed,
+                  item: item.id,
+                  names: idsOf([item.id], argIds(rule, event), linkIds(done.added)),
+                };
 };
 
 /**

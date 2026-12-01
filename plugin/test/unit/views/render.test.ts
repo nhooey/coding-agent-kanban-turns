@@ -183,6 +183,16 @@ describe("a task", () => {
     expect(layoutOf([yours], 1, "card").dim).toBe(false);
   });
 
+  test("closed and owned outside the session with no link a report watches: no reopen, which would leave it open and unwatched", () => {
+    const recorded = event("record", "external:gh", {
+      args: { kind: "question", owner: "external:gh", summary: "Did the deploy pass", payload: { words: "yes" } },
+    });
+    const watched = [task("external:gh", { links: [{ rel: "blocked-by", to: "ci:o/r/7" }] }), event("resolve", "user", { item: 1, args: { outcome: "done" } })];
+
+    expect(textOf([recorded], 1, "card").split("\n").slice(1)).toEqual([]);
+    expect(textOf(watched, 1, "card").split("\n").at(-1)).toBe("    🔁 Reopen");
+  });
+
   test("of the agent's, offers the person no start, which only its owner fires", () => {
     expect(textOf([task()], 1, "card")).toBe(
       ["○ ☐ #1 Run the migration · agent", "    ✅ Done", "    🚫 Skip", "    🔀 To agent", "    💬 Add a note"].join("\n"),
@@ -190,7 +200,9 @@ describe("a task", () => {
   });
 
   test("of an external actor's, names it by its own name", () => {
-    expect(textOf([task("external:github")], 1, "line")).toBe("○ ☐ #1 Run the migration · github");
+    expect(textOf([task("external:github", { links: [{ rel: "blocked-by", to: "ci:o/r/7" }] })], 1, "line")).toBe(
+      "○ ☐ #1 Run the migration · github · blocked by ci:o/r/7",
+    );
   });
 
   test("a body over several lines keeps its indent on each", () => {
@@ -1027,13 +1039,18 @@ describe("the settings a card is drawn with", () => {
       picks: true,
       cycle: true,
       superseded: true,
+      unwatched: true,
     };
     const schema = parseYaml(readFileSync(new URL("../../../spec/cases/case.schema.yaml", import.meta.url), "utf8"));
     const named = "value" in schema ? schemaReasons(schema.value) : [];
     const labels: Readonly<Record<string, string>> = renderSettingsOf(SETTINGS).labels.refusals;
 
     expect(named.length).toBeGreaterThan(0);
-    expect([...new Set([...Object.keys(reasons), ...named])].filter((reason) => (labels[reason] ?? "") === "")).toEqual([]);
+    expect(
+      [...new Set([...Object.keys(reasons), ...named, ...Object.keys(SPEC.item.invariants)])].filter(
+        (reason) => (labels[reason] ?? "") === "",
+      ),
+    ).toEqual([]);
   });
 });
 

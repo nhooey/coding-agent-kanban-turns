@@ -203,6 +203,7 @@ definitions:
   # An event the fold refused: its turn, verb and item, why, for a
   # superseded question its head, and, for a link the actor may not add,
   # its target item; no verb for the person's words that decide no event.
+  # `unwatched` is the spec's invariant of that name.
   refusal:
     type: object
     additionalProperties: false
@@ -212,7 +213,7 @@ definitions:
       verb: { type: string, minLength: 1 }
       item: { type: integer, minimum: 1 }
       reason:
-        enum: [verb, item, state, role, condition, outcome, payload, option, picks, cycle, superseded]
+        enum: [verb, item, state, role, condition, outcome, payload, option, picks, cycle, superseded, unwatched]
       head: { type: integer, minimum: 1 }
       target: { type: integer, minimum: 1 }
   # One turn: its id, its prompt and who wrote it, the agent's responses,

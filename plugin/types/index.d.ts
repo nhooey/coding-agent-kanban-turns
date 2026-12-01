@@ -521,6 +521,8 @@ export type ItemShape = Readonly<{
   /** The link targets that are no item, by their type. */
   targets: Readonly<Record<string, TargetType>>;
   derived: Readonly<Record<string, Predicate>>;
+  /** What holds of every item after any accepted event, by name, which is the reason an event that breaks it is refused. */
+  invariants: Readonly<Record<string, Readonly<{ of: Predicate; needs: Predicate }>>>;
   facets: Readonly<
     Record<string, Readonly<{ of: string; by?: string; values?: readonly string[]; order?: string }>>
   >;
@@ -779,6 +781,7 @@ export type Settings = Readonly<{
       picks: string;
       cycle: string;
       superseded: string;
+      unwatched: string;
     }>;
     separators: Readonly<{ label: string; list: string; word: string }>;
   }>;
