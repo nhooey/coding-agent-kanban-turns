@@ -4,7 +4,7 @@ state: approved
 kind: implementation
 part-of: items-events-views
 needs: [item-tool-declares-events, reply-refers-to-items]
-touches: [plugin/cli/, plugin/tools/skill/render.ts, plugin/tools/skill/build.ts, plugin/src/transcript/claude-code.ts, plugin/spec/fragments/, plugin/spec/cases/, plugin/skills/, plugin/test/unit/cli/, plugin/test/built/, README.md, AGENTS.md]
+touches: [plugin/cli/, plugin/tools/skill/render.ts, plugin/tools/skill/build.ts, plugin/src/harness/claude-code.ts, plugin/spec/fragments/, plugin/spec/cases/, plugin/skills/, plugin/test/unit/cli/, plugin/test/built/, README.md, AGENTS.md]
 ---
 
 # The derived skill teaches the item model and declares events through the CLI, built from the same spec, fragments and cases
@@ -37,6 +37,7 @@ Checks:
 
 - unit tests in `plugin/test/unit/cli/` for `item` and `board`: an accepted event, a refused one and its exit code, and the marked line the adapter reads back into the same event;
 - `plugin/test/built/` runs the built `kanban.js` on every golden case;
+- the fold's golden cases run through the CLI's `item` subcommand, each case's events declared as `kanban item` calls, giving the same board and refusals as the fold;
 - a test that the rendered `SKILL.md` names no list and no retired command, and teaches every verb and kind the spec holds;
 - `nix flake check` builds the plugin with the skill, and finds the committed skill the same as the flake's;
 - in a session with the skill and no plugin hooks, an item declared through `kanban item` is on `kanban board`, and an answer typed as `12.B` closes it.
