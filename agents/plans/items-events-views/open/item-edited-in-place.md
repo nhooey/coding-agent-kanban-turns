@@ -1,0 +1,56 @@
+---
+title: The agent edits an item in place with an `edit` event, the item keeping its id and state, and a letter never naming two options
+state: proposed
+kind: implementation
+part-of: items-events-views
+needs: [item-tool-declares-events]
+touches: [plugin/spec/kanban.yaml, plugin/spec/kanban.schema.yaml, plugin/spec/fragments/tool.md, plugin/spec/cases/, plugin/src/items/, plugin/src/protocol/, plugin/defaults/config.yaml, plugin/test/unit/items/, plugin/test/unit/protocol/, plugin/test/engine/tools.test.tsx, README.md]
+---
+
+# The agent edits an item in place with an `edit` event, the item keeping its id and state, and a letter never naming two options
+
+An item whose words are wrong, a summary that misleads, a body missing a fact, an option that should read otherwise, is still the same item.
+Raising it again closes it as superseded and gives the person a second id for one question.
+An `edit` changes the item's words under the id it has.
+
+- **One event, for every kind.**
+  The spec's `events` holds `edit`, from `open` and `active`, with no `to`: the item's state, owner, links and id stay.
+  Its arguments are a `summary`, a `body` and, on a question, the `options` of its response, each optional, at least one given.
+  The event names its item by its id, as every event of [the item tool](item-tool-declares-events.md) does.
+- **Only the raiser.**
+  `by` is the raiser, an agent.
+  The person changes no item's words, and no agent edits an item another raised.
+- **What the fold does.**
+  Each argument given replaces the item's field, by the `set` effect, and the options given replace the response's options, in their order.
+  An edit that leaves every field as it was is refused, so each accepted `edit` is a change.
+- **A letter names one option for the item's whole life.**
+  An option is its letter and its words, all it's drawn with.
+  An `edit` may add an option under a letter the item never had, take an option away, and put the options in another order.
+  An option whose words change takes a letter the item never had, and the fold refuses an `edit` that gives a letter the item has had to other words.
+  The response holds the letters it has retired, `retired`, beside its options.
+- **A draft answer naming a changed option is refused.**
+  An answer that picks a retired letter is refused by the rule `edited`, drawn `edited since` by the setting `labels.refusals.edited`, where a letter the item never had is `no such option`.
+  The rule is the fold's and reads the item alone, so it holds for a pick queued before the edit, one typed after it and one pressed on an option drawn before it, with no memory of when a draft's line was written, and the live fold and the log's agree.
+  The card draws the reason under the item, as it does [every refusal of the draft's answer](../closed/item-renderer-densities.md), and the item's own card shows the option under its letter to pick.
+- **An edit in a reassess turn keeps the item.**
+  `edit` has the `keep` effect beside its `set` effects, so an item edited in the turn of a `reassess` that covers it is out of `reassessing` and isn't withdrawn at the turn's end, as [the reassess](reassess-holds-items-until-done.md) reads that effect and no verb's name.
+- **What the person sees.**
+  Every view draws an item from the fold, so the pane and each reply that refers to the item show its words as edited, under the same id and with the controls its state gives.
+  A queued pick of an option the edit left as it was stays queued.
+- **The tool's result and the instructions.**
+  An accepted `edit` is in the tool's result as the item's line, as every accepted event is, and a refused one names its rule.
+  `plugin/spec/fragments/tool.md` says when to edit and when to raise again: an `edit` corrects the words of the same question or task, and a `raise` that supersedes replaces it with another.
+
+Checks:
+
+- unit tests in `plugin/test/unit/items/` for `step` on an `edit`:
+  - a summary, a body and the options each changed, alone and together, the id, state, owner and links kept;
+  - an edit by an agent that didn't raise the item, by the person, on a closed item, of a task's options, and one that changes nothing, each refused by its rule;
+  - an option's words changed under its old letter refused, under a letter the item never had accepted, and a retired letter given again refused;
+- unit tests that an answer naming a retired letter is refused by `edited`, one naming a letter the item never had by `option`, and one naming an option the edit left alone accepted;
+- a property test over random runs of `raise`, `edit` and answers that no letter of an item ever names two options, and that an answer is accepted only where its letters name options the item holds;
+- a property test that the queued marks and the projected items equal the fold of the log with the draft's events after it, over runs that hold an `edit` between a pick and Submit;
+- a golden case in `plugin/spec/cases/` of an item edited, a queued pick refused and the pick made again;
+- a unit test that an item edited in a reassess turn is open after the turn's end, and one left alone is withdrawn;
+- engine tests in `plugin/test/engine/tools.test.tsx` that edit an item and read its line with the same id from the result, and send an edit that reuses a letter and read the refusal;
+- a unit test in `plugin/test/unit/protocol/` that the tool's schema holds `edit` and its arguments from the spec, and from the fixture spec with other names.
