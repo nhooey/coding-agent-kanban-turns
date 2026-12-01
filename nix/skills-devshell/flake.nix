@@ -21,10 +21,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # The same coding-agent-skills revision the combination takes, for the
-    # one addition below.
-    coding-agent-skills.follows = "skillspkgs-combinations/coding-agent-skills";
-
     # find-implicit-models, newer than the combination's pin of this
     # repository.
     software-design-skills = {
@@ -48,12 +44,6 @@
       name = "coding-agent-kanban-turns-devshell";
       sources = [
         { source = inputs.skillspkgs-combinations.combinations.claude-code-tools; }
-        # The kanban turn-response skill, whose rules this plugin renders and
-        # shares (see AGENTS.md); no other Claude Code tool uses it.
-        {
-          source = inputs.coding-agent-skills;
-          skills = [ "coding-agent-kanban-turn-responses" ];
-        }
         # Finds the implicit models in the plugin's code; not in the family's
         # combination.
         {

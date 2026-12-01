@@ -715,10 +715,6 @@
     "root": {
       "inputs": {
         "agent-skill-flake": "agent-skill-flake",
-        "coding-agent-skills": [
-          "skillspkgs-combinations",
-          "coding-agent-skills"
-        ],
         "nixpkgs": "nixpkgs",
         "skillspkgs-combinations": "skillspkgs-combinations",
         "software-design-skills": "software-design-skills_2",
