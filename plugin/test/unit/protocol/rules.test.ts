@@ -13,7 +13,7 @@ import {
   TURN_ID,
   TURN_ID_CHAR,
   TURN_ID_PREFIX,
-  classOf,
+  characterClassOf,
   inClass,
   isLineOf,
   isOptionLetter,
@@ -78,14 +78,14 @@ describe("isOptionLetter", () => {
   });
 });
 
-describe("classOf", () => {
+describe("characterClassOf", () => {
   test("holds each character, a minus, caret, bracket or backslash among them, and nothing more", () => {
     const chars = "a-c^]\\";
-    const pattern = new RegExp(`^${classOf(chars)}+$`, "u");
+    const pattern = new RegExp(`^${characterClassOf(chars)}+$`, "u");
 
     expect(pattern.test(chars)).toBe(true);
     expect(pattern.test("b")).toBe(false);
-    expect(new RegExp(`^${classOf("₀-")}$`).test("-")).toBe(true);
+    expect(new RegExp(`^${characterClassOf("₀-")}$`).test("-")).toBe(true);
   });
 });
 

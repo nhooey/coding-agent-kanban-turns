@@ -10,10 +10,10 @@ export const inClass = (chars: string): string =>
   chars.replace(/[\\\]^-]/g, "\\$&");
 
 /** Characters as a character class, `[…]`, `u` flag or not, holds each of them and nothing more. */
-export const classOf = (chars: string): string => `[${inClass(chars)}]`;
+export const characterClassOf = (chars: string): string => `[${inClass(chars)}]`;
 
 /** A pattern for one word of a summary, read lowercased, or of a branch name: a run of the subject's alphabet, `[0-9a-z]+`. */
-export const SUBJECT_WORD = `${classOf(SPEC.subject.alphabet)}+`;
+export const SUBJECT_WORD = `${characterClassOf(SPEC.subject.alphabet)}+`;
 
 /** The Decide list, whose items the plugin draws. */
 export const DECIDE = SPEC.lists.decide;
@@ -84,7 +84,7 @@ export const settlingWordsOf = (
 const TURN = SPEC.reference["turn-id"];
 
 /** A pattern for one character of a turn id. */
-export const TURN_ID_CHAR = classOf(TURN.alphabet);
+export const TURN_ID_CHAR = characterClassOf(TURN.alphabet);
 
 /** A pattern for a whole turn id: `[0-9a-f]{8}`. */
 export const TURN_ID = `${TURN_ID_CHAR}{${TURN.length}}`;
@@ -106,7 +106,7 @@ export const isOptionLetter = (letter: string): boolean =>
   [...letter].length === 1 && letter >= LETTERS.first && letter <= LETTERS.last;
 
 /** A pattern for one character of a 🔖 tag's subscript index. */
-export const SUBSCRIPT_CHAR = classOf(SPEC.tag.digits + SPEC.tag.minus);
+export const SUBSCRIPT_CHAR = characterClassOf(SPEC.tag.digits + SPEC.tag.minus);
 
 const SUBSCRIPT: Readonly<Record<string, string>> = {
   ...Object.fromEntries(

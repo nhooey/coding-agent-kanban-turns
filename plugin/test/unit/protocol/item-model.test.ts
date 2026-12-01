@@ -5,6 +5,7 @@ import {
   ANSWER_IN_WORDS,
   answerRuleOf,
   argOfType,
+  classOf,
   drawnOn,
   eventOfWords,
   guardRefusal,
@@ -21,6 +22,12 @@ import type { ItemWords } from "../../../types/index.d.ts";
 import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
 
 const MODEL = SPEC.item;
+
+describe("classOf", () => {
+  test("gives the part before the colon, or the whole of a bare class", () => {
+    expect([classOf("agent:main"), classOf("user")]).toEqual(["agent", "user"]);
+  });
+});
 
 describe("drawnOn", () => {
   test("draws a control on every kind, or on the kinds its `when` names alone", () => {

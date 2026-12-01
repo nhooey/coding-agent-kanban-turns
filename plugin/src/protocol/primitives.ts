@@ -49,3 +49,11 @@ export const PAYLOAD = { none: "none", answer: "answer", text: "text", link: "li
 /** The name of the model's field of `type`, the first it gives; none where it gives no field of the type. */
 export const fieldOfType = (model: ItemShape, type: string): string | undefined =>
   Object.entries(model.fields).find(([, of]) => of === type)?.[0];
+
+/** The preset an item, or a raise's arguments, name, by the model's field of the preset type; none where they name none. */
+export const presetOf = (model: ItemShape, fields: Readonly<Record<string, unknown>>): string | undefined => {
+  const field = fieldOfType(model, FIELD_TYPE.preset);
+  const preset = field === undefined || !Object.hasOwn(fields, field) ? undefined : fields[field];
+
+  return typeof preset === "string" ? preset : undefined;
+};

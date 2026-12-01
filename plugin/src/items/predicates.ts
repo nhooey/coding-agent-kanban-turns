@@ -5,17 +5,13 @@
 // turn and the latest, and the time. Each reads the board's indexes, so a
 // predicate asked of every item scans none of them.
 
-import { CLOSED, CREATE, OPEN, WATCH, effectValues, hasEffect, isSession } from "../protocol/item-model.ts";
+import { CLOSED, CREATE, FIELD, OPEN, WATCH, classOf, effectValues, hasEffect, isSession } from "../protocol/item-model.ts";
 import { statusRule } from "../protocol/targets.ts";
 import type { Category, ItemOf, ItemShape, LinkedFrom, Predicate } from "../../types/index.d.ts";
-import { classOf } from "./actors.ts";
 import { itemAt, linkersOf, namingOf, touchesOf } from "./board.ts";
 import type { Board, Context, Touch } from "./board.ts";
 import { itemOfTarget, itemTarget } from "./links.ts";
 import { statusOf } from "./statuses.ts";
-
-/** The field the primitives read an item's owner by. */
-const OWNER_FIELD = "owner";
 
 /** The board as every predicate reads it, on any model. */
 type LBoard = Board<ItemShape>;
@@ -80,7 +76,7 @@ const owned = (model: ItemShape, touches: readonly Touch<ItemShape>[]): readonly
   touches.flatMap(({ accepted, at }) => {
     const rule = model.events[accepted.event.verb];
 
-    return rule !== undefined && (hasEffect(rule, CREATE) || effectValues(rule, "set").includes(OWNER_FIELD))
+    return rule !== undefined && (hasEffect(rule, CREATE) || effectValues(rule, "set").includes(FIELD.owner))
       ? [{ at, ...(accepted.event.at === undefined ? {} : { when: accepted.event.at }) }]
       : [];
   });

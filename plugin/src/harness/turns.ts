@@ -12,7 +12,7 @@
 
 import { PLUGIN } from "../protocol/instructions.ts";
 import { eventsOf } from "../protocol/references.ts";
-import { REASSESS, classOf } from "../protocol/rules.ts";
+import { REASSESS, characterClassOf } from "../protocol/rules.ts";
 import { SPEC } from "../protocol/spec.ts";
 import { escaped } from "../text/patterns.ts";
 import type { EventOf, ItemWords, Message, Owner, Turn } from "../../types/index.d.ts";
@@ -192,7 +192,7 @@ export const SKILL_COMMANDS: readonly string[] = [
 const PREFIX_RUNS: boolean = SPEC.commands["unique-prefix-runs"];
 // The characters a command's word may end on.
 const TRAILING = new RegExp(
-  `${classOf(SPEC.commands["trailing-punctuation"])}+$`,
+  `${characterClassOf(SPEC.commands["trailing-punctuation"])}+$`,
 );
 
 /** The command a word names: one of its names, or a prefix of them that no other command's name shares. */

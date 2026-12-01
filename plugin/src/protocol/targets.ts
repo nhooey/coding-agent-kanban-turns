@@ -14,6 +14,7 @@ import {
   ANSWER_WORDS,
   CLOSED,
   EVIDENCE_ARG,
+  FIELD,
   ROLE,
   WATCH,
   closesItem,
@@ -33,11 +34,9 @@ import { firstLetters } from "./kinds.ts";
 const OUTCOME_ARG = "outcome";
 const PAYLOAD_ARG = "payload";
 
-/** The field types a recorded question's summary and response are of, and the fields the primitives read by name. */
+/** The field types a recorded question's summary and response are of. */
 const TEXT_FIELD = "text";
 const RESPONSE_FIELD = "response";
-const KIND_FIELD = "kind";
-const OWNER_FIELD = "owner";
 
 /** What parts a target's type from its parts. */
 const SEPARATOR = ":";
@@ -441,8 +440,8 @@ export const answeredQuestion = (model: ItemShape, answered: Answered, letters: 
         in: answered.in,
         ...(answered.at === undefined ? {} : { at: answered.at }),
         args: {
-          [KIND_FIELD]: rule.kind,
-          [OWNER_FIELD]: model.person,
+          [FIELD.kind]: rule.kind,
+          [FIELD.owner]: model.person,
           [rule.summary]: answered.question,
           ...(answered.options.length === 0 ? {} : { [rule.response]: { picks: answered.picks, options } }),
           [rule.payload]: { words: answered.answer },

@@ -7871,8 +7871,8 @@ var SPEC = {
 
 // src/protocol/rules.ts
 var inClass = (chars) => chars.replace(/[\\\]^-]/g, "\\$&");
-var classOf = (chars) => `[${inClass(chars)}]`;
-var SUBJECT_WORD = `${classOf(SPEC.subject.alphabet)}+`;
+var characterClassOf = (chars) => `[${inClass(chars)}]`;
+var SUBJECT_WORD = `${characterClassOf(SPEC.subject.alphabet)}+`;
 var DECIDE = SPEC.lists.decide;
 var TODO = SPEC.lists.todo;
 var DONE = SPEC.lists.done;
@@ -7888,14 +7888,14 @@ var PANE_LISTS = Object.values(SPEC.lists).filter(
 var paneListOf = (header) => PANE_LISTS.find((list) => list.header === header);
 var settlingWordsOf = (list) => Object.keys(list["settling-words"]);
 var TURN = SPEC.reference["turn-id"];
-var TURN_ID_CHAR = classOf(TURN.alphabet);
+var TURN_ID_CHAR = characterClassOf(TURN.alphabet);
 var TURN_ID = `${TURN_ID_CHAR}{${TURN.length}}`;
 var TURN_ID_PREFIX = `${TURN_ID_CHAR}{${TURN.shortest},${TURN.length}}`;
 var isTurnId = (id) => id.length === TURN.length && [...id].every((char) => TURN.alphabet.includes(char));
 var LETTERS = SPEC.reference.letters;
 var LETTER = `[${LETTERS.first}-${LETTERS.last}]`;
 var isOptionLetter = (letter) => [...letter].length === 1 && letter >= LETTERS.first && letter <= LETTERS.last;
-var SUBSCRIPT_CHAR = classOf(SPEC.tag.digits + SPEC.tag.minus);
+var SUBSCRIPT_CHAR = characterClassOf(SPEC.tag.digits + SPEC.tag.minus);
 var SUBSCRIPT = {
   ...Object.fromEntries(
     [..."0123456789"].map((d, n) => [d, [...SPEC.tag.digits][n] ?? d])
@@ -14951,6 +14951,12 @@ var ROLE = {
   user: "user",
   observer: "observer"
 };
+var ACTOR_SEPARATOR = ":";
+var FIELD = {
+  kind: "kind",
+  owner: "owner",
+  links: "links"
+};
 var CLOSED = "closed";
 var SESSION = "session";
 var CREATE = "create";
@@ -15005,8 +15011,6 @@ var answerRuleOf = (item) => Object.entries(item.events).flatMap(([verb, event])
 var PAYLOAD_ARG2 = "payload";
 var TEXT_FIELD = "text";
 var RESPONSE_FIELD = "response";
-var KIND_FIELD = "kind";
-var OWNER_FIELD = "owner";
 var SEPARATOR = ":";
 var PART_OPEN = "<";
 var PART_CLOSE = ">";
@@ -15124,8 +15128,8 @@ var answeredQuestion = (model, answered, letters) => {
     in: answered.in,
     ...answered.at === void 0 ? {} : { at: answered.at },
     args: {
-      [KIND_FIELD]: rule.kind,
-      [OWNER_FIELD]: model.person,
+      [FIELD.kind]: rule.kind,
+      [FIELD.owner]: model.person,
       [rule.summary]: answered.question,
       ...answered.options.length === 0 ? {} : { [rule.response]: { picks: answered.picks, options } },
       [rule.payload]: { words: answered.answer }
@@ -15634,7 +15638,7 @@ var SKILL_COMMANDS = [
 ];
 var PREFIX_RUNS = SPEC.commands["unique-prefix-runs"];
 var TRAILING = new RegExp(
-  `${classOf(SPEC.commands["trailing-punctuation"])}+$`
+  `${characterClassOf(SPEC.commands["trailing-punctuation"])}+$`
 );
 var commandNamed = (word) => {
   const lowered = word.toLowerCase();
@@ -16815,9 +16819,8 @@ var isKanbanReply = (text) => {
 };
 
 // src/items/actors.ts
-var SEPARATOR4 = ":";
 var isActor = (model, value) => {
-  const parts = typeof value === "string" ? value.split(SEPARATOR4) : [];
+  const parts = typeof value === "string" ? value.split(ACTOR_SEPARATOR) : [];
   return parts.length >= 1 && parts.length <= 2 && model.actors.includes(parts[0] ?? "") && parts.every((part) => part !== "");
 };
 

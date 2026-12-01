@@ -1,17 +1,11 @@
 import { describe, test } from "node:test";
 import { expect } from "expect";
 
-import { classOf, isActor, isNamed, rolesOf, sessionRolesOf } from "../../../src/items/actors.ts";
+import { isActor, isNamed, rolesOf, sessionRolesOf } from "../../../src/items/actors.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
 
 const MODEL = SPEC.item;
-
-describe("classOf", () => {
-  test("gives the part before the colon, or the whole of a bare class", () => {
-    expect([classOf("agent:main"), classOf("user")]).toEqual(["agent", "user"]);
-  });
-});
 
 describe("isActor", () => {
   test("takes a class the model names, alone or with an id", () => {

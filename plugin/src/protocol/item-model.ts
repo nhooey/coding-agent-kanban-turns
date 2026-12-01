@@ -43,6 +43,19 @@ export const ROLE = {
   observer: "observer",
 } as const;
 
+/** What parts an actor's class from the id it names: `agent:main`. */
+export const ACTOR_SEPARATOR = ":";
+
+/** An actor's class: the part before its colon, or the whole of a bare class. */
+export const classOf = (actor: string): string => actor.split(ACTOR_SEPARATOR)[0] ?? actor;
+
+/** The fields the primitives read an item by name, as the build step holds every model to. */
+export const FIELD = {
+  kind: "kind",
+  owner: "owner",
+  links: "links",
+} as const;
+
 /** The categories a state is in: an open one carries no resolution, and a closed one does. */
 export const OPEN = "open";
 export const CLOSED = "closed";

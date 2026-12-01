@@ -17,7 +17,7 @@
 
 import { acceptedCount, boardAccepted, boardItems, boardRefused, boardStatuses, linkersOf, refusedCount } from "../items/board.ts";
 import type { Accepted, Board, Refusal } from "../items/board.ts";
-import { classOf, rolesOf } from "../items/actors.ts";
+import { rolesOf } from "../items/actors.ts";
 import { derivedByItem } from "../items/derived.ts";
 import type { View } from "../items/derived.ts";
 import { step } from "../items/fold.ts";
@@ -33,6 +33,7 @@ import {
   ROLE,
   answerRuleOf,
   argOfType,
+  classOf,
   closingArg,
   drawnOn,
   effectValues,

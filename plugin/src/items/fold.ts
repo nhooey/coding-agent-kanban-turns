@@ -14,12 +14,14 @@
 
 import {
   CLOSED,
+  FIELD,
   KEEP,
   LINK,
   NOTE,
   OPEN,
   WATCH,
   allowedBy,
+  classOf,
   closingArg,
   creates,
   effectValues,
@@ -51,7 +53,7 @@ import type {
   TargetStatus,
   Turn,
 } from "../../types/index.d.ts";
-import { classOf, rolesOf, sessionRolesOf } from "./actors.ts";
+import { rolesOf, sessionRolesOf } from "./actors.ts";
 import {
   acceptedCount,
   boardAccepted,
@@ -79,7 +81,7 @@ import { closesCycle, closingRelations, headOf, itemOfTarget, itemTarget } from 
 import type { Added } from "./links.ts";
 import { categoryOf, holds, touchedSince } from "./predicates.ts";
 import { knownIn, statusIn, undoneIn, withReport } from "./statuses.ts";
-import { ARG, FIELD_TYPE, FOLD_SET, PAYLOAD, RAISED, fieldOfType } from "../protocol/primitives.ts";
+import { ARG, FIELD_TYPE, FOLD_SET, PAYLOAD, RAISED, fieldOfType, presetOf } from "../protocol/primitives.ts";
 import {
   answerFault,
   answerReadingOf,
@@ -130,13 +132,6 @@ const refusal = (reason: Reason, head?: number, target?: number): Refused => ({
   ...(head === undefined ? {} : { head }),
   ...(target === undefined ? {} : { target }),
 });
-
-/** The fields the primitives read by name, as the build step holds every model to. */
-const FIELD = {
-  kind: "kind",
-  owner: "owner",
-  links: "links",
-} as const;
 
 /** The primitive effects that act only through an argument: `note`, its words, and `link`, its link. */
 const ARG_BORNE: Readonly<Record<string, string>> = { [NOTE]: ARG.words, [LINK]: ARG.link };
@@ -489,14 +484,6 @@ const carries = (model: L, board: LBoard, item: LItem, name: string): boolean =>
     : inverse !== undefined
       ? hasLinkers(board, itemTarget(item.id), inverse)
       : (item as Readonly<Record<string, unknown>>)[name] !== undefined;
-};
-
-/** The preset an item names, by the model's field of the preset type. */
-const presetOf = (model: L, item: Readonly<Record<string, unknown>>): string | undefined => {
-  const field = fieldOfType(model, FIELD_TYPE.preset);
-  const preset = field === undefined ? undefined : item[field];
-
-  return typeof preset === "string" ? preset : undefined;
 };
 
 /** Whether an item carries what its preset requires, every one of a list or any one of an `any-of`. */

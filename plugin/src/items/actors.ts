@@ -3,18 +3,12 @@
 // `agent:main`; and the roles it holds on an item, which the event's
 // guards read.
 
-import { ROLE } from "../protocol/item-model.ts";
+import { ACTOR_SEPARATOR, ROLE, classOf } from "../protocol/item-model.ts";
 import type { ItemShape } from "../../types/index.d.ts";
-
-/** What parts an actor from the id it names. */
-const SEPARATOR = ":";
-
-/** An actor's class: the part before its colon, or the whole of a bare class. */
-export const classOf = (actor: string): string => actor.split(SEPARATOR)[0] ?? actor;
 
 /** Whether a value is an actor of the model: one of its classes, alone or with a nonempty id after one colon. */
 export const isActor = (model: ItemShape, value: unknown): value is string => {
-  const parts = typeof value === "string" ? value.split(SEPARATOR) : [];
+  const parts = typeof value === "string" ? value.split(ACTOR_SEPARATOR) : [];
 
   return (
     parts.length >= 1 &&
