@@ -19,7 +19,8 @@ import {
 } from "../src/harness/lint-note.ts";
 import { withInstructions } from "../src/protocol/instructions.ts";
 import type { LintNote } from "../types/index.d.ts";
-import { dispatch, refresh, transcriptPath, transcriptText } from "./effects.ts";
+import { dispatch, refresh } from "./effects.ts";
+import { transcriptPath, transcriptText } from "./reads.ts";
 import {
   readInstructed,
   readLintNote,

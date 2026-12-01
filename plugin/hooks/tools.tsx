@@ -21,7 +21,8 @@ import { ignoredSupersedes, itemsOf } from "../src/protocol/options-input.ts";
 import { SPEC } from "../src/protocol/spec.ts";
 import { mergedOf } from "../src/views/pane-refresh.ts";
 import { drewText } from "../src/views/view.ts";
-import { dispatch, pullStatusesNow, reloadSettings, turnsNow } from "./effects.ts";
+import { dispatch, reloadSettings } from "./effects.ts";
+import { pullStatusesNow, turnsNow } from "./reads.ts";
 import { readPane } from "./state.ts";
 
 /** `on("tool.call", { tool })`'s hook for one of the plugin's tools. */
