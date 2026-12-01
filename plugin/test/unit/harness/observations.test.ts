@@ -586,6 +586,20 @@ describe("the agent's calls the harness keeps", () => {
     ]);
   });
 
+  test("an AskUserQuestion call's result written twice, in one record or two, records its question once, at its first", () => {
+    const ask = toolCall("AskUserQuestion", "toolu_ask", { questions: [{ question: "Which?", options: [] }] });
+    const block = { tool_use_id: "toolu_ask", type: "tool_result", content: "The first" };
+    const twice = { ...toolAnswer("toolu_ask", ""), message: { role: "user", content: [block, { ...block }] } };
+    const later = { ...toolAnswer("toolu_ask", "The second", "5a1e0b2c-0000-4e8a-9b7c-0000000000ff"), timestamp: "2026-11-16T20:07:30.000Z" };
+    const answers = (records: readonly TranscriptRecord[]) =>
+      eventsOf(records).map((events) => (events ?? []).flatMap((event) => ("verb" in event ? [[event.at, event.args?.["payload"]]] : [])));
+
+    expect(answers([human(FIRST, "go"), ask, twice])).toEqual([[[RESULT_RECORD.at, { words: "The first" }]]]);
+    expect(answers([human(FIRST, "go"), ask, toolAnswer("toolu_ask", "The first"), later])).toEqual([
+      [[RESULT_RECORD.at, { words: "The first" }]],
+    ]);
+  });
+
   test("an AskUserQuestion call refused or unanswered records none", () => {
     const ask = toolCall("AskUserQuestion", "toolu_ask", { questions: [{ question: "Which?", options: [] }] });
     const refused = { ...toolAnswer("toolu_ask", "denied"), message: { role: "user", content: [{ tool_use_id: "toolu_ask", type: "tool_result", content: "denied", is_error: true }] } };

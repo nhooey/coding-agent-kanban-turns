@@ -8264,12 +8264,293 @@ var LINT_DESCRIPTION = [
 ].join(" ");
 var NO_DRAFT = `No draft was given, so there is nothing to lint: call ${LINT_TOOL} with the draft final response, whole, as {"text": "..."}.`;
 
+// src/text/patterns.ts
+var escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// src/protocol/item-model.ts
+var ROLE = {
+  any: "any",
+  owner: "owner",
+  raiser: "raiser",
+  user: "user",
+  observer: "observer"
+};
+var ACTOR_SEPARATOR = ":";
+var FIELD = {
+  kind: "kind",
+  owner: "owner",
+  links: "links"
+};
+var CLOSED = "closed";
+var SESSION = "session";
+var CREATE = "create";
+var NOTE = "note";
+var WATCH = "watch";
+var LINK = "link";
+var EVIDENCE_ARG = "evidence";
+var PICKS = { one: "one", any: "any" };
+var CONDITION_TESTS = ["kind", "outcome", "actor"];
+var roleOf = (entry) => typeof entry === "string" ? entry : entry.role;
+var whenOf = (entry) => typeof entry === "string" ? void 0 : entry.when;
+var mayHold = (condition, facts) => CONDITION_TESTS.every((test) => {
+  const values2 = condition?.[test];
+  const fact = facts[test];
+  return values2 === void 0 || fact === void 0 || values2.includes(fact);
+}) && (condition?.evidence !== true || facts.evidence !== false) && (condition?.["has-default"] !== true || facts.hasDefault !== false);
+var effectObjects = (event) => (event.effects ?? []).flatMap((effect) => typeof effect === "string" ? [] : [effect]);
+var effectValues = (event, key) => effectObjects(event).flatMap((effect) => {
+  const value = effect[key];
+  return value === void 0 ? [] : [value];
+});
+var hasEffect = (event, primitive) => (event.effects ?? []).includes(primitive);
+var creates = (event) => hasEffect(event, CREATE);
+var closingArg = (event) => effectValues(event, "close-with")[0];
+var closesItem = (event) => effectValues(event, "close").length > 0 || closingArg(event) !== void 0;
+var isSession = (event) => event.scope === SESSION;
+var allowedBy = (event, roles, facts) => mayHold(event.when, facts) && event.by.some((entry) => roles.includes(roleOf(entry)) && mayHold(whenOf(entry), facts));
+var WORDS = { answer: "answer", note: "note" };
+var ANSWER_WORDS = WORDS.answer;
+var ANSWER_PAYLOAD = "answer";
+var WORDS_FORM = "words";
+var PAYLOAD_ARG = "payload";
+var WORDS_ARG = "words";
+var argOfType = (rule, type) => Object.entries(rule.args ?? {}).find(([, each]) => each === type)?.[0];
+var ARG_TYPE = { outcome: "outcome", payload: PAYLOAD_ARG, words: WORDS_ARG };
+var personRaises = (item) => Object.values(item.events).some(
+  (event) => creates(event) && event.by.some(
+    (entry) => (roleOf(entry) === ROLE.user || roleOf(entry) === ROLE.any) && mayHold(whenOf(entry), { actor: item.person })
+  )
+);
+var personRoles = (item) => [
+  ROLE.user,
+  ROLE.any,
+  ROLE.owner,
+  ...personRaises(item) ? [ROLE.raiser] : []
+];
+var personMay = (item, event, facts) => allowedBy(event, personRoles(item), { ...facts, actor: item.person });
+var answerRuleOf = (item) => Object.entries(item.events).flatMap(([verb, event]) => {
+  const outcomeArg = closingArg(event);
+  const payloadArg = argOfType(event, ARG_TYPE.payload);
+  return isSession(event) || creates(event) || outcomeArg === void 0 || payloadArg === void 0 ? [] : Object.entries(item.outcomes).filter(([outcome, { payload }]) => payload === ANSWER_PAYLOAD && personMay(item, event, { outcome })).map(([outcome]) => ({ verb, outcome, outcomeArg, payloadArg }));
+}).at(0);
+
+// src/protocol/targets.ts
+var PAYLOAD_ARG2 = "payload";
+var TEXT_FIELD = "text";
+var RESPONSE_FIELD = "response";
+var SEPARATOR = ":";
+var PART_OPEN = "<";
+var PART_CLOSE = ">";
+var TARGET_ARG = "target";
+var STATUS_ARG = "status";
+var SOURCE = {
+  shell: "shell",
+  workflow: "workflow",
+  agent: "agent",
+  monitor: "monitor",
+  wakeup: "wakeup",
+  session: "session",
+  branch: "branch",
+  task: "task",
+  pullRequest: "pull-request",
+  ciRun: "ci-run"
+};
+var ID_PART = "id";
+var PARTS = {
+  [SOURCE.shell]: [ID_PART],
+  [SOURCE.workflow]: [ID_PART],
+  [SOURCE.agent]: [ID_PART],
+  [SOURCE.monitor]: [ID_PART],
+  [SOURCE.wakeup]: [ID_PART],
+  [SOURCE.session]: [ID_PART],
+  [SOURCE.branch]: [ID_PART],
+  [SOURCE.task]: [ID_PART],
+  [SOURCE.pullRequest]: ["owner", "repo", "number"],
+  [SOURCE.ciRun]: ["owner", "repo", "run"]
+};
+var formTokens = (form) => {
+  const [head = "", ...rest2] = form.split(PART_OPEN);
+  return [
+    { literal: head },
+    ...rest2.flatMap((piece) => {
+      const close = piece.indexOf(PART_CLOSE);
+      return close < 0 ? [{ literal: `${PART_OPEN}${piece}` }] : [{ part: piece.slice(0, close) }, { literal: piece.slice(close + PART_CLOSE.length) }];
+    })
+  ].filter((token) => !("literal" in token) || token.literal !== "");
+};
+var partsOf = (form, target) => {
+  const tokens = formTokens(form);
+  const read = tokens.reduce((sofar, token, n) => {
+    const next = tokens[n + 1];
+    const end = sofar === void 0 || "literal" in token ? -1 : next === void 0 ? target.length : "literal" in next ? target.indexOf(next.literal, sofar.at) : -1;
+    return sofar === void 0 ? void 0 : "literal" in token ? target.startsWith(token.literal, sofar.at) ? { at: sofar.at + token.literal.length, parts: sofar.parts } : void 0 : end <= sofar.at ? void 0 : { at: end, parts: { ...sofar.parts, [token.part]: target.slice(sofar.at, end) } };
+  }, { at: 0, parts: {} });
+  return read === void 0 || read.at !== target.length ? void 0 : read.parts;
+};
+var targetOf = (form, parts) => formTokens(form).map((token) => "literal" in token ? token.literal : parts[token.part] ?? "").join("");
+var typeOf = (model, target) => {
+  const at2 = target.indexOf(SEPARATOR);
+  const name = at2 < 0 ? "" : target.slice(0, at2);
+  const type = Object.hasOwn(model.targets, name) ? model.targets[name] : void 0;
+  return type === void 0 || partsOf(type.form, target) === void 0 ? void 0 : name;
+};
+var targetType = (model, target) => {
+  const name = typeOf(model, target);
+  return name === void 0 ? void 0 : model.targets[name];
+};
+var typesOf = (model, source) => Object.entries(model.targets).filter(([, type]) => type.source === source).map(([name]) => name);
+var sourceTarget = (model, source, parts) => {
+  const [name] = typesOf(model, source);
+  const type = name === void 0 ? void 0 : model.targets[name];
+  return type === void 0 ? void 0 : targetOf(type.form, parts);
+};
+var statusOfWord = (type, word) => Object.entries(type.statuses ?? {}).find(([name, status]) => (status.reads ?? [name]).includes(word))?.[0];
+var watchRuleOf = (model) => Object.entries(model.events).flatMap(([verb, rule]) => {
+  const args = Object.entries(rule.args ?? {});
+  const target = args.find(([, type]) => type === TARGET_ARG)?.[0];
+  const status = args.find(([, type]) => type === STATUS_ARG)?.[0];
+  return !hasEffect(rule, WATCH) || target === void 0 || closesItem(rule) || effectObjects(rule).length > 0 ? [] : [{ verb, target, ...status === void 0 ? {} : { status } }];
+}).at(0);
+var observation = (model, observed) => {
+  const rule = watchRuleOf(model);
+  return rule === void 0 ? void 0 : {
+    verb: rule.verb,
+    by: observed.by,
+    in: observed.in,
+    ...observed.at === void 0 ? {} : { at: observed.at },
+    args: {
+      [rule.target]: observed.target,
+      ...observed.status === void 0 || rule.status === void 0 ? {} : { [rule.status]: observed.status }
+    },
+    ...observed.evidence === void 0 ? {} : { evidence: observed.evidence }
+  };
+};
+var observerOf = (model, source) => `${model.observer}${SEPARATOR}${source}`;
+var fieldOf = (model, type) => Object.entries(model.fields).find(([, of]) => of === type)?.[0];
+var argOf = (args, type) => Object.entries(args ?? {}).find(([, of]) => of === type)?.[0];
+var recordRuleOf = (model) => {
+  const summary = fieldOf(model, TEXT_FIELD);
+  const response = fieldOf(model, RESPONSE_FIELD);
+  return Object.entries(model.events).flatMap(([verb, rule]) => {
+    const outcome = effectValues(rule, "close")[0];
+    const payload = argOf(rule.args, PAYLOAD_ARG2);
+    const kind = Object.entries(model.kinds).find(
+      ([name, shape]) => shape.words === ANSWER_WORDS && outcome !== void 0 && shape.outcomes.includes(outcome) && mayHold(rule.when, { kind: name })
+    )?.[0];
+    const onlyObserved = rule.by.length > 0 && rule.by.every((entry) => {
+      const actors = whenOf(entry)?.actor ?? [];
+      return actors.length > 0 && actors.every((actor) => actor === model.observer);
+    });
+    return !creates(rule) || rule.to === void 0 || model.states[rule.to]?.category !== CLOSED || outcome === void 0 || model.outcomes[outcome]?.payload !== ANSWER_PAYLOAD || payload === void 0 || kind === void 0 || summary === void 0 || response === void 0 || !onlyObserved ? [] : [{ verb, kind, payload, cites: argOf(rule.args, EVIDENCE_ARG), summary, response }];
+  }).at(0);
+};
+var answeredQuestion = (model, answered, letters) => {
+  const rule = recordRuleOf(model);
+  const span = letters.last.charCodeAt(0) - letters.first.charCodeAt(0) + 1;
+  const lettered = firstLetters(letters.first, Math.min(answered.options.length, Math.max(span, 0)));
+  const options = answered.options.map((name, n) => ({ letter: lettered[n] ?? "", name }));
+  return rule === void 0 || answered.options.length > span ? void 0 : {
+    verb: rule.verb,
+    by: answered.by,
+    in: answered.in,
+    ...answered.at === void 0 ? {} : { at: answered.at },
+    args: {
+      [FIELD.kind]: rule.kind,
+      [FIELD.owner]: model.person,
+      [rule.summary]: answered.question,
+      ...answered.options.length === 0 ? {} : { [rule.response]: { picks: answered.picks, options } },
+      [rule.payload]: { words: answered.answer }
+    },
+    ...answered.evidence === void 0 ? {} : { evidence: answered.evidence }
+  };
+};
+
+// src/protocol/primitives.ts
+var ARG = {
+  outcome: "outcome",
+  payload: "payload",
+  actor: "actor",
+  items: "items",
+  link: "link",
+  words: "words",
+  evidence: "evidence",
+  target: TARGET_ARG,
+  status: STATUS_ARG
+};
+var FIELD_TYPE = {
+  id: "id",
+  kind: "kind",
+  preset: "preset",
+  text: "text",
+  actor: "actor",
+  turn: "turn",
+  state: "state",
+  resolution: "resolution",
+  response: "response",
+  links: "links"
+};
+var FOLD_SET = [FIELD_TYPE.id, FIELD_TYPE.state, FIELD_TYPE.resolution];
+var ARG_BORNE = { [NOTE]: ARG.words, [LINK]: ARG.link };
+
+// src/protocol/item-tool.ts
+var ITEM_TOOL = SPEC["item-tool"].name;
+var ITEM_ACTOR = SPEC["item-tool"].actor;
+var EVENT_KEYS = ["verb", "item", "args"];
+var EVENTS = "events";
+var RESPONSE_SCHEMA = {
+  type: "object",
+  required: ["picks", "options"],
+  properties: {
+    picks: { enum: Object.values(PICKS) },
+    options: {
+      type: "array",
+      items: {
+        type: "object",
+        required: ["letter", "name"],
+        properties: {
+          letter: { type: "string" },
+          name: { type: "string" },
+          consequence: { type: "string" },
+          pros: { type: "array", items: { type: "string" } },
+          cons: { type: "array", items: { type: "string" } }
+        }
+      }
+    },
+    default: { type: "string", description: "The letter of the option the raiser may assume." }
+  }
+};
+var declared = (entry, stamp) => {
+  const verb = field(entry, "verb");
+  const item = field(entry, "item");
+  const args = field(entry, "args");
+  const event = isObject(entry) && Object.keys(entry).every((key) => EVENT_KEYS.includes(key)) && typeof verb === "string" && (item === void 0 || typeof item === "number") && (args === void 0 || isObject(args)) ? {
+    verb,
+    ...item === void 0 ? {} : { item },
+    by: stamp.by,
+    in: stamp.in,
+    ...stamp.at === void 0 ? {} : { at: stamp.at },
+    ...args === void 0 ? {} : { args },
+    ...stamp.evidence === void 0 ? {} : { evidence: stamp.evidence }
+  } : void 0;
+  return event === void 0 ? {
+    refused: "payload",
+    ...typeof verb === "string" ? { verb } : {},
+    ...typeof item === "number" ? { item } : {}
+  } : { event };
+};
+var declaredBy = (input, stamp) => {
+  const events = field(input, EVENTS);
+  return events === void 0 ? [] : Array.isArray(events) ? events.map((entry) => declared(entry, stamp)) : [{ refused: "payload" }];
+};
+var steppedOf = (entries3) => entries3.flatMap((entry) => "event" in entry ? [entry.event] : []);
+
 // src/protocol/instructions.ts
 var PLUGIN = "coding-agent-kanban-turns";
 var TOOL = OPTIONS_TOOL;
 var TOOL_CALLED = calledAs(PLUGIN, TOOL);
 var OUTSTANDING_CALLED = calledAs(PLUGIN, OUTSTANDING_TOOL);
 var LINT_CALLED = calledAs(PLUGIN, LINT_TOOL);
+var ITEM_TOOL_CALLED = calledAs(PLUGIN, ITEM_TOOL);
 var PLUGIN_SKILL = `${PLUGIN}:${SPEC.skill.name}`;
 var KINDS2 = Object.keys(SPEC.options.kinds);
 var { pro: PRO, con: CON } = SPEC.options;
@@ -14814,9 +15095,6 @@ function setProp(prototype, name) {
   }
 }
 
-// src/text/patterns.ts
-var escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 // src/harness/reports.ts
 function* nodes(stack) {
   for (let node = stack; node !== void 0; node = node.below) {
@@ -14960,201 +15238,6 @@ var BRANCH = new RegExp(
 var branchSpans = (text) => [...text.matchAll(SPAN)].map((m) => m[1] ?? "").filter((span) => BRANCH.test(span));
 var reportNamesItem = (summary, names, report) => names.some((name) => namesWord(name, summary)) || branchSpans(summary).some((branch) => namesWord(branch, report));
 
-// src/protocol/item-model.ts
-var ROLE = {
-  any: "any",
-  owner: "owner",
-  raiser: "raiser",
-  user: "user",
-  observer: "observer"
-};
-var ACTOR_SEPARATOR = ":";
-var FIELD = {
-  kind: "kind",
-  owner: "owner",
-  links: "links"
-};
-var CLOSED = "closed";
-var SESSION = "session";
-var CREATE = "create";
-var WATCH = "watch";
-var EVIDENCE_ARG = "evidence";
-var CONDITION_TESTS = ["kind", "outcome", "actor"];
-var roleOf = (entry) => typeof entry === "string" ? entry : entry.role;
-var whenOf = (entry) => typeof entry === "string" ? void 0 : entry.when;
-var mayHold = (condition, facts) => CONDITION_TESTS.every((test) => {
-  const values2 = condition?.[test];
-  const fact = facts[test];
-  return values2 === void 0 || fact === void 0 || values2.includes(fact);
-}) && (condition?.evidence !== true || facts.evidence !== false) && (condition?.["has-default"] !== true || facts.hasDefault !== false);
-var effectObjects = (event) => (event.effects ?? []).flatMap((effect) => typeof effect === "string" ? [] : [effect]);
-var effectValues = (event, key) => effectObjects(event).flatMap((effect) => {
-  const value = effect[key];
-  return value === void 0 ? [] : [value];
-});
-var hasEffect = (event, primitive) => (event.effects ?? []).includes(primitive);
-var creates = (event) => hasEffect(event, CREATE);
-var closingArg = (event) => effectValues(event, "close-with")[0];
-var closesItem = (event) => effectValues(event, "close").length > 0 || closingArg(event) !== void 0;
-var isSession = (event) => event.scope === SESSION;
-var allowedBy = (event, roles, facts) => mayHold(event.when, facts) && event.by.some((entry) => roles.includes(roleOf(entry)) && mayHold(whenOf(entry), facts));
-var WORDS = { answer: "answer", note: "note" };
-var ANSWER_WORDS = WORDS.answer;
-var ANSWER_PAYLOAD = "answer";
-var WORDS_FORM = "words";
-var PAYLOAD_ARG = "payload";
-var WORDS_ARG = "words";
-var argOfType = (rule, type) => Object.entries(rule.args ?? {}).find(([, each]) => each === type)?.[0];
-var ARG_TYPE = { outcome: "outcome", payload: PAYLOAD_ARG, words: WORDS_ARG };
-var personRaises = (item) => Object.values(item.events).some(
-  (event) => creates(event) && event.by.some(
-    (entry) => (roleOf(entry) === ROLE.user || roleOf(entry) === ROLE.any) && mayHold(whenOf(entry), { actor: item.person })
-  )
-);
-var personRoles = (item) => [
-  ROLE.user,
-  ROLE.any,
-  ROLE.owner,
-  ...personRaises(item) ? [ROLE.raiser] : []
-];
-var personMay = (item, event, facts) => allowedBy(event, personRoles(item), { ...facts, actor: item.person });
-var answerRuleOf = (item) => Object.entries(item.events).flatMap(([verb, event]) => {
-  const outcomeArg = closingArg(event);
-  const payloadArg = argOfType(event, ARG_TYPE.payload);
-  return isSession(event) || creates(event) || outcomeArg === void 0 || payloadArg === void 0 ? [] : Object.entries(item.outcomes).filter(([outcome, { payload }]) => payload === ANSWER_PAYLOAD && personMay(item, event, { outcome })).map(([outcome]) => ({ verb, outcome, outcomeArg, payloadArg }));
-}).at(0);
-
-// src/protocol/targets.ts
-var PAYLOAD_ARG2 = "payload";
-var TEXT_FIELD = "text";
-var RESPONSE_FIELD = "response";
-var SEPARATOR = ":";
-var PART_OPEN = "<";
-var PART_CLOSE = ">";
-var TARGET_ARG = "target";
-var STATUS_ARG = "status";
-var SOURCE = {
-  shell: "shell",
-  workflow: "workflow",
-  agent: "agent",
-  monitor: "monitor",
-  wakeup: "wakeup",
-  session: "session",
-  branch: "branch",
-  task: "task",
-  pullRequest: "pull-request",
-  ciRun: "ci-run"
-};
-var ID_PART = "id";
-var PARTS = {
-  [SOURCE.shell]: [ID_PART],
-  [SOURCE.workflow]: [ID_PART],
-  [SOURCE.agent]: [ID_PART],
-  [SOURCE.monitor]: [ID_PART],
-  [SOURCE.wakeup]: [ID_PART],
-  [SOURCE.session]: [ID_PART],
-  [SOURCE.branch]: [ID_PART],
-  [SOURCE.task]: [ID_PART],
-  [SOURCE.pullRequest]: ["owner", "repo", "number"],
-  [SOURCE.ciRun]: ["owner", "repo", "run"]
-};
-var formTokens = (form) => {
-  const [head = "", ...rest2] = form.split(PART_OPEN);
-  return [
-    { literal: head },
-    ...rest2.flatMap((piece) => {
-      const close = piece.indexOf(PART_CLOSE);
-      return close < 0 ? [{ literal: `${PART_OPEN}${piece}` }] : [{ part: piece.slice(0, close) }, { literal: piece.slice(close + PART_CLOSE.length) }];
-    })
-  ].filter((token) => !("literal" in token) || token.literal !== "");
-};
-var partsOf = (form, target) => {
-  const tokens = formTokens(form);
-  const read = tokens.reduce((sofar, token, n) => {
-    const next = tokens[n + 1];
-    const end = sofar === void 0 || "literal" in token ? -1 : next === void 0 ? target.length : "literal" in next ? target.indexOf(next.literal, sofar.at) : -1;
-    return sofar === void 0 ? void 0 : "literal" in token ? target.startsWith(token.literal, sofar.at) ? { at: sofar.at + token.literal.length, parts: sofar.parts } : void 0 : end <= sofar.at ? void 0 : { at: end, parts: { ...sofar.parts, [token.part]: target.slice(sofar.at, end) } };
-  }, { at: 0, parts: {} });
-  return read === void 0 || read.at !== target.length ? void 0 : read.parts;
-};
-var targetOf = (form, parts) => formTokens(form).map((token) => "literal" in token ? token.literal : parts[token.part] ?? "").join("");
-var typeOf = (model, target) => {
-  const at2 = target.indexOf(SEPARATOR);
-  const name = at2 < 0 ? "" : target.slice(0, at2);
-  const type = Object.hasOwn(model.targets, name) ? model.targets[name] : void 0;
-  return type === void 0 || partsOf(type.form, target) === void 0 ? void 0 : name;
-};
-var targetType = (model, target) => {
-  const name = typeOf(model, target);
-  return name === void 0 ? void 0 : model.targets[name];
-};
-var typesOf = (model, source) => Object.entries(model.targets).filter(([, type]) => type.source === source).map(([name]) => name);
-var sourceTarget = (model, source, parts) => {
-  const [name] = typesOf(model, source);
-  const type = name === void 0 ? void 0 : model.targets[name];
-  return type === void 0 ? void 0 : targetOf(type.form, parts);
-};
-var statusOfWord = (type, word) => Object.entries(type.statuses ?? {}).find(([name, status]) => (status.reads ?? [name]).includes(word))?.[0];
-var watchRuleOf = (model) => Object.entries(model.events).flatMap(([verb, rule]) => {
-  const args = Object.entries(rule.args ?? {});
-  const target = args.find(([, type]) => type === TARGET_ARG)?.[0];
-  const status = args.find(([, type]) => type === STATUS_ARG)?.[0];
-  return !hasEffect(rule, WATCH) || target === void 0 || closesItem(rule) || effectObjects(rule).length > 0 ? [] : [{ verb, target, ...status === void 0 ? {} : { status } }];
-}).at(0);
-var observation = (model, observed) => {
-  const rule = watchRuleOf(model);
-  return rule === void 0 ? void 0 : {
-    verb: rule.verb,
-    by: observed.by,
-    in: observed.in,
-    ...observed.at === void 0 ? {} : { at: observed.at },
-    args: {
-      [rule.target]: observed.target,
-      ...observed.status === void 0 || rule.status === void 0 ? {} : { [rule.status]: observed.status }
-    },
-    ...observed.evidence === void 0 ? {} : { evidence: observed.evidence }
-  };
-};
-var observerOf = (model, source) => `${model.observer}${SEPARATOR}${source}`;
-var fieldOf = (model, type) => Object.entries(model.fields).find(([, of]) => of === type)?.[0];
-var argOf = (args, type) => Object.entries(args ?? {}).find(([, of]) => of === type)?.[0];
-var recordRuleOf = (model) => {
-  const summary = fieldOf(model, TEXT_FIELD);
-  const response = fieldOf(model, RESPONSE_FIELD);
-  return Object.entries(model.events).flatMap(([verb, rule]) => {
-    const outcome = effectValues(rule, "close")[0];
-    const payload = argOf(rule.args, PAYLOAD_ARG2);
-    const kind = Object.entries(model.kinds).find(
-      ([name, shape]) => shape.words === ANSWER_WORDS && outcome !== void 0 && shape.outcomes.includes(outcome) && mayHold(rule.when, { kind: name })
-    )?.[0];
-    const onlyObserved = rule.by.length > 0 && rule.by.every((entry) => {
-      const actors = whenOf(entry)?.actor ?? [];
-      return actors.length > 0 && actors.every((actor) => actor === model.observer);
-    });
-    return !creates(rule) || rule.to === void 0 || model.states[rule.to]?.category !== CLOSED || outcome === void 0 || model.outcomes[outcome]?.payload !== ANSWER_PAYLOAD || payload === void 0 || kind === void 0 || summary === void 0 || response === void 0 || !onlyObserved ? [] : [{ verb, kind, payload, cites: argOf(rule.args, EVIDENCE_ARG), summary, response }];
-  }).at(0);
-};
-var answeredQuestion = (model, answered, letters) => {
-  const rule = recordRuleOf(model);
-  const span = letters.last.charCodeAt(0) - letters.first.charCodeAt(0) + 1;
-  const lettered = firstLetters(letters.first, Math.min(answered.options.length, Math.max(span, 0)));
-  const options = answered.options.map((name, n) => ({ letter: lettered[n] ?? "", name }));
-  return rule === void 0 || answered.options.length > span ? void 0 : {
-    verb: rule.verb,
-    by: answered.by,
-    in: answered.in,
-    ...answered.at === void 0 ? {} : { at: answered.at },
-    args: {
-      [FIELD.kind]: rule.kind,
-      [FIELD.owner]: model.person,
-      [rule.summary]: answered.question,
-      ...answered.options.length === 0 ? {} : { [rule.response]: { picks: answered.picks, options } },
-      [rule.payload]: { words: answered.answer }
-    },
-    ...answered.evidence === void 0 ? {} : { evidence: answered.evidence }
-  };
-};
-
 // src/harness/observations.ts
 var HARNESS = "claude-code";
 var STARTED_BY = {
@@ -15198,6 +15281,14 @@ var callsOf = (record) => record.type === "assistant" && isOwn(record) ? blocksO
   const name = textField(block, "name");
   return field(block, "type") === "tool_use" && id !== void 0 && name !== void 0 ? [{ id, call: { name, input: field(block, "input") } }] : [];
 }) : [];
+var resultsOf = (records) => new Map(
+  records.flatMap(
+    (record) => record.type === "user" && isOwn(record) ? blocksOf(record).flatMap((block) => {
+      const id = textField(block, "tool_use_id");
+      return field(block, "type") === "tool_result" && id !== void 0 ? [[id, block]] : [];
+    }) : []
+  ).toReversed()
+);
 var isWakeup = (record) => record.type === "user" && isOwn(record) && record.wakeupSource === WAKEUP_SOURCE;
 var appended = (levels, added) => {
   const last3 = levels.at(-1);
@@ -15322,7 +15413,13 @@ var repeatsOf = (records, calls) => {
 var callsIn = (records) => {
   const calls = new Map(records.flatMap((record) => callsOf(record).map(({ id, call }) => [id, call])));
   const refused2 = refusedOf(records);
-  return { calls, refused: refused2, wakeups: wakeupsOf(records, refused2), repeats: repeatsOf(records, calls) };
+  return {
+    calls,
+    refused: refused2,
+    wakeups: wakeupsOf(records, refused2),
+    repeats: repeatsOf(records, calls),
+    results: resultsOf(records)
+  };
 };
 var textOf = (record) => {
   const content = field(record.message, "content");
@@ -15407,10 +15504,11 @@ var questionsOf = (input) => {
 };
 var QUESTIONS_JOINED = "; ";
 var recordedOf = (questions) => questions.length <= 1 ? questions : [{ question: questions.map((asked) => asked.question).join(QUESTIONS_JOINED), options: [], picks: "one" }];
-var answeredIn = (model, record, calls, turn) => record.type === "user" ? blocksOf(record).flatMap((block) => {
-  const call = calls.calls.get(textField(block, "tool_use_id") ?? "");
+var answeredAt = (model, record, block, calls, turn) => {
+  const id = textField(block, "tool_use_id");
+  const call = id === void 0 ? void 0 : calls.calls.get(id);
   const answer2 = resultText(field(block, "content"));
-  return field(block, "type") !== "tool_result" || field(block, "is_error") === true || call?.name !== ASK_USER || answer2 === "" ? [] : recordedOf(questionsOf(call.input)).flatMap((asked) => {
+  return record.type !== "user" || id === void 0 || calls.results.get(id) !== block || field(block, "is_error") === true || call?.name !== ASK_USER || answer2 === "" ? [] : recordedOf(questionsOf(call.input)).flatMap((asked) => {
     const event = answeredQuestion(
       model,
       { ...asked, answer: answer2, by: observerOf(model, HARNESS), in: turn, ...cited(record) },
@@ -15418,14 +15516,12 @@ var answeredIn = (model, record, calls, turn) => record.type === "user" ? blocks
     );
     return event === void 0 ? [] : [event];
   });
+};
+var observedIn = (model, record, calls, turn) => isOwn(record) ? saidBy(record, calls).flatMap((said2) => {
+  const event = observedOf(model, said2, record, turn);
+  return event === void 0 ? [] : [event];
 }) : [];
-var observationsOf = (model, record, calls, turn) => isOwn(record) ? [
-  ...saidBy(record, calls).flatMap((said2) => {
-    const event = observedOf(model, said2, record, turn);
-    return event === void 0 ? [] : [event];
-  }),
-  ...answeredIn(model, record, calls, turn)
-] : [];
+var observationsOf = (model, record, calls, turn) => isOwn(record) ? [...observedIn(model, record, calls, turn), ...blocksOf(record).flatMap((block) => answeredAt(model, record, block, calls, turn))] : [];
 
 // src/protocol/picks.ts
 var LETTERS2 = SPEC.reference.letters;
@@ -15777,13 +15873,32 @@ var decideOf = (record) => {
     (block) => field(block, "type") === "tool_use" && field(block, "name") === TOOL_CALLED
   ).flatMap((block) => itemsOf(field(block, "input"))) : [];
 };
+var declaredAt = (record, block, calls, turn, actor) => {
+  const id = field(block, "tool_use_id");
+  const call = typeof id === "string" ? calls.calls.get(id) : void 0;
+  return typeof id !== "string" || calls.results.get(id) !== block || field(block, "is_error") === true || call?.name !== ITEM_TOOL_CALLED ? [] : steppedOf(
+    declaredBy(call.input, {
+      by: actor,
+      in: turn,
+      ...typeof record.timestamp === "string" && record.timestamp !== "" ? { at: record.timestamp } : {},
+      evidence: id
+    })
+  );
+};
+var eventsIn2 = (model, record, calls, turn, actor) => [
+  ...observedIn(model, record, calls, turn),
+  ...record.isSidechain === true ? [] : blocksOf(record).flatMap((block) => [
+    ...answeredAt(model, record, block, calls, turn),
+    ...declaredAt(record, block, calls, turn, actor)
+  ])
+];
 var timed = (key, record) => typeof record.timestamp === "string" && record.timestamp !== "" ? { [key]: record.timestamp } : {};
 var unanswered = ({ answeredAt: _answeredAt, ...turn }) => turn;
 var saidIn = (record) => {
   const text = textOf2(contentOf(record));
   return text.trim() === "" ? [] : [text];
 };
-var opened = (model, prompt, owner, rest2, calls) => {
+var opened = (model, prompt, owner, rest2, calls, actor) => {
   const promptId = typeof prompt.promptId === "string" ? prompt.promptId : "";
   const id = promptId.slice(0, ID_LENGTH);
   const replies = rest2.filter(isReply);
@@ -15803,10 +15918,7 @@ var opened = (model, prompt, owner, rest2, calls) => {
     promptObserved: observationsOf(model, prompt, calls, id),
     later: rest2.flatMap((record) => {
       const queued = queuedOf(record);
-      return [
-        ...observationsOf(model, record, calls, id),
-        ...queued === void 0 ? [] : personEntriesOf(base, queued, promptId)
-      ];
+      return [...eventsIn2(model, record, calls, id, actor), ...queued === void 0 ? [] : personEntriesOf(base, queued, promptId)];
     }),
     turn: base
   };
@@ -15815,10 +15927,10 @@ var promptsAt = (records) => records.flatMap((record, at2) => {
   const owner = promptOwnerOf(record);
   return owner === void 0 ? [] : [{ at: at2, owner }];
 });
-var openedOf = (model, records, calls) => {
+var openedOf = (model, records, calls, actor) => {
   const prompts = promptsAt(records);
   return prompts.map(
-    ({ at: at2, owner }, n) => opened(model, records[at2] ?? {}, owner, records.slice(at2 + 1, prompts[n + 1]?.at ?? records.length), calls)
+    ({ at: at2, owner }, n) => opened(model, records[at2] ?? {}, owner, records.slice(at2 + 1, prompts[n + 1]?.at ?? records.length), calls, actor)
   );
 };
 var repeatRuns = (turns) => {
@@ -15847,7 +15959,7 @@ var merged = (repeats) => {
     }
   ];
 };
-var turnsOf = (records, model = SPEC.item) => repeatRuns(openedOf(model, records, callsIn(records))).flatMap(merged);
+var turnsOf = (records, model = SPEC.item, actor = ITEM_ACTOR) => repeatRuns(openedOf(model, records, callsIn(records), actor)).flatMap(merged);
 var turnsOfText = (text) => turnsOf(recordsOf(text));
 var projectSlug = (cwd) => cwd.replace(/\/(?:\.worktrees|\.claude\/worktrees)\/.*$/, "").replace(/[/.]/g, "-");
 var projectsFolder = (home, configDir) => `${configDir === void 0 || configDir === "" ? `${home}/.claude` : configDir}/projects`;
@@ -16254,7 +16366,7 @@ var itemsIn = (turns, starts) => withResolvedFrees(
     )
   )
 );
-var answeredIn2 = (lines) => lines.flatMap(
+var answeredIn = (lines) => lines.flatMap(
   ({ line, at: at2, sent }) => answersOfLine(line).map((answer2) => ({ ...answer2, at: at2, sent }))
 );
 var answerFor = (answers2, id, at2, number) => answers2.findLast(
@@ -16404,7 +16516,7 @@ var factsOf2 = (turns) => {
   return {
     turns,
     start,
-    answers: answeredIn2(lines),
+    answers: answeredIn(lines),
     words: wordAnsweredIn(lines),
     items,
     latestOwn: new Map(
@@ -17088,7 +17200,7 @@ var turnAt = (value, where) => {
     ...typeProblems(value, TURN_CHECKS, where)
   ];
   const promptedAt = field(value, "promptedAt");
-  const answeredAt = field(value, "answeredAt");
+  const answeredAt2 = field(value, "answeredAt");
   return problems.length > 0 || !("value" in prompt) || !("value" in replies) || !isStrings(replies.value) || !("value" in decide) || !("value" in messages) || !("value" in events) ? { problems } : {
     value: {
       id: name,
@@ -17099,7 +17211,7 @@ var turnAt = (value, where) => {
       ...events.value.length === 0 ? {} : { events: events.value },
       ...unanswered2 === true ? { unanswered: unanswered2 } : {},
       ...typeof promptedAt === "string" ? { promptedAt } : {},
-      ...typeof answeredAt === "string" ? { answeredAt } : {}
+      ...typeof answeredAt2 === "string" ? { answeredAt: answeredAt2 } : {}
     }
   };
 };

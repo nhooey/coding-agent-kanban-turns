@@ -138,16 +138,19 @@ export type Call = Readonly<{ name: string; input: unknown }>;
 /**
  * What the transcript as a whole tells a record's reading: each call by
  * its id; the ids of those whose result is an error; the
- * `ScheduleWakeup` call each scheduled prompt fires; and, for
+ * `ScheduleWakeup` call each scheduled prompt fires; for
  * each notification that names no call, as the harness's repeat for a task
  * does, the source of its task and the call that started it, by an
- * earlier notification of the same task that named that call.
+ * earlier notification of the same task that named that call; and each
+ * call's first result block in the session's own records, so a result
+ * written twice is read once.
  */
 export type Calls = Readonly<{
   calls: ReadonlyMap<string, Call>;
   refused: ReadonlySet<string>;
   wakeups: ReadonlyMap<TranscriptRecord, string>;
   repeats: ReadonlyMap<TranscriptRecord, Repeat>;
+  results: ReadonlyMap<string, unknown>;
 }>;
 
 /** The task a repeated notification is of: its source, and the call that started it. */
@@ -157,7 +160,7 @@ type Repeat = Readonly<{ source: string; call: string }>;
 const isOwn = (record: TranscriptRecord): boolean => record.isSidechain !== true;
 
 /** A record's content blocks, none where it holds no list of them. */
-const blocksOf = (record: TranscriptRecord): readonly unknown[] => {
+export const blocksOf = (record: TranscriptRecord): readonly unknown[] => {
   const content = field(record.message, "content");
 
   return Array.isArray(content) ? content : [];
@@ -182,6 +185,26 @@ const callsOf = (record: TranscriptRecord): readonly Readonly<{ id: string; call
           : [];
       })
     : [];
+
+/**
+ * Each call's first result, by the call's id: the first tool result
+ * block for it in a user record of the session's own, in the records'
+ * order; a subagent's sidechain holds none of the session's results.
+ */
+const resultsOf = (records: readonly TranscriptRecord[]): ReadonlyMap<string, unknown> =>
+  new Map(
+    records
+      .flatMap((record) =>
+        record.type === "user" && isOwn(record)
+          ? blocksOf(record).flatMap((block) => {
+              const id = textField(block, "tool_use_id");
+
+              return field(block, "type") === "tool_result" && id !== undefined ? [[id, block] as const] : [];
+            })
+          : [],
+      )
+      .toReversed(),
+  );
 
 /** Whether a record is a scheduled prompt a `ScheduleWakeup` call fired. */
 const isWakeup = (record: TranscriptRecord): boolean =>
@@ -443,7 +466,13 @@ export const callsIn = (records: readonly TranscriptRecord[]): Calls => {
 
   const refused = refusedOf(records);
 
-  return { calls, refused, wakeups: wakeupsOf(records, refused), repeats: repeatsOf(records, calls) };
+  return {
+    calls,
+    refused,
+    wakeups: wakeupsOf(records, refused),
+    repeats: repeatsOf(records, calls),
+    results: resultsOf(records),
+  };
 };
 
 /** A record's text: its message's, a string or its text blocks', or a queued message's prompt. */
@@ -657,36 +686,56 @@ const recordedOf = (questions: readonly Asked[]): readonly Asked[] =>
     ? questions
     : [{ question: questions.map((asked) => asked.question).join(QUESTIONS_JOINED), options: [], picks: "one" }];
 
-/** The questions an `AskUserQuestion` call's result records, answered with the result's text, as `recordedOf` divides them; none for an error's result, or any other call's. */
-const answeredIn = (model: ItemShape, record: TranscriptRecord, calls: Calls, turn: string): readonly EventOf[] =>
-  record.type === "user"
-    ? blocksOf(record).flatMap((block) => {
-        const call = calls.calls.get(textField(block, "tool_use_id") ?? "");
-        const answer = resultText(field(block, "content"));
+/**
+ * The questions an `AskUserQuestion` call's result block in a record
+ * records, answered with the result's text, as `recordedOf` divides them:
+ * none for a block that's no call's first result, an error's result, or
+ * any other call's.
+ */
+export const answeredAt = (model: ItemShape, record: TranscriptRecord, block: unknown, calls: Calls, turn: string): readonly EventOf[] => {
+  const id = textField(block, "tool_use_id");
+  const call = id === undefined ? undefined : calls.calls.get(id);
+  const answer = resultText(field(block, "content"));
 
-        return field(block, "type") !== "tool_result" ||
-          field(block, "is_error") === true ||
-          call?.name !== ASK_USER ||
-          answer === ""
-          ? []
-          : recordedOf(questionsOf(call.input)).flatMap((asked) => {
-              const event = answeredQuestion(
-                model,
-                { ...asked, answer, by: observerOf(model, HARNESS), in: turn, ...cited(record) },
-                SPEC.reference.letters,
-              );
+  return record.type !== "user" ||
+    id === undefined ||
+    calls.results.get(id) !== block ||
+    field(block, "is_error") === true ||
+    call?.name !== ASK_USER ||
+    answer === ""
+    ? []
+    : recordedOf(questionsOf(call.input)).flatMap((asked) => {
+        const event = answeredQuestion(
+          model,
+          { ...asked, answer, by: observerOf(model, HARNESS), in: turn, ...cited(record) },
+          SPEC.reference.letters,
+        );
 
-              return event === undefined ? [] : [event];
-            });
+        return event === undefined ? [] : [event];
+      });
+};
+
+/**
+ * The observations a record gives in the turn `turn` as a whole, not one
+ * result block's: what its calls, the wakeup it fires and the report its
+ * stamp says it is say of the targets the model types. None for a
+ * sidechain's record.
+ */
+export const observedIn = (model: ItemShape, record: TranscriptRecord, calls: Calls, turn: string): readonly EventOf[] =>
+  isOwn(record)
+    ? saidBy(record, calls).flatMap((said) => {
+        const event = observedOf(model, said, record, turn);
+
+        return event === undefined ? [] : [event];
       })
     : [];
 
 /**
  * The events a record gives in the turn `turn`, in the model's names, by
  * what the transcript's records tell it, as `callsIn` reads them: each an
- * observation of a target the model types, or a question asked and
- * answered. None for a sidechain's record, or one that says nothing of a
- * target type the model names.
+ * observation of a target the model types, then each question asked and
+ * answered, in the order its result block lies. None for a sidechain's
+ * record, or one that says nothing of a target type the model names.
  */
 export const observationsOf = (
   model: ItemShape,
@@ -695,12 +744,5 @@ export const observationsOf = (
   turn: string,
 ): readonly EventOf[] =>
   isOwn(record)
-    ? [
-        ...saidBy(record, calls).flatMap((said) => {
-          const event = observedOf(model, said, record, turn);
-
-          return event === undefined ? [] : [event];
-        }),
-        ...answeredIn(model, record, calls, turn),
-      ]
+    ? [...observedIn(model, record, calls, turn), ...blocksOf(record).flatMap((block) => answeredAt(model, record, block, calls, turn))]
     : [];

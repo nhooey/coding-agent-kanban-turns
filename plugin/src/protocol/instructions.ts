@@ -17,6 +17,7 @@ import {
   OUTSTANDING_TOOL,
   calledAs,
 } from "./tools.ts";
+import { ITEM_TOOL } from "./item-tool.ts";
 import type { DecideKind } from "../../types/index.d.ts";
 
 /** The plugin's name, which the engine puts in its tools' names. */
@@ -28,6 +29,8 @@ export const TOOL_CALLED = calledAs(PLUGIN, TOOL);
 /** The other tools as the agent calls them. */
 export const OUTSTANDING_CALLED = calledAs(PLUGIN, OUTSTANDING_TOOL);
 export const LINT_CALLED = calledAs(PLUGIN, LINT_TOOL);
+/** The item tool as the agent calls it. */
+export const ITEM_TOOL_CALLED = calledAs(PLUGIN, ITEM_TOOL);
 /** The context block the instructions go in, keyed by the plugin's own name. */
 export const BLOCK = "kanbanTurns";
 /**

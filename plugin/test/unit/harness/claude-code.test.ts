@@ -33,7 +33,7 @@ import { notesOf } from "../../../src/items/derived.ts";
 import { fold, logOf } from "../../../src/items/fold.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import type { ItemShape, Turn } from "../../../types/index.d.ts";
-import { itemAt } from "../../../src/items/board.ts";
+import { boardRefused, itemAt } from "../../../src/items/board.ts";
 import type { Entry } from "../../../src/items/board.ts";
 import {
   apiError,
@@ -58,7 +58,13 @@ import {
   submitted,
   toolRejected,
   toolResult,
+  sidechain,
+  toolAnswer,
+  toolCall,
 } from "../../fixtures/records.ts";
+import { ITEM_TOOL } from "../../../src/protocol/item-tool.ts";
+import { calledAs } from "../../../src/protocol/tools.ts";
+import { RENAMED_ACTOR, RENAMED_ITEM } from "../../fixtures/item-spec.ts";
 
 const FIRST = "aaaa1111";
 const SECOND = "bbbb2222";
@@ -600,6 +606,177 @@ describe("the person's events", () => {
     const turns = turnsOf([human(FIRST, "1.B"), stoppedFor("end_turn", assistant("one")), human(FIRST, "1.B")]);
 
     expect(turns[0]?.events?.map((event) => event.item)).toEqual([1]);
+  });
+});
+
+describe("the item tool's events", () => {
+  const RAISE = { verb: "raise", args: { kind: "task", owner: "agent:main", summary: "Rotate the key" } };
+  const AT = "2026-11-16T20:06:50.000Z";
+  const called = (id: string, input: unknown, uuid: string) => toolCall(calledAs(PLUGIN, ITEM_TOOL), id, input, uuid);
+  const answer = (id: string, isError = false) =>
+    isError
+      ? { ...toolAnswer(id, "denied"), message: { role: "user", content: [{ tool_use_id: id, type: "tool_result", content: "denied", is_error: true }] } }
+      : toolAnswer(id, "#1 Rotate the key");
+
+  test("a call whose result isn't an error gives its events, in order, by the tool's actor, in the turn, at the result's time, citing the call", () => {
+    const turns = turnsOf([
+      human(FIRST, "go"),
+      called("toolu_i1", { events: [RAISE, { verb: "start", item: 1 }] }, "6b2f1c3d-0000-4f9b-8c8d-000000000001"),
+      answer("toolu_i1"),
+      stoppedFor("end_turn", assistant("one")),
+    ]);
+    const stamp = { by: SPEC["item-tool"].actor, in: FIRST, at: AT, evidence: "toolu_i1" };
+
+    expect(turns[0]?.events).toEqual([
+      { verb: "raise", ...stamp, args: RAISE.args },
+      { verb: "start", item: 1, ...stamp },
+    ]);
+    expect(itemAt(fold<ItemShape>(SPEC.item, logOf(turns, undefined)), 1)).toMatchObject({ state: "active" });
+  });
+
+  test("a call whose result is an error, a call with no result yet, a call with no events and a sidechain's call give none", () => {
+    const turns = turnsOf([
+      human(FIRST, "go"),
+      called("toolu_e", { events: [RAISE] }, "6b2f1c3d-0000-4f9b-8c8d-000000000002"),
+      answer("toolu_e", true),
+      called("toolu_w", { events: [RAISE] }, "6b2f1c3d-0000-4f9b-8c8d-000000000003"),
+      called("toolu_b", {}, "6b2f1c3d-0000-4f9b-8c8d-000000000004"),
+      answer("toolu_b"),
+      sidechain(called("toolu_s", { events: [RAISE] }, "6b2f1c3d-0000-4f9b-8c8d-000000000005")),
+      sidechain(answer("toolu_s")),
+      stoppedFor("end_turn", assistant("one")),
+    ]);
+
+    expect(turns[0]?.events).toBeUndefined();
+  });
+
+  test("an entry of no event's shape is left out, the entries around it stand, and the fold judges those", () => {
+    const outside = { verb: "raise", args: { kind: "task", owner: "external:ci", summary: "The nightly build" } };
+    const turns = turnsOf([
+      human(FIRST, "go"),
+      called("toolu_r", { events: [outside, "start", RAISE] }, "6b2f1c3d-0000-4f9b-8c8d-000000000006"),
+      answer("toolu_r"),
+    ]);
+    const stamp = { by: SPEC["item-tool"].actor, in: FIRST, at: AT, evidence: "toolu_r" };
+
+    expect(turns[0]?.events).toEqual([
+      { ...outside, ...stamp },
+      { ...RAISE, ...stamp },
+    ]);
+    expect(boardRefused(fold<ItemShape>(SPEC.item, logOf(turns, undefined))).map((refusal) => refusal.reason)).toEqual(["unwatched"]);
+  });
+
+  /** A user record holding a result for each call in `ids`, in that order, at `timestamp`. */
+  const results = (ids: readonly string[], uuid: string, timestamp = AT): TranscriptRecord => ({
+    ...toolAnswer(ids[0] ?? "", "", uuid),
+    timestamp,
+    message: { role: "user", content: ids.map((id) => ({ tool_use_id: id, type: "tool_result", content: `#${id}` })) },
+  });
+  /** An assistant record calling the item tool once for each of `calls`, its id and input, in that order. */
+  const calledAll = (calls: readonly (readonly [string, unknown])[], uuid: string): TranscriptRecord => ({
+    ...toolCall("", "", {}, uuid),
+    message: {
+      role: "assistant",
+      stop_reason: "tool_use",
+      content: calls.map(([id, input]) => ({ type: "tool_use", id, name: calledAs(PLUGIN, ITEM_TOOL), input })),
+    },
+  });
+  const START = { verb: "start", item: 1 };
+  const verbsOf = (turns: readonly Turn[]): readonly (readonly string[])[] =>
+    turns.map((turn) => (turn.events ?? []).flatMap((event) => ("verb" in event ? [`${event.verb}:${event.evidence ?? ""}`] : [])));
+
+  test("two calls in one message give their events in the order their results lie, each citing its own call", () => {
+    const turns = turnsOf([
+      human(FIRST, "go"),
+      calledAll([["toolu_a", { events: [RAISE] }], ["toolu_b", { events: [START] }]], "6b2f1c3d-0000-4f9b-8c8d-000000000010"),
+      results(["toolu_a", "toolu_b"], "5a1e0b2c-0000-4e8a-9b7c-000000000010"),
+    ]);
+
+    expect(verbsOf(turns)).toEqual([["raise:toolu_a", "start:toolu_b"]]);
+  });
+
+  test("a record's results give their events in the order their blocks lie, a question's answer and an item tool call's events alike", () => {
+    const asked: TranscriptRecord = {
+      ...toolCall("", "", {}, "6b2f1c3d-0000-4f9b-8c8d-000000000020"),
+      message: {
+        role: "assistant",
+        stop_reason: "tool_use",
+        content: [
+          { type: "tool_use", id: "toolu_q", name: "AskUserQuestion", input: { questions: [{ question: "Which?", options: [] }] } },
+          { type: "tool_use", id: "toolu_i", name: calledAs(PLUGIN, ITEM_TOOL), input: { events: [RAISE] } },
+        ],
+      },
+    };
+    const uuid = "5a1e0b2c-0000-4e8a-9b7c-000000000020";
+
+    expect(verbsOf(turnsOf([human(FIRST, "go"), asked, results(["toolu_i", "toolu_q"], uuid)]))).toEqual([
+      ["raise:toolu_i", `record:${uuid}`],
+    ]);
+    expect(verbsOf(turnsOf([human(FIRST, "go"), asked, results(["toolu_q", "toolu_i"], uuid)]))).toEqual([
+      [`record:${uuid}`, "raise:toolu_i"],
+    ]);
+  });
+
+  test("results in the reverse order of their calls give events in the results' order, which the fold judges in that order", () => {
+    const turns = turnsOf([
+      human(FIRST, "go"),
+      calledAll([["toolu_a", { events: [START] }], ["toolu_b", { events: [RAISE] }]], "6b2f1c3d-0000-4f9b-8c8d-000000000011"),
+      results(["toolu_b"], "5a1e0b2c-0000-4e8a-9b7c-000000000011"),
+      results(["toolu_a"], "5a1e0b2c-0000-4e8a-9b7c-000000000012"),
+    ]);
+
+    expect(verbsOf(turns)).toEqual([["raise:toolu_b", "start:toolu_a"]]);
+    expect(itemAt(fold<ItemShape>(SPEC.item, logOf(turns, undefined)), 1)).toMatchObject({ state: "active" });
+  });
+
+  test("a result in a later turn than its call gives its events in the result's turn", () => {
+    const turns = turnsOf([
+      human(FIRST, "go"),
+      called("toolu_l", { events: [RAISE] }, "6b2f1c3d-0000-4f9b-8c8d-000000000012"),
+      human(SECOND, "and then"),
+      results(["toolu_l"], "5a1e0b2c-0000-4e8a-9b7c-000000000013"),
+    ]);
+
+    expect(verbsOf(turns)).toEqual([[], ["raise:toolu_l"]]);
+    expect(turns[1]?.events?.[0]).toMatchObject({ in: SECOND });
+  });
+
+  test("a result written twice, in two records or twice in one, gives its call's events once, at its first", () => {
+    const later = "2026-11-16T20:07:30.000Z";
+    const turns = turnsOf([
+      human(FIRST, "go"),
+      called("toolu_d", { events: [RAISE] }, "6b2f1c3d-0000-4f9b-8c8d-000000000013"),
+      results(["toolu_d", "toolu_d"], "5a1e0b2c-0000-4e8a-9b7c-000000000014"),
+      results(["toolu_d"], "5a1e0b2c-0000-4e8a-9b7c-000000000015", later),
+    ]);
+
+    expect(verbsOf(turns)).toEqual([["raise:toolu_d"]]);
+    expect(turns[0]?.events?.[0]).toMatchObject({ at: AT });
+  });
+
+  test("a result that lies in a sidechain gives no events, though its call is the session's own", () => {
+    const turns = turnsOf([
+      human(FIRST, "go"),
+      called("toolu_c", { events: [RAISE] }, "6b2f1c3d-0000-4f9b-8c8d-000000000014"),
+      sidechain(results(["toolu_c"], "5a1e0b2c-0000-4e8a-9b7c-000000000016")),
+    ]);
+
+    expect(verbsOf(turns)).toEqual([[]]);
+  });
+
+  test("another tool's call of the same input gives none, and a model with other names is read by its own actor", () => {
+    const filed = { verb: "file", args: { kind: "chore", owner: "bot", summary: "Rotate the key" } };
+    const records = [
+      human(FIRST, "go"),
+      toolCall("Bash", "toolu_x", { events: [RAISE] }, "6b2f1c3d-0000-4f9b-8c8d-000000000007"),
+      answer("toolu_x"),
+      called("toolu_f", { events: [filed] }, "6b2f1c3d-0000-4f9b-8c8d-000000000008"),
+      answer("toolu_f"),
+    ];
+
+    expect(turnsOf(records, RENAMED_ITEM, RENAMED_ACTOR)[0]?.events).toEqual([
+      { ...filed, by: RENAMED_ACTOR, in: FIRST, at: AT, evidence: "toolu_f" },
+    ]);
   });
 });
 
