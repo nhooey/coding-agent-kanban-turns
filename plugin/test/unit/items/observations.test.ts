@@ -696,7 +696,7 @@ describe("a pull request read open after it closed", () => {
     ]).toEqual([[1, 2], undefined, [2, Number.POSITIVE_INFINITY], [TURNS.length, Number.POSITIVE_INFINITY], [TURNS.length, Number.POSITIVE_INFINITY]]);
   });
 
-  test("read in one batch, stamped, unstamped and unplaced reads of one target stand the same whatever order they came in", () => {
+  test("read in one batch, stamped, unstamped and unplaced reads of one target give, whatever order they came in, the last placed in stamp order, the unplaced one dropped", () => {
     const reads: readonly StatusRead[] = [
       { ...read("closed", "CLOSED"), stood: { in: SECOND, held: 0 } },
       { ...read("open", "OPEN"), in: SECOND },
@@ -704,13 +704,23 @@ describe("a pull request read open after it closed", () => {
       { ...read("open", "OPEN"), stood: { in: "z0000009", held: 0 } },
       { ...read("open", "OPEN"), stood: { in: THIRD, held: 1 } },
     ];
-    const first = statusesOf(MODEL, reads, TURNS).known.get(PULL);
 
     fc.assert(
       fc.property(fc.shuffledSubarray([...reads], { minLength: reads.length }), (shuffled) => {
-        expect(statusesOf(MODEL, shuffled, TURNS).known.get(PULL)).toEqual(first);
+        expect(statusesOf(MODEL, shuffled, TURNS).known.get(PULL)).toEqual(reads[2]);
       }),
     );
+  });
+
+  test("read in one batch, a read stamped in a turn not among the turns, which the fold drops, stands not over a placed one: the close stands, and the pane keeps it and passes it alone to the fold", () => {
+    const closed: StatusRead = { ...read("closed", "CLOSED"), stood: { in: SECOND, held: 0 } };
+    const nowhere: StatusRead = { ...read("open", "OPEN"), stood: { in: "z0000009", held: 0 } };
+    const stepped = (batch: readonly StatusRead[]) => step(INITIAL_PANE, { type: "statuses-found", reads: batch, over: TURNS }).state;
+
+    expect([statusesOf(MODEL, [closed, nowhere], TURNS), statusesOf(MODEL, [nowhere, closed], TURNS)].map((found) => found.known.get(PULL))).toEqual([closed, closed]);
+    expect(stepped([closed, nowhere]).closed).toEqual([closed]);
+    expect(foldedReads(stepped([nowhere, closed]), [nowhere, closed], TURNS)).toEqual([closed]);
+    expect(statusesOf(MODEL, [nowhere], TURNS).known.get(PULL)).toEqual(nowhere);
   });
 
   test("read in one batch, a closed and an open read stand in the order their stamps place them: the open one stamped after undoes the close, one stamped before doesn't, and a merge stays", () => {

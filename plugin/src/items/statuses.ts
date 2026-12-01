@@ -143,12 +143,26 @@ const standing = (model: ItemShape, reads: readonly Known[]): Known | undefined 
   reads.reduce<Known | undefined>((now, next) => (now !== undefined && keeps(model, now.target, now.status, next.status) ? now : next), undefined);
 
 /**
+ * Of a target's reads, those the fold can place among the turns `over`,
+ * where it has any and turns are given; else all of them: with no turns
+ * given, a stamp places no read, and a target whose every read is stamped
+ * outside them keeps them all.
+ */
+const placeable = (reads: readonly Known[], over: readonly string[], places: ReadonlyMap<string, number>): readonly Known[] => {
+  const placed = reads.filter((each) => readPlace(each, places) !== undefined);
+
+  return over.length === 0 || placed.length === 0 ? reads : placed;
+};
+
+/**
  * The statuses read live, merged: for each target, the read that stands
  * of those that read a status its type holds, whatever order they came in,
  * taken in the order their stamps place them among the turns `over`, so a
  * closed read and an open one stamped after it give the open one, and a
- * merge stands once read; and each target no read could read, with why,
- * sorted. A read that could read the target outweighs one that couldn't.
+ * merge stands once read; a read stamped in a turn not among them, which
+ * the fold drops, stands only where the target has no read placed among
+ * them; and each target no read could read, with why, sorted. A read that
+ * could read the target outweighs one that couldn't.
  */
 export const statusesOf = (model: ItemShape, reads: readonly StatusRead[], over: readonly string[] = []): Statuses => {
   const places = new Map(over.map((id, place) => [id, place] as const));
@@ -158,7 +172,7 @@ export const statusesOf = (model: ItemShape, reads: readonly StatusRead[], over:
   const firsts = read.flatMap((each, n) => (n === 0 || each.target !== read[n - 1]?.target ? [n] : []));
   const known = new Map(
     firsts.flatMap((first, k) => {
-      const stands = standing(model, read.slice(first, firsts[k + 1]));
+      const stands = standing(model, placeable(read.slice(first, firsts[k + 1]), over, places));
 
       return stands === undefined ? [] : [[stands.target, stands] as const];
     }),
