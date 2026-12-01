@@ -777,15 +777,15 @@ const takes = (settled: Settled, text: string, entry: Written): boolean => text 
 
 /**
  * Where a press of an entry that moves its item's state may go, by the
- * test's own means: the draft with the references it replaces taken back
- * where they can be, those that stay, the press's own reference written
- * alone at the latest place the draft reads it, and in place of the last
- * that stays, with where the draft reads the press's entry in each; and
- * whether that one stays on a line it shares, whether a
- * reference of the item after it moves its state, whether the press in its
- * place reads as itself with every other reference as it did, and whether
- * the press, giving no words where its event takes some, would carry words
- * typed on the references it replaces.
+ * test's own means: the draft with the references it replaces taken off
+ * where they can be, as `strippedFor` takes them, those that stay, the
+ * press's own reference written alone at the latest place the draft reads
+ * it, and in place of the last that stays, with where the draft reads the
+ * press's entry in each; and whether that one stays on a line it shares,
+ * whether a reference of the item after it moves its state, whether the
+ * press in its place reads as itself with every other reference as it
+ * did, and whether the press, giving no words where its event takes some,
+ * would carry words typed on the references it replaces.
  */
 type Places = Readonly<{
   staying: readonly Typed[];
@@ -799,8 +799,59 @@ type Places = Readonly<{
   carried: boolean;
 }>;
 
-const placesFor = ({ board, draft, entry, ordinals }: PressCase, text: string): Places => {
-  const stripped = replacedIn(draft, entry, ordinals).reduce((sofar, each) => withoutEvent(sofar, each, writingOn(board)).draft, draft);
+/** Whether a line's body, a reference off it, holds nothing but white space or the list item's marker it opened on as typed. */
+const isBareOf = (typed: string, body: string): boolean =>
+  body.trim() === "" || ((end) => end > 0 && body.trimEnd() === typed.slice(0, end).trimEnd())(markerEnd(GRAMMAR, typed));
+
+/**
+ * The ways a typed reference may come off its line, by the test's own
+ * splice, the one way the node names: with the separator after it where
+ * there is one, else the one before it, else alone; a line left bare
+ * taken out, or else, holding its marker, kept.
+ */
+const splicesOf = (draft: string, typed: Typed): readonly string[] => {
+  const rows = draft.split("\n");
+  const row = rows[typed.row] ?? "";
+  const lead = row.slice(0, typed.reference.start);
+  const rest = row.slice(typed.reference.end);
+  const after = rest.trimStart();
+  const before = lead.trimEnd();
+  const body = (
+    GRAMMAR.separators.includes(after.charAt(0))
+      ? lead + after.slice(1).trimStart()
+      : GRAMMAR.separators.includes(before.charAt(before.length - 1))
+        ? before.slice(0, -1).trimEnd() + rest
+        : lead + rest
+  ).trimEnd();
+
+  return (isBareOf(row, body) ? [rows.toSpliced(typed.row, 1), ...(body.trim() === "" ? [] : [rows.with(typed.row, body)])] : [rows.with(typed.row, body)]).map(
+    (each) => each.join("\n"),
+  );
+};
+
+/** A draft with a typed reference, the `k`th the draft reads, taken off its line, the first way every other reference then reads as it did; the draft as it is where none does. */
+const offLine = (draft: string, typed: Typed, k: number): string =>
+  ((want) => splicesOf(draft, typed).find((each) => isDeepEqual(read(each), want)) ?? draft)(read(draft).toSpliced(k, 1));
+
+/**
+ * A draft with the references a press replaces taken off by where they
+ * stand, as the node orders it: last first, so where two share a line
+ * and only one may go, the later goes; each only where every other
+ * reference then reads as it did; and again while one taken frees
+ * another. The test splices them off itself, never by the writer.
+ */
+const strippedFor = (pressCase: PressCase): string =>
+  ((next) => (next === pressCase.draft ? next : strippedFor({ ...pressCase, draft: next })))(
+    typedIn(pressCase.draft)
+      .map((typed, k) => ({ typed, k }))
+      .filter(({ typed }) => pressCase.ordinals.includes(typed.entry.item) && moves(typed.entry) && shareFrom(typed.entry, pressCase.entry))
+      .toReversed()
+      .reduce((sofar, { typed, k }) => offLine(sofar, typed, k), pressCase.draft),
+  );
+
+const placesFor = (pressCase: PressCase, text: string): Places => {
+  const { draft, entry, ordinals } = pressCase;
+  const stripped = strippedFor(pressCase);
   const typed = typedIn(stripped);
   const theirs = typed.filter((each) => ordinals.includes(each.entry.item));
   const at = theirs.findLastIndex((each) => moves(each.entry) && shareFrom(each.entry, entry));
@@ -1118,6 +1169,25 @@ describe("a press, judged by the fold", () => {
       { refused: "unaccepted" },
       true,
     ]);
+  });
+
+  test("of an entry that moves the item's state, where two it replaces share a line and one alone can go, takes the later off first: refused where the earlier closes the item, written at the end where the later would", () => {
+    // 7 superseding 5: of `5.A` and `5 to agent`, one must stay, as with both off 1's words would run on into `b`. Taken off
+    // last first, the later goes. Where `5.A` stays, `7: keep` can't take its place, its words running on into `b` too, and at
+    // the end `5.A` closes 7 first, a second `5.A` below or not; where `5 to agent` stays, `7: keep` goes at the end.
+    const cases = [
+      { draft: "1: keep, 5.A, 5 to agent, b\n5: keep\n", result: { refused: "unaccepted" }, refusable: true },
+      { draft: "1: keep, 5.A, 5 to agent, b\n5.A\n", result: { refused: "unaccepted" }, refusable: true },
+      { draft: "1: keep, 5 to agent, 5.A, b\n5: keep\n", result: { draft: "1: keep, 5 to agent, b\n7: keep\n" }, refusable: false },
+    ];
+    const judged = cases.map(({ draft }) => {
+      const pressCase: PressCase = { board: OPEN_SUPERSEDED_BOARD, draft, entry: { item: HEAD, by: "user", words: " keep " }, ordinals: [5, HEAD] };
+      const text = partOf(pressCase.entry).text;
+
+      return { draft, result: pressed(draft, pressCase.entry, writingOn(pressCase.board)), refusable: mayRefuse(pressCase, placesFor(pressCase, text), text) };
+    });
+
+    expect(judged).toEqual(cases);
   });
 
   test("of an entry that moves the item's state, whose event takes words and that gives none, keeps the words typed on the references it replaces", () => {
