@@ -7918,6 +7918,29 @@ var SPEC = {
   }
 };
 
+// src/text/patterns.ts
+var escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// src/text/words.ts
+var inWords = (words, conjunction = "and") => words.length > 1 ? `${words.slice(0, -1).join(", ")} ${conjunction} ${words.at(-1) ?? ""}` : words.join("");
+var VOWELS = "aeiou";
+var withArticle = (phrase, word = phrase) => phrase === "" ? "" : `${VOWELS.includes(word.charAt(0).toLowerCase()) && word !== "" ? "an" : "a"} ${phrase}`;
+var capitalized = (word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+
+// src/protocol/kinds.ts
+var EXAMPLE_LETTERS = 3;
+var optionGlyphs = (kinds) => [
+  ...new Set(Object.values(kinds).map((kind) => kind.glyph))
+];
+var firstLetters = (first3, count2 = EXAMPLE_LETTERS) => Array.from(
+  { length: count2 },
+  (_, n) => String.fromCharCode(first3.charCodeAt(0) + n)
+);
+var isLetterIn = (letters, value) => typeof value === "string" && [...value].length === 1 && value >= letters.first && value <= letters.last;
+var letterClass = (letters) => `[${escaped(letters.first)}-${escaped(letters.last)}]`;
+var lettersInWords = (first3, mark = (letter) => letter) => firstLetters(first3).map(mark).join(", ");
+var glyphsInWords = (kinds) => inWords(optionGlyphs(kinds), "or");
+
 // src/protocol/rules.ts
 var inClass = (chars) => chars.replace(/[\\\]^-]/g, "\\$&");
 var characterClassOf = (chars) => `[${inClass(chars)}]`;
@@ -7942,8 +7965,8 @@ var TURN_ID = `${TURN_ID_CHAR}{${TURN.length}}`;
 var TURN_ID_PREFIX = `${TURN_ID_CHAR}{${TURN.shortest},${TURN.length}}`;
 var isTurnId = (id) => id.length === TURN.length && [...id].every((char) => TURN.alphabet.includes(char));
 var LETTERS = SPEC.reference.letters;
-var LETTER = `[${LETTERS.first}-${LETTERS.last}]`;
-var isOptionLetter = (letter) => [...letter].length === 1 && letter >= LETTERS.first && letter <= LETTERS.last;
+var LETTER = letterClass(LETTERS);
+var isOptionLetter = (letter) => isLetterIn(LETTERS, letter);
 var SUBSCRIPT_CHAR = characterClassOf(SPEC.tag.digits + SPEC.tag.minus);
 var SUBSCRIPT = {
   ...Object.fromEntries(
@@ -8036,24 +8059,6 @@ Every response in a turn shows what is done, what is still open and what the use
   "tool": "## The plugin's tool\n\nThe {{plugin}} plugin draws clickable buttons for a final response's {{lists.decide.header}} items, through the tool `{{tool}}`.\n\n- When: call `{{tool}}` right before writing a final response that holds {{lists.decide.header}} items, and before `{{lint-tool}}`, so their buttons sit in the reply and in the {{lists.decide.header}} pane. Don't call it for a response without {{lists.decide.header}} items. A later call before the same response adds its items to the earlier call's: for a number both give, the later call's options win, and an item the later call leaves out stays raised.\n- Input: `{\"items\": [...]}`, one entry per {{lists.decide.header}} item of that response, in its order, each with:\n  - `turn`: the turn id, the first {{reference.turn-id.length}} characters of the latest prompt's promptId, or, for an earlier turn's open item raised again as `{{outstanding-tool}}` gives it, that turn's id;\n  - `number` and `summary`: the item's number in the {{lists.decide.header}} list and its bold summary; for an earlier turn's item raised again, `number` is its own, as `{{outstanding-tool}}` gives it;\n  - `kind`: {{kinds.names}}, from the item's option glyphs ({{glyphs.options}});\n  - `frees`: the references the item's `{{frees.label}}:` line names, where it has one;\n  - `supersedes`: where the item restates an earlier turn's {{lists.decide.header}} item, after a question about it or with its options rewritten, a list of the references of the items it replaces, `[\"<turn>.{{lists.decide.header}}.<n>\"]`, such as `[\"{{example.turn}}.{{lists.decide.header}}.2\"]`, each turn always written: each earlier item moves to {{lists.done.header}}, superseded by this one, and each links to the other. Left out, or naming no item, an earlier item with the same subject is the one replaced; `[]` replaces none;\n  - `options`: each option's `letter`, `name` and `consequence`, and its {{options.pro}} and {{options.con}} lines, without the glyph, as `pros` and `cons`.\n- A click on a button writes the answer's reference, such as `{{example.turn}}.{{lists.decide.header}}.2.B`, into the user's prompt draft and sends nothing.\n- Write the final response exactly as you would without the tool, each {{lists.decide.header}} item's summary and its options' names word for word as called. The buttons find their items by the summaries the response writes, and stand in place of the response's one {{lists.decide.header}} list where each item it writes keeps its summary and its options' letters and names as called; an item the list doesn't write then has its button in the pane alone. A list that rewords an item's summary or an option's name prints as written: each item whose summary it writes as called has its button under the reply, and an item whose summary it rewords has its button in the pane alone. `{{lint-tool}}` names each difference between the list and the response's calls, by item number, option letter, summary and option name, so the response can be corrected before it's sent. An item whose turn isn't this turn's id is held as one raised again, by its summary and its options' letters and names as called, wherever the list writes it, so a new item gives this turn's id; calls that raise only items again hold the list to nothing. Where the response groups its {{lists.decide.header}} items under topics, as {{command.open.name}} and {{command.reassess.name}} do, it writes one list per topic that has any; two or more such lists all print as written, the buttons of the items whose summaries they write as called under the reply.",
   "tools": "## The plugin's other tools\n\nTwo more of the {{plugin}} plugin's tools read and check final responses.\n\n- `{{outstanding-tool}}`: call it before writing a final response that closes on the {{roll-up.glyph}} roll-up or its count line, or that prints open items again. It gives the count line, a draft of the full roll-up to prune of what is settled, and the open {{lists.decide.header}} items raised through `{{tool}}`, in its input's shape.\n- `{{lint-tool}}`: call it with a draft final response, `{\"text\": \"...\"}`, before sending it, and fix every line it reports. Beside the layout, it holds the draft's one {{lists.decide.header}} list against the `{{tool}}` calls made since the turn's last final response, and names each difference by item number, option letter, summary and option name. An item whose turn isn't this turn's id is held as one raised again, by its summary and its options' letters and names as called, wherever the list writes it, so a new item gives this turn's id; calls that raise only items again, as an {{command.open.name}} reprint's do, hold the list to nothing. Unless its user has turned that off, the plugin also lints each final response as its turn ends, and hands what it finds on with the next prompt."
 };
-
-// src/text/words.ts
-var inWords = (words, conjunction = "and") => words.length > 1 ? `${words.slice(0, -1).join(", ")} ${conjunction} ${words.at(-1) ?? ""}` : words.join("");
-var VOWELS = "aeiou";
-var withArticle = (phrase, word = phrase) => phrase === "" ? "" : `${VOWELS.includes(word.charAt(0).toLowerCase()) && word !== "" ? "an" : "a"} ${phrase}`;
-var capitalized = (word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
-
-// src/protocol/kinds.ts
-var EXAMPLE_LETTERS = 3;
-var optionGlyphs = (kinds) => [
-  ...new Set(Object.values(kinds).map((kind) => kind.glyph))
-];
-var firstLetters = (first3, count2 = EXAMPLE_LETTERS) => Array.from(
-  { length: count2 },
-  (_, n) => String.fromCharCode(first3.charCodeAt(0) + n)
-);
-var lettersInWords = (first3, mark = (letter) => letter) => firstLetters(first3).map(mark).join(", ");
-var glyphsInWords = (kinds) => inWords(optionGlyphs(kinds), "or");
 
 // src/protocol/item-model.ts
 var ROLE = {
@@ -8603,9 +8608,6 @@ var LINT_DESCRIPTION = [
 ].join(" ");
 var NO_DRAFT = `No draft was given, so there is nothing to lint: call ${LINT_TOOL} with the draft final response, whole, as {"text": "..."}.`;
 
-// src/text/patterns.ts
-var escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 // src/protocol/item-tool.ts
 var ITEM_TOOL = SPEC["item-tool"].name;
 var ITEM_ACTOR = SPEC["item-tool"].actor;
@@ -8624,7 +8626,7 @@ var INPUT_IN_WORDS = {
 var TEXT_SCHEMA = { type: "string", minLength: 1 };
 var OPTION_LETTER_SCHEMA = {
   type: "string",
-  pattern: `^[${escaped(SPEC.reference.letters.first)}-${escaped(SPEC.reference.letters.last)}]$`
+  pattern: `^${letterClass(SPEC.reference.letters)}$`
 };
 var OPTIONS_SCHEMA = {
   type: "array",
@@ -15678,7 +15680,6 @@ var observationsOf = (model, record, calls, turn) => isOwn(record) ? [...observe
 
 // src/protocol/picks.ts
 var LETTERS2 = SPEC.reference.letters;
-var letterClass = (letters) => `[${escaped(letters.first)}-${escaped(letters.last)}]`;
 var asPick = (picked2) => [...new Set(picked2)].toSorted();
 var pickPattern = (letters = LETTERS2) => {
   const letter = letterClass(letters);

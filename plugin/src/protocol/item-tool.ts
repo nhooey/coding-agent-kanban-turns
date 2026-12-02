@@ -17,6 +17,7 @@ import { field, isObject } from "../json/fields.ts";
 import { escaped } from "../text/patterns.ts";
 import { inWords } from "../text/words.ts";
 import { ACTOR_SEPARATOR, FIELD, ITEM_TARGET, PICKS, creates, isSession, mustChange, setFields, verbsFor } from "./item-model.ts";
+import { letterClass } from "./kinds.ts";
 import { ARG, FIELD_TYPE, FOLD_SET, RAISED, fieldOfType, requiredArgs } from "./primitives.ts";
 import { SPEC } from "./spec.ts";
 import { isReport } from "./targets.ts";
@@ -85,7 +86,7 @@ const TEXT_SCHEMA: Schema = { type: "string", minLength: 1 };
 /** One of the letters an option takes, the reference grammar's, `A` to `Z`, so an answer's `1.B` can name it. */
 const OPTION_LETTER_SCHEMA: Schema = {
   type: "string",
-  pattern: `^[${escaped(SPEC.reference.letters.first)}-${escaped(SPEC.reference.letters.last)}]$`,
+  pattern: `^${letterClass(SPEC.reference.letters)}$`,
 };
 
 /**

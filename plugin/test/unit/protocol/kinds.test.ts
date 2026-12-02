@@ -5,11 +5,13 @@ import {
   firstLetters,
   glyphsInWords,
   isLetterIn,
+  letterClass,
   letterRangeInWords,
   lettersInWords,
   optionGlyphs,
   strayLetterIn,
 } from "../../../src/protocol/kinds.ts";
+import { LETTER } from "../../../src/protocol/rules.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 
 const KINDS = SPEC.options.kinds;
@@ -34,6 +36,19 @@ describe("isLetterIn and letterRangeInWords", () => {
 
   test("name the range by its first and last letters, the reference grammar's A to Z", () => {
     expect([letterRangeInWords({ first: "B", last: "D" }), letterRangeInWords(SPEC.reference.letters)]).toEqual(["B to D", "A to Z"]);
+  });
+});
+
+describe("letterClass", () => {
+  test("is a regular expression's class for the range, each end escaped, and the reference grammar's pattern for one option letter", () => {
+    expect([letterClass({ first: "B", last: "D" }), letterClass({ first: "[", last: "]" }), letterClass(SPEC.reference.letters)]).toEqual([
+      "[B-D]",
+      "[\\[-\\]]",
+      LETTER,
+    ]);
+    expect(["B", "C", "D", "A", "c"].map((value) => new RegExp(`^${letterClass({ first: "B", last: "D" })}$`).test(value))).toEqual(
+      ["B", "C", "D", "A", "c"].map((value) => isLetterIn({ first: "B", last: "D" }, value)),
+    );
   });
 });
 

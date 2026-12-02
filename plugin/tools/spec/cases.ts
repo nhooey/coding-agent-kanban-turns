@@ -35,6 +35,7 @@ import {
 import { isKanbanReply, lintReply } from "../../src/harness/reply-lint.ts";
 import type { Rule } from "../../src/harness/reply-lint.ts";
 import { isOptionLetter as isLetter, isTurnId } from "../../src/protocol/rules.ts";
+import { letterRangeInWords } from "../../src/protocol/kinds.ts";
 import { SPEC } from "../../src/protocol/spec.ts";
 import { commandOf, isOwn, withPersonEvents } from "../../src/harness/turns.ts";
 import { boardItems, boardRefused } from "../../src/items/board.ts";
@@ -157,7 +158,7 @@ const optionProblems = (item: CaseItem, n: number, where: string): readonly stri
           .filter((letter) => !isLetter(letter))
           .map(
             (letter) =>
-              `${at} gives the letter ${JSON.stringify(letter)}, not one of ${LETTERS.first} to ${LETTERS.last}`,
+              `${at} gives the letter ${JSON.stringify(letter)}, not one of ${letterRangeInWords(LETTERS)}`,
           ),
         ...repeated(letters).map(
           (letter) => `${at} gives the letter ${letter} more than once`,

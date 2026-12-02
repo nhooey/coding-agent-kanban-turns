@@ -24,20 +24,18 @@
 //   case, `a, c` picking A and C, as the only reading that takes lower case.
 
 import { SPEC } from "./spec.ts";
+import { letterClass } from "./kinds.ts";
+import type { Letters } from "./kinds.ts";
 import { escaped } from "../text/patterns.ts";
 
 /** The letters' pieces of the grammar: their range, and the braces round several and what parts them. */
-export type LetterGrammar = Readonly<{
-  first: string;
-  last: string;
-  braces: Readonly<{ open: string; close: string }>;
-  separator: string;
-}>;
+export type LetterGrammar = Letters &
+  Readonly<{
+    braces: Readonly<{ open: string; close: string }>;
+    separator: string;
+  }>;
 
 const LETTERS: LetterGrammar = SPEC.reference.letters;
-
-/** A pattern for one letter of the range. */
-const letterClass = (letters: LetterGrammar): string => `[${escaped(letters.first)}-${escaped(letters.last)}]`;
 
 /** The letters a pick writes: one bare, or several between braces parted by the separator, in the order given; nothing for none. */
 export const pickText = (picked: readonly string[], letters: LetterGrammar = LETTERS): string =>

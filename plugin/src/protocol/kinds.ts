@@ -3,6 +3,7 @@
 // Pure, and handed the kinds rather than importing the spec, so the build
 // step and the core read them alike.
 
+import { escaped } from "../text/patterns.ts";
 import { inWords } from "../text/words.ts";
 
 /** One option kind, as the spec's schema shapes it. */
@@ -31,12 +32,20 @@ export const firstLetters = (
     String.fromCharCode(first.charCodeAt(0) + n),
   );
 
-/** The range an option's letter is in, as the reference grammar's `letters` give it: its first and its last. */
+/**
+ * The range an option's letter is in, as the reference grammar's
+ * `letters` give it: its first and its last. The one definition of the
+ * range the fold, the tool's schema, the reference grammar's patterns,
+ * the build step and the golden cases' check read.
+ */
 export type Letters = Readonly<{ first: string; last: string }>;
 
-/** Whether a value is one letter of `letters`, its first, its last or one between. */
+/** Whether a value is one letter of `letters`, one character, its first, its last or one between. */
 export const isLetterIn = (letters: Letters, value: unknown): value is string =>
-  typeof value === "string" && value.length === 1 && value >= letters.first && value <= letters.last;
+  typeof value === "string" && [...value].length === 1 && value >= letters.first && value <= letters.last;
+
+/** A pattern for one letter of `letters`, as a regular expression's class: `[A-Z]`. */
+export const letterClass = (letters: Letters): string => `[${escaped(letters.first)}-${escaped(letters.last)}]`;
 
 /** The first of `values` that isn't one letter of `letters`, which no answer could name; none where each is. */
 export const strayLetterIn = (letters: Letters, values: readonly string[]): string | undefined =>

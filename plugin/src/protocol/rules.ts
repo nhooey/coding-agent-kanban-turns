@@ -4,6 +4,7 @@
 // spec/kanban.yaml; this module only reads it.
 
 import { SPEC } from "./spec.ts";
+import { isLetterIn, letterClass } from "./kinds.ts";
 
 /** Characters as the inside of a character class, `u` flag or not, each escaped where a class gives it a meaning. */
 export const inClass = (chars: string): string =>
@@ -99,11 +100,10 @@ export const isTurnId = (id: string): boolean =>
 const LETTERS = SPEC.reference.letters;
 
 /** A pattern for one option letter: `[A-Z]`. */
-export const LETTER = `[${LETTERS.first}-${LETTERS.last}]`;
+export const LETTER = letterClass(LETTERS);
 
 /** Whether the reference grammar writes `letter` as an option's letter: one character, from its first letter to its last. */
-export const isOptionLetter = (letter: string): boolean =>
-  [...letter].length === 1 && letter >= LETTERS.first && letter <= LETTERS.last;
+export const isOptionLetter = (letter: string): boolean => isLetterIn(LETTERS, letter);
 
 /** A pattern for one character of a 🔖 tag's subscript index. */
 export const SUBSCRIPT_CHAR = characterClassOf(SPEC.tag.digits + SPEC.tag.minus);
