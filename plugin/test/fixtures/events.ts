@@ -73,6 +73,30 @@ export const actorsOf = (model: ItemShape): readonly string[] =>
 const createsItem = (model: ItemShape, verb: string): boolean =>
   (model.events[verb]?.effects ?? []).includes("create");
 
+/** The options a random raise's response gives, A and B, and one it doesn't, C. */
+const OPTIONS: readonly Json[] = [
+  { letter: "A", name: "First" },
+  { letter: "B", name: "Second" },
+  { letter: "C", name: "Third" },
+];
+
+/**
+ * Options an edit gives: mostly some of A to C with the words a raise
+ * gives them, in any order, so an edit keeps, adds, drops and reorders
+ * them; now and then up to three under those letters with any of those
+ * words, so it rewords one, gives a letter twice or gives none.
+ */
+export const optionsArb: fc.Arbitrary<Json> = fc.oneof(
+  { weight: 3, arbitrary: fc.shuffledSubarray([...OPTIONS], { minLength: 1 }) },
+  {
+    weight: 1,
+    arbitrary: fc.array(
+      fc.record({ letter: fc.constantFrom("A", "B", "C"), name: fc.constantFrom("First", "Second", "Third") }),
+      { maxLength: 3 },
+    ),
+  },
+);
+
 /** A value of an argument of `type`, as an event gives it. */
 const argOf = (model: ItemShape, type: string): fc.Arbitrary<Json> =>
   type === "outcome"
@@ -94,6 +118,8 @@ const argOf = (model: ItemShape, type: string): fc.Arbitrary<Json> =>
               ? fc.constant("a word on it")
               : type === "text"
                 ? fc.constantFrom("A thing to settle", "A thing to settle, reworded")
+              : type === "options"
+                ? optionsArb
               : type === "target"
                 ? fc.constantFrom(...sampleTargets(model, true))
                 : type === "status"

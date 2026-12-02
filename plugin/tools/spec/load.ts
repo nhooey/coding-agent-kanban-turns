@@ -30,6 +30,7 @@ import {
   CONDITION_TESTS,
   EVIDENCE_ARG,
   ITEM_TARGET,
+  OPTIONS,
   appliesTo,
   classOf,
   closesItem,
@@ -39,6 +40,7 @@ import {
   effectObjects,
   effectValues,
   eventOfWords,
+  hasEffect,
   isResponse,
   isSession,
   mayHold,
@@ -447,9 +449,10 @@ export const referenceProblems = (spec: SpecShape): readonly string[] => [
 /** The argument types a control on a question's answer gives the answer itself by, fixed. */
 const ANSWER_ARGS = ["payload", "words"] as const;
 
-/** The argument type a `close-with` closes with, and the one a `link-to` or a `link-from` links each of. */
+/** The argument type a `close-with` closes with, the one a `link-to` or a `link-from` links each of, and the one the `options` effect gives the options of. */
 const OUTCOME_ARG = "outcome";
 const ITEMS_ARG = "items";
+const OPTIONS_ARG = "options";
 
 /**
  * The fields the primitives read by name, with the type each must have:
@@ -989,7 +992,7 @@ const effectProblems = (item: ItemShape, name: string, event: EventRule): readon
               ]
             : []),
           ...(item.fields[effect.set] === RESPONSE_TYPE
-            ? [`the event ${name} sets ${effect.set}, a response, which no event edits: a changed question is a new item`]
+            ? [`the event ${name} sets ${effect.set}, a response, which only the options effect edits, so that no letter names two options`]
             : []),
           ...(item.fields[effect.set] === LINKS_TYPE
             ? [`the event ${name} sets ${effect.set}, the item's links, which only a link effect adds, so that each passes its checks`]
@@ -1071,10 +1074,26 @@ const sessionEffectProblems = (name: string, event: EventRule): readonly string[
         )
     : [];
 
+/**
+ * What's wrong with an event's `options` effect: no argument of the type
+ * `options` to give the options by, or an event that creates its item,
+ * whose raise gives its response whole.
+ */
+const optionsEffectProblems = (name: string, event: EventRule): readonly string[] =>
+  hasEffect(event, OPTIONS)
+    ? [
+        ...(Object.values(event.args ?? {}).includes(OPTIONS_ARG)
+          ? []
+          : [`the event ${name} has the options effect, yet takes no argument of the type options`]),
+        ...(creates(event) ? [`the event ${name} creates the item, yet has the options effect: a raise gives its response whole`] : []),
+      ]
+    : [];
+
 /** What's wrong with each event: its states, conditions, effects, closing, the outcomes its kinds hold, and what its `covers` names. */
 const eventProblems = (item: ItemShape): readonly string[] =>
   Object.entries(item.events).flatMap(([name, event]) => [
     ...sessionEffectProblems(name, event),
+    ...optionsEffectProblems(name, event),
     ...eventStateProblems(item, name, event),
     ...conditionProblems(item, name, event),
     ...effectProblems(item, name, event),

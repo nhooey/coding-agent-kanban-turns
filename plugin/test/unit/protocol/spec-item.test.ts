@@ -521,14 +521,28 @@ describe("the build step's item section", () => {
     ]);
   });
 
-  test("lets the raiser edit an item's words in place: an optional set of each, beside the keep effect, as the fixture with other names does", () => {
+  test("lets the raiser edit an item's words in place: an optional set of each, the options effect and the keep effect, as the fixture with other names does", () => {
     expect(item.events.edit).toEqual({
       from: ["open", "active"],
       by: [{ role: "raiser", when: { actor: ["agent"] } }],
-      args: { summary: "text", body: "text" },
-      effects: [{ set: "summary", optional: true }, { set: "body", optional: true }, "keep"],
+      args: { summary: "text", body: "text", options: "options" },
+      effects: [{ set: "summary", optional: true }, { set: "body", optional: true }, "options", "keep"],
     });
     expect(problemsWith(RENAMED_ITEM, RENAMED_ACTOR)).toEqual([]);
+  });
+
+  test("refuses the options effect on an event that takes no argument of the type options, and on one that creates the item", () => {
+    const { edit } = item.events;
+
+    expect(problemsWith({ ...item, events: { ...item.events, edit: { ...edit, args: { summary: "text", body: "text" } } } })).toEqual([
+      inSpec("the event edit has the options effect, yet takes no argument of the type options"),
+    ]);
+    expect(
+      problemsWith({
+        ...item,
+        events: { ...item.events, raise: { ...raise, args: { ...raise.args, choices: "options" }, effects: [...raise.effects, "options"] } },
+      }),
+    ).toEqual([inSpec("the event raise creates the item, yet has the options effect: a raise gives its response whole")]);
   });
 
   test("the schema refuses an optional set that isn't true, and optional beside any effect but a set", () => {
@@ -600,7 +614,7 @@ describe("the build step's item section", () => {
     expect(problemsWith(RENAMED_ITEM, RENAMED_ACTOR)).toEqual([]);
   });
 
-  test("refuses an event that sets the response, which no event edits", () => {
+  test("refuses an event that sets the response, which only the options effect edits", () => {
     const { assign } = item.events;
 
     expect(
@@ -609,7 +623,7 @@ describe("the build step's item section", () => {
         events: { ...item.events, assign: { ...assign, args: { response: "words" }, effects: [{ set: "response" }] } },
         controls: { ...item.controls, "hand-over": { event: "assign", word: "to agent" } },
       }),
-    ).toContain(inSpec("the event assign sets response, a response, which no event edits: a changed question is a new item"));
+    ).toContain(inSpec("the event assign sets response, a response, which only the options effect edits, so that no letter names two options"));
   });
 
   test("refuses an event about the session with an effect but a close, which the fold applies to none", () => {

@@ -48,6 +48,7 @@ const SETTINGS: RenderSettings = {
       outcome: "no such outcome",
       payload: "not in the right shape",
       option: "no such option",
+      edited: "edited since",
       picks: "too many picks",
       cycle: "would close a cycle",
       superseded: "replaced by a question that takes other answers",

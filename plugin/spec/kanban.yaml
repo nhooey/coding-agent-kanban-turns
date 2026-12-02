@@ -175,8 +175,8 @@ lists:
 #       `has-default`, the item's response has a default;
 #     args: the arguments it takes, each with its type: `outcome`,
 #       `payload`, `actor`, `items`, `link`, `words`, `text`, an item
-#       field's text, or `evidence`, such as a command's output record or
-#       the actor's own check of the state;
+#       field's text, `options`, a response's options, or `evidence`, such
+#       as a command's output record or the actor's own check of the state;
 #       `target`, a link target of a type `targets` defines, and `status`,
 #       one of its type's statuses. An event that gives a target and no
 #       item is about every item that links to the target by a relation
@@ -197,6 +197,13 @@ lists:
 #       each item an argument names; `link-from`, give each of them a
 #       `rel` link to the item; `close` with an outcome, or `close-with`
 #       the outcome an argument holds; `note`, keep its words on the item;
+#       `options`, give the item's response the options its argument of
+#       type `options` holds, where it gives them, in their order: a letter
+#       names one option, its letter and words, for the item's whole life,
+#       so the event is refused where it gives a letter the response holds
+#       to other words or one it has retired, or leaves out the default's,
+#       and each other letter the response holds that it leaves out is
+#       retired, beside the options, in `retired`;
 #       `keep` the item through a reassess; `watch` the target its
 #       argument of type `target` names, reporting its status: the
 #       status's watch rule, in `targets`, may then resolve the item;
@@ -442,10 +449,11 @@ item:
     edit:
       from: [open, active]
       by: [{ role: raiser, when: { actor: [agent] } }]
-      args: { summary: text, body: text }
+      args: { summary: text, body: text, options: options }
       effects:
         - { set: summary, optional: true }
         - { set: body, optional: true }
+        - options
         - keep
     reassess:
       scope: session

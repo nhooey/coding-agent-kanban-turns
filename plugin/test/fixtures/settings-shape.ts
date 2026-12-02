@@ -46,6 +46,7 @@ export const SETTINGS_SHAPE: Shape = {
       outcome: "string",
       payload: "string",
       option: "string",
+      edited: "string",
       picks: "string",
       cycle: "string",
       superseded: "string",

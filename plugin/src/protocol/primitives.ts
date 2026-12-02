@@ -3,14 +3,15 @@
 // outcome's payload are given as. The spec names everything else; these
 // names are the ones the code reads the spec's sections by.
 
-import { LINK, NOTE, effectValues, setFields } from "./item-model.ts";
+import { LINK, NOTE, OPTIONS, effectValues, setFields } from "./item-model.ts";
 import { STATUS_ARG, TARGET_ARG } from "./targets.ts";
 import type { EventRule, ItemShape } from "../../types/index.d.ts";
 
 /**
  * The argument types: what an outcome, a payload, an actor, some items, a
- * link, words, an item field's text and evidence are given as, and a link
- * target that's no item and its status, which an observation reports.
+ * link, words, an item field's text, a response's options and evidence
+ * are given as, and a link target that's no item and its status, which an
+ * observation reports.
  */
 export const ARG = {
   outcome: "outcome",
@@ -20,6 +21,7 @@ export const ARG = {
   link: "link",
   words: "words",
   text: "text",
+  options: "options",
   evidence: "evidence",
   target: TARGET_ARG,
   status: STATUS_ARG,
@@ -48,8 +50,8 @@ export const RAISED = ["raised-by", "raised-in"] as const;
 /** The payload types: none, an answer, text, a link's target and an item. */
 export const PAYLOAD = { none: "none", answer: "answer", text: "text", link: "link", item: "item" } as const;
 
-/** The primitive effects that act only through an argument: `note`, its words, and `link`, its link. */
-export const ARG_BORNE: Readonly<Record<string, string>> = { [NOTE]: ARG.words, [LINK]: ARG.link };
+/** The primitive effects that act only through an argument: `note`, its words, `link`, its link, and `options`, its options. */
+export const ARG_BORNE: Readonly<Record<string, string>> = { [NOTE]: ARG.words, [LINK]: ARG.link, [OPTIONS]: ARG.options };
 
 /**
  * The arguments an event of the rule must give, by name, read from its

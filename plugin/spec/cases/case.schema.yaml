@@ -213,7 +213,7 @@ definitions:
       verb: { type: string, minLength: 1 }
       item: { type: integer, minimum: 1 }
       reason:
-        enum: [verb, item, state, role, condition, outcome, payload, option, picks, cycle, superseded, unwatched]
+        enum: [verb, item, state, role, condition, outcome, payload, option, edited, picks, cycle, superseded, unwatched]
       head: { type: integer, minimum: 1 }
       target: { type: integer, minimum: 1 }
   # One turn: its id, its prompt and who wrote it, the agent's responses,

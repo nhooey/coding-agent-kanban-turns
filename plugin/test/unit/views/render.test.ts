@@ -967,6 +967,17 @@ describe("an entry of the draft the fold refuses", () => {
     expect(textOf([loader], 1, "line", { draft: "1: c" })).toBe("○ 🧠 #1 Which loader to keep · you · refused: C (no such option)");
   });
 
+  test("names a letter an edit retired as edited since, and draws the question's options as the edit left them, the pick of one it kept queued", () => {
+    const edited = [
+      loader,
+      event("edit", AGENT, { item: 1, in: TURNS[1], args: { options: [{ letter: "B", name: "Keep the small loader" }, { letter: "C", name: "Keep both loaders" }] } }),
+    ];
+
+    expect(textOf(edited, 1, "line", { draft: "1.A" })).toBe("○ 🧠 #1 Which loader to keep · you · refused: A (edited since)");
+    expect(textOf(edited, 1, "line", { draft: "1.B" })).toBe("● 🧠 #1 Which loader to keep · you · queued: B");
+    expect(layoutOf(edited, 1, "card").controls.flatMap((target) => (target.key.includes(".option.") ? [target.key.split(".").at(-1)] : []))).toEqual(["B", "C"]);
+  });
+
   test("is drawn on the line and the card alike, and not on the chip, which draws no status clause; the question stays open, its rows unpicked", () => {
     const card = layoutOf([loader], 1, "card", { draft: "1.C" });
 
@@ -1036,6 +1047,7 @@ describe("the settings a card is drawn with", () => {
       outcome: true,
       payload: true,
       option: true,
+      edited: true,
       picks: true,
       cycle: true,
       superseded: true,

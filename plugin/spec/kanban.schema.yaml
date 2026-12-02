@@ -167,7 +167,7 @@ definitions:
   # The effects, each a primitive of the fold.
   effect:
     oneOf:
-      - enum: [create, link, note, keep, watch]
+      - enum: [create, link, note, options, keep, watch]
       - type: object
         additionalProperties: false
         required: [set]
@@ -221,7 +221,7 @@ definitions:
       covered-by: { $ref: "#/definitions/item-name" }
       turn: { enum: [running] }
       # A primitive effect, which an event since cancels the cover with.
-      unless: { enum: [create, link, note, keep, watch] }
+      unless: { enum: [create, link, note, options, keep, watch] }
       linked-from:
         type: object
         additionalProperties: false
@@ -256,7 +256,7 @@ definitions:
         type: object
         propertyNames: { $ref: "#/definitions/item-name" }
         additionalProperties:
-          enum: [outcome, payload, actor, items, link, words, text, evidence, target, status]
+          enum: [outcome, payload, actor, items, link, words, text, options, evidence, target, status]
       effects:
         type: array
         items: { $ref: "#/definitions/effect" }

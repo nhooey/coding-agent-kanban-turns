@@ -4,7 +4,7 @@
 // read from JSON, which no type has checked.
 
 import { isObject } from "../json/fields.ts";
-import { ITEM_TARGET, PICKS, isResponse } from "../protocol/item-model.ts";
+import { ITEM_TARGET, PICKS, isOptions, isResponse } from "../protocol/item-model.ts";
 import type { AnswerReading } from "../protocol/item-model.ts";
 import { answerOfWords } from "../protocol/picks.ts";
 import { ARG, FIELD_TYPE, PAYLOAD } from "../protocol/primitives.ts";
@@ -42,6 +42,28 @@ export const isSameOptions = (one: Response | undefined, other: Response | undef
   JSON.stringify((one?.options ?? []).map(optionKey)) === JSON.stringify((other?.options ?? []).map(optionKey));
 
 /**
+ * A response with the options `given`, in their order, and each letter it
+ * held that they leave out retired, after those retired before; none
+ * where they can't be its options, as a letter names one option, its
+ * letter and words, for the item's whole life: for no response; for
+ * options of another shape, none or a letter twice; for a letter it holds
+ * given other words, or one it retired; and for its default's letter left
+ * out.
+ */
+export const editedResponse = (response: Response | undefined, given: unknown): Response | undefined => {
+  const held = new Map((response?.options ?? []).map((option) => [option.letter, optionKey(option)] as const));
+  const kept = isOptions(given) ? given.map((option) => option.letter) : [];
+  const retired = [...(response?.retired ?? []), ...[...held.keys()].filter((letter) => !kept.includes(letter))];
+
+  return response === undefined ||
+    !isOptions(given) ||
+    given.some((option) => (response.retired ?? []).includes(option.letter) || (held.get(option.letter) ?? optionKey(option)) !== optionKey(option)) ||
+    (response.default !== undefined && !kept.includes(response.default))
+    ? undefined
+    : { ...response, options: given, ...(retired.length === 0 ? {} : { retired }) };
+};
+
+/**
  * Whether a value is an answer to a question with `response`: letters it
  * offers, each once, and one at most where it picks one; words; or both;
  * and something.
@@ -65,13 +87,14 @@ export const isAnswer = (value: unknown, response: Response | undefined): value 
 
 /**
  * What's wrong with letters an answer gives that a question with
- * `response` can't take: `option`, a letter it offers no option for,
- * named first; `picks`, more than one where it picks one; none where it
- * takes them, or where the answer is badly shaped anyway, a key beside
- * its letters and words, a letter twice or words that aren't text, which
- * the payload's test refuses.
+ * `response` can't take: `edited`, a letter an edit of its options
+ * retired, named first; `option`, a letter it never offered; `picks`,
+ * more than one where it picks one; none where it takes them, or where
+ * the answer is badly shaped anyway, a key beside its letters and words,
+ * a letter twice or words that aren't text, which the payload's test
+ * refuses.
  */
-export const answerFault = (value: unknown, response: Response | undefined): "option" | "picks" | undefined => {
+export const answerFault = (value: unknown, response: Response | undefined): "edited" | "option" | "picks" | undefined => {
   const letters = isObject(value) && isStrings(value["letters"]) ? value["letters"] : [];
   const words = isObject(value) ? value["words"] : undefined;
   const shaped =
@@ -82,7 +105,9 @@ export const answerFault = (value: unknown, response: Response | undefined): "op
 
   return !shaped
     ? undefined
-    : letters.some((letter) => !lettersOf(response).includes(letter))
+    : letters.some((letter) => (response?.retired ?? []).includes(letter))
+      ? "edited"
+      : letters.some((letter) => !lettersOf(response).includes(letter))
       ? "option"
       : response?.picks === PICKS.one && letters.length > 1
         ? "picks"
@@ -147,8 +172,9 @@ export const namedIds = (type: string, value: unknown): readonly number[] =>
 /**
  * Whether a value is an argument of `type`, its outcome apart, which the
  * model's outcomes hold or not, and its payload, whose shape its outcome
- * says: a target is one of the model's target types, of its form; a
- * status, text, which the fold reads by its target's type.
+ * says: a target is one of the model's target types, of its form;
+ * options, a response's; a status, text, which the fold reads by its
+ * target's type.
  */
 export const isArg = (model: ItemShape, type: string, value: unknown): boolean =>
   type === ARG.outcome || type === ARG.payload
@@ -161,7 +187,9 @@ export const isArg = (model: ItemShape, type: string, value: unknown): boolean =
           ? isLink(model, value)
           : type === ARG.target
             ? typeof value === "string" && targetType(model, value) !== undefined
-            : isString(value);
+            : type === ARG.options
+              ? isOptions(value)
+              : isString(value);
 
 /**
  * Whether a value is a payload of `type`, given the question's response

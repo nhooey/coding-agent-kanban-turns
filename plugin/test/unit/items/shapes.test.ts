@@ -4,6 +4,7 @@ import { expect } from "expect";
 import {
   answerFault,
   answerReadingOf,
+  editedResponse,
   isAnswer,
   isArg,
   isFieldValue,
@@ -96,6 +97,18 @@ describe("answerFault", () => {
     ]).toEqual(["option", "option", "picks"]);
   });
 
+  test("names a letter the response has retired as edited, ahead of a letter it never offered and of more letters than it picks", () => {
+    const retired: Response = { ...RESPONSE, retired: ["C"] };
+
+    expect([
+      answerFault({ letters: ["C"] }, retired),
+      answerFault({ letters: ["D", "C"] }, retired),
+      answerFault({ letters: ["A", "C"] }, retired),
+      answerFault({ letters: ["D"] }, retired),
+      answerFault({ letters: ["A"] }, retired),
+    ]).toEqual(["edited", "edited", "edited", "option", undefined]);
+  });
+
   test("names no fault in an answer the response takes, nor in one of another shape, which the payload's test refuses", () => {
     expect([
       answerFault({ letters: ["B"] }, RESPONSE),
@@ -112,6 +125,36 @@ describe("answerFault", () => {
       answerFault({ letters: ["A", "A"] }, { ...RESPONSE, picks: "any" }),
       answerFault({ letters: ["C"], words: 3 }, RESPONSE),
     ]).toEqual([undefined, undefined, undefined, undefined]);
+  });
+});
+
+describe("editedResponse", () => {
+  const [KEEP, DROP] = RESPONSE.options;
+  const OTHER = { letter: "C", name: "Keep both" };
+
+  test("gives the options in their order, each letter dropped retired after those retired before, the picks and the default kept", () => {
+    expect([
+      editedResponse(RESPONSE, [DROP, KEEP]),
+      editedResponse(RESPONSE, [KEEP, OTHER]),
+      editedResponse({ ...RESPONSE, retired: ["D"] }, [KEEP]),
+    ]).toEqual([
+      { ...RESPONSE, options: [DROP, KEEP] },
+      { ...RESPONSE, options: [KEEP, OTHER], retired: ["B"] },
+      { ...RESPONSE, options: [KEEP], retired: ["D", "B"] },
+    ]);
+  });
+
+  test("gives none for no response, no options or options of another shape, a letter twice, a letter the response has given other words, a retired letter, or the default's letter dropped", () => {
+    expect([
+      editedResponse(undefined, [KEEP]),
+      editedResponse(RESPONSE, []),
+      editedResponse(RESPONSE, [{ letter: "A" }]),
+      editedResponse(RESPONSE, "A"),
+      editedResponse(RESPONSE, [KEEP, { ...OTHER, letter: "A" }]),
+      editedResponse(RESPONSE, [KEEP, { ...DROP, name: "Drop it all" }]),
+      editedResponse({ ...RESPONSE, retired: ["C"] }, [KEEP, OTHER]),
+      editedResponse(RESPONSE, [DROP]),
+    ]).toEqual([undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
   });
 });
 
@@ -199,6 +242,16 @@ describe("isArg", () => {
       isArg(MODEL, "outcome", 7),
       isArg(MODEL, "payload", {}),
     ]).toEqual([true, false, true, true, false, true, true]);
+  });
+
+  test("judges options as a response's: one or more, each a letter and a name, and each letter once", () => {
+    expect([
+      isArg(MODEL, "options", RESPONSE.options),
+      isArg(MODEL, "options", []),
+      isArg(MODEL, "options", [{ letter: "A" }]),
+      isArg(MODEL, "options", [RESPONSE.options[0], RESPONSE.options[0]]),
+      isArg(MODEL, "options", "A"),
+    ]).toEqual([true, false, false, false, false]);
   });
 
   test("judges a target by the types the spec gives, and leaves a status to the fold, which reads it by its target's type", () => {

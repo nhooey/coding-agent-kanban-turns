@@ -256,9 +256,13 @@ labels:
     outcome: no such outcome
     # An argument or a field of the wrong shape.
     payload: not in the right shape
-    # A letter the question offers no option for, `12.D` on a question
-    # with A to C.
+    # A letter the question never offered, `12.D` on a question with A to
+    # C.
     option: no such option
+    # A letter an edit of the question's options took away, `12.B` on a
+    # question with A to C once an edit gave it A and C: the option the
+    # pick named is gone, and its card shows the options to pick from.
+    edited: edited since
     # More letters than a question that picks one takes, `12.{A,C}` on a
     # question with A to C.
     picks: too many picks

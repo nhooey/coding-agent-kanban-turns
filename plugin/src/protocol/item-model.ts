@@ -63,12 +63,13 @@ export const CLOSED = "closed";
 /** The scope of an event about the session, rather than one item. */
 const SESSION = "session";
 
-/** The effects that create the item, keep it through a reassess, keep its words, and watch a link target. */
+/** The effects that create the item, keep it through a reassess, keep its words, watch a link target, link it, and give its response's options. */
 export const CREATE = "create";
 export const KEEP = "keep";
 export const NOTE = "note";
 export const WATCH = "watch";
 export const LINK = "link";
+export const OPTIONS = "options";
 
 /** The argument type of what an event cites, apart from the record it's read from. */
 export const EVIDENCE_ARG = "evidence";
@@ -101,26 +102,26 @@ const isOption = (value: unknown): boolean =>
   (value["pros"] === undefined || isTexts(value["pros"])) &&
   (value["cons"] === undefined || isTexts(value["cons"]));
 
+/** Whether a value is a response's options: one or more, each an option, each letter once. */
+export const isOptions = (value: unknown): value is Response["options"] =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.every(isOption) &&
+  new Set(value.map((option: Readonly<Record<string, unknown>>) => option["letter"])).size === value.length;
+
 /**
  * Whether a value is a response, as a preset's default or a raise gives
  * one: how many options an answer picks, `one` or `any`; its options, each
  * letter once; and the default the raiser may assume, one of its letters,
- * where it gives one. The build step and the fold both read it.
+ * where it gives one. It retires no letter, which only the fold does. The
+ * build step and the fold both read it.
  */
-export const isResponse = (value: unknown): value is Response => {
-  const options = isObject(value) && Array.isArray(value["options"]) ? (value["options"] as readonly unknown[]) : [];
-  const letters = options.map((option) => (isObject(option) ? option["letter"] : undefined));
-
-  return (
-    isObject(value) &&
-    onlyKeys(value, ["picks", "options", "default"]) &&
-    (Object.values(PICKS) as readonly unknown[]).includes(value["picks"]) &&
-    options.length > 0 &&
-    options.every(isOption) &&
-    new Set(letters).size === letters.length &&
-    (value["default"] === undefined || letters.includes(value["default"]))
-  );
-};
+export const isResponse = (value: unknown): value is Response =>
+  isObject(value) &&
+  onlyKeys(value, ["picks", "options", "default"]) &&
+  (Object.values(PICKS) as readonly unknown[]).includes(value["picks"]) &&
+  isOptions(value["options"]) &&
+  (value["default"] === undefined || value["options"].some((option) => option.letter === value["default"]));
 
 /** The tests a condition names a kind, an outcome or an actor by. */
 export const CONDITION_TESTS = ["kind", "outcome", "actor"] as const;

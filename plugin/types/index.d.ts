@@ -608,11 +608,17 @@ export type ResponseOption = Readonly<{
   cons?: readonly string[];
 }>;
 
-/** A question's response: how many options an answer picks, its options, and the one the raiser may assume. */
+/**
+ * A question's response: how many options an answer picks, its options,
+ * the one the raiser may assume, and the letters an edit of its options
+ * retired, in the order retired, which no option takes again; the fold
+ * alone sets `retired`, present where an edit retired a letter.
+ */
 export type Response = Readonly<{
   picks: string;
   options: readonly ResponseOption[];
   default?: string;
+  retired?: readonly string[];
 }>;
 
 /** The fields the fold reads by name, or by their type, which every model's item has. */
@@ -666,7 +672,7 @@ export type ItemCore<M extends ItemShape> = Readonly<{
   /** The turn it was raised in. */
   "raised-in": string;
   owner: Actor;
-  /** A question's response, which no event changes. */
+  /** A question's response, whose options only an event with the `options` effect changes. */
   response?: Response;
   links: readonly Link<M>[];
 }> &
@@ -787,6 +793,7 @@ export type Settings = Readonly<{
       outcome: string;
       payload: string;
       option: string;
+      edited: string;
       picks: string;
       cycle: string;
       superseded: string;

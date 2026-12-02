@@ -262,7 +262,7 @@ describe("supersedes", () => {
     });
   });
 
-  test("leaves a question's options as they were raised: no event edits them", () => {
+  test("leaves a question's options as they were raised through an event that gives none, an assign or a note", () => {
     const board = folded([
       decision(),
       event("assign", "user", { item: 1, args: { owner: AGENT } }),
@@ -982,6 +982,97 @@ describe("an edit", () => {
 
     expect(boardItems(board)[0]).toMatchObject({ summary: "Sweep", body: "The whole floor.", state: "todo" });
     expect(boardRefused(board).map((refusal) => refusal.reason)).toEqual(["role", "payload"]);
+  });
+});
+
+describe("an edit of a question's options", () => {
+  const FAST = { letter: "A", name: "Keep the fast loader" };
+  const SAFE = { letter: "B", name: "Keep the safe loader" };
+  const BOTH = { letter: "C", name: "Keep both loaders" };
+  const editOf = (args: Readonly<Record<string, Json>>, by: string = AGENT): Entry =>
+    event("edit", by, { item: 1, in: SECOND, args });
+  const answerOf = (...letters: readonly string[]) =>
+    event("resolve", "user", { item: 1, in: THIRD, args: { outcome: "answered", payload: { letters } } });
+  const responseAfter = (...edits: readonly Readonly<Record<string, Json>>[]) =>
+    boardItems(folded([decision(), ...edits.map((args) => editOf(args))]))[0]?.response;
+
+  test("replaces the options in the order given: another order, one added under a letter the item never had, one taken away, each letter dropped retired", () => {
+    expect([
+      responseAfter({ options: [SAFE, FAST] }),
+      responseAfter({ options: [FAST, SAFE, BOTH] }),
+      responseAfter({ options: [FAST, BOTH] }),
+      responseAfter({ options: [FAST] }, { options: [FAST, BOTH] }),
+    ]).toEqual([
+      { picks: "one", options: [SAFE, FAST] },
+      { picks: "one", options: [FAST, SAFE, BOTH] },
+      { picks: "one", options: [FAST, BOTH], retired: ["B"] },
+      { picks: "one", options: [FAST, BOTH], retired: ["B"] },
+    ]);
+  });
+
+  test("changes the options with the summary and the body, the item's id, state, owner, raiser and links kept", () => {
+    const before = boardItems(folded([decision()]))[0];
+    const board = folded([decision(), editOf({ summary: "Which loaders to keep", body: "Both build.", options: [FAST, BOTH] })]);
+
+    expect(boardItems(board)[0]).toEqual({
+      ...before,
+      summary: "Which loaders to keep",
+      body: "Both build.",
+      response: { picks: "one", options: [FAST, BOTH], retired: ["B"] },
+    });
+    expect(boardRefused(board)).toEqual([]);
+  });
+
+  test("is refused, each by its rule: a task's options, a letter the item has had given other words, a retired letter given again, no options, a letter twice, the default's letter taken away, and the same options", () => {
+    const refusedAfter = (raise: Entry, ...edits: readonly Readonly<Record<string, Json>>[]): readonly string[] =>
+      reasons([raise, ...edits.map((args) => editOf(args))]);
+
+    expect([
+      ...refusedAfter(task(), { options: [FAST] }),
+      ...refusedAfter(decision(), { options: [FAST, { letter: "B", name: "Keep the small loader" }] }),
+      ...refusedAfter(decision(), { options: [FAST] }, { options: [FAST, SAFE] }),
+      ...refusedAfter(decision(), { options: [] }),
+      ...refusedAfter(decision(), { options: [FAST, { ...BOTH, letter: "A" }] }),
+      ...refusedAfter(decision({}, true), { options: [SAFE] }),
+      ...refusedAfter(decision(), { options: [FAST, SAFE] }),
+    ]).toEqual(["payload", "payload", "payload", "payload", "payload", "payload", "payload"]);
+  });
+
+  test("an answer naming a retired letter is refused as edited, one naming a letter the item never had as option, and one naming an option the edit left alone or added is accepted", () => {
+    const edited = [decision(), editOf({ options: [FAST, BOTH] })];
+
+    expect([
+      reasons([...edited, answerOf("B")]),
+      reasons([...edited, answerOf("D")]),
+      reasons([...edited, answerOf("A")]),
+      reasons([...edited, answerOf("C")]),
+    ]).toEqual([["edited"], ["option"], [], []]);
+    expect(itemOf([...edited, answerOf("A")], 1)?.resolution?.payload).toEqual({ letters: ["A"] });
+  });
+
+  test("a pick queued before the edit is refused as edited once the edit lands, where it retired the letter, and stays queued where it left it", () => {
+    const board = folded([decision(), editOf({ options: [FAST, BOTH] })]);
+
+    expect([queued(MODEL, board, [answerOf("B")]), queued(MODEL, board, [answerOf("A")])]).toEqual([[], [1]]);
+    expect(boardRefused(project(MODEL, board, [answerOf("B")])).map((refusal) => refusal.reason)).toEqual(["edited"]);
+  });
+
+  test("in the model with other names, an amend gives the choices, and an answer naming a retired letter is refused as edited", () => {
+    const yes = { letter: "A", name: "Yes" };
+    const board = fold(RENAMED_ITEM, [
+      {
+        verb: "file",
+        by: "bot:main",
+        in: FIRST,
+        args: { template: "choice", summary: "Ship it?", response: { picks: "one", options: [yes, { letter: "B", name: "No" }] } },
+      },
+      { verb: "amend", item: 1, by: "bot:main", in: FIRST, args: { choices: [yes, { letter: "C", name: "Not yet" }] } },
+      { verb: "amend", item: 1, by: "bot:main", in: FIRST, args: { choices: [yes, { letter: "B", name: "Later" }] } },
+      { verb: "settle", item: 1, by: "human", in: SECOND, args: { outcome: "replied", payload: { letters: ["B"] } } },
+    ] as readonly Entry<typeof RENAMED_ITEM>[]);
+
+    expect(boardItems(board)[0]?.response).toEqual({ picks: "one", options: [yes, { letter: "C", name: "Not yet" }], retired: ["B"] });
+    expect(boardRefused(board).map((refusal) => refusal.reason)).toEqual(["payload", "edited"]);
   });
 });
 

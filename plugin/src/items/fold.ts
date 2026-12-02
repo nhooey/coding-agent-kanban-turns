@@ -18,6 +18,7 @@ import {
   KEEP,
   LINK,
   OPEN,
+  OPTIONS,
   WATCH,
   allowedBy,
   classOf,
@@ -85,6 +86,7 @@ import { ARG, ARG_BORNE, FIELD_TYPE, FOLD_SET, PAYLOAD, RAISED, fieldOfType, pre
 import {
   answerFault,
   answerReadingOf,
+  editedResponse,
   isArg,
   isFieldValue,
   isPayload,
@@ -310,21 +312,37 @@ const linkedFrom = (worked: Worked, ids: readonly number[], rel: string, to: num
   }, worked);
 
 /**
+ * The `options` effect applied: the response given the options the
+ * event's argument holds, each letter they leave out retired, where it
+ * gives them; refused as `payload` where they can't be its options, as
+ * `editedResponse` says, so no letter names two options.
+ */
+const appliedOptions = (rule: EventRule, event: LEvent, worked: Worked): Worked | Reason => {
+  const given = argOfType(rule, event, ARG.options);
+  const response = given === undefined ? undefined : editedResponse(worked.draft.response, given);
+
+  return given === undefined ? worked : response === undefined ? "payload" : { ...worked, draft: { ...worked.draft, response } };
+};
+
+/**
  * A primitive effect applied: `link` adds or takes off the link its
  * argument names, or is refused where that would change nothing or take
- * off a closing link; `create` is the raise's own; and `note`, `keep` and
- * `watch` change no item, the accepted event itself being what an item's
- * notes, a reassess and a watch read.
+ * off a closing link; `options` gives the response options, as
+ * `appliedOptions` says; `create` is the raise's own; and `note`, `keep`
+ * and `watch` change no item, the accepted event itself being what an
+ * item's notes, a reassess and a watch read.
  */
 const appliedPrimitive = (model: L, rule: EventRule, event: LEvent, worked: Worked, effect: string): Worked | Reason => {
   const link = argOfType(rule, event, ARG.link);
   const next = effect === LINK && link !== undefined ? linked(model, worked.draft, link as LinkArg) : undefined;
 
-  return next === undefined
-    ? worked
-    : typeof next === "string"
-      ? next
-      : { ...worked, draft: next.draft, added: [...worked.added, ...next.added] };
+  return effect === OPTIONS
+    ? appliedOptions(rule, event, worked)
+    : next === undefined
+      ? worked
+      : typeof next === "string"
+        ? next
+        : { ...worked, draft: next.draft, added: [...worked.added, ...next.added] };
 };
 
 /** A draft without one of its fields. */

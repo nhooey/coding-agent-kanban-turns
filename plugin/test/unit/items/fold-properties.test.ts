@@ -26,7 +26,7 @@ import { ARG, FIELD_TYPE, fieldOfType } from "../../../src/protocol/primitives.t
 import { answerFault } from "../../../src/items/shapes.ts";
 import { headOf } from "../../../src/items/links.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
-import type { EventOf, ItemOf, ItemShape, ItemWords } from "../../../types/index.d.ts";
+import type { EventOf, ItemOf, ItemShape, ItemWords, Response } from "../../../types/index.d.ts";
 import { plainBoard, scannedIndexes, keptIndexes } from "../../fixtures/boards.ts";
 import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
 import { verdictFaults } from "../../fixtures/verdicts.ts";
@@ -472,9 +472,14 @@ describe("the fold's invariants", () => {
         );
       });
 
-      test("5. an item's response after any log is its response at its raise, its own or its preset's default", () => {
+      test("5. an item's response after any log is its response at its raise, its own or its preset's default, with the options its last accepted event giving options gave, and every letter it has had and doesn't hold retired", () => {
         const presetField = fieldOfType(model, FIELD_TYPE.preset) ?? FIELD_TYPE.preset;
         const responseField = fieldOfType(model, FIELD_TYPE.response) ?? FIELD_TYPE.response;
+        /** The options an event gives, by its rule's argument of the type options; none where it gives none. */
+        const optionsOf = (event: EventOf<ItemShape>): unknown =>
+          event.args?.[Object.entries(model.events[event.verb]?.args ?? {}).find(([, type]) => type === ARG.options)?.[0] ?? ""];
+        const lettersIn = (options: unknown): readonly string[] =>
+          Array.isArray(options) ? options.map((option) => (option as Readonly<{ letter: string }>).letter) : [];
 
         fc.assert(
           fc.property(logArb(model), (log) => {
@@ -483,15 +488,23 @@ describe("the fold's invariants", () => {
             return boardAccepted(board).every((accepted) => {
               const args = accepted.event.args ?? {};
               const preset = args[presetField];
-              const raised =
-                args[responseField] ??
-                (typeof preset === "string" ? model.presets[preset]?.defaults?.[responseField] : undefined);
+              const raised = (args[responseField] ??
+                (typeof preset === "string" ? model.presets[preset]?.defaults?.[responseField] : undefined)) as Response | undefined;
               const item = boardItems(board).find((each) => each.id === accepted.item);
+              const given = boardAccepted(board)
+                .filter((each) => each.item === accepted.item && each !== accepted)
+                .map((each) => optionsOf(each.event))
+                .filter((options) => options !== undefined);
+              const options = given.at(-1) ?? raised?.options;
+              const retired = [...new Set([raised?.options, ...given].flatMap(lettersIn))].filter((letter) => !lettersIn(options).includes(letter));
+              const response = item?.response as Response | undefined;
 
               return (
                 !(model.events[accepted.event.verb]?.effects ?? []).includes("create") ||
                 item === undefined ||
-                isDeepStrictEqual((item as Readonly<Record<string, unknown>>)[responseField], raised)
+                (raised === undefined
+                  ? response === undefined
+                  : isDeepStrictEqual({ ...response, retired: [...(response?.retired ?? [])].toSorted() }, { ...raised, options, retired: retired.toSorted() }))
               );
             });
           }),
@@ -575,7 +588,7 @@ describe("the fold's invariants", () => {
         );
       });
 
-      test("10. a refusal names a head only for the person's event on an item it supersedes, the item's head as the board stood, and a refusal as option or picks is the fault answerFault finds in its answer on the item it was judged on", () => {
+      test("10. a refusal names a head only for the person's event on an item it supersedes, the item's head as the board stood, and a refusal as option, edited or picks is the fault answerFault finds in its answer on the item it was judged on", () => {
         const rule = answerRuleOf(model);
         const item = fc.integer({ min: 1, max: 4 });
         // Answers the random questions, of options A and B, take or don't, as letters and as the person's words, in either case.
@@ -617,7 +630,7 @@ describe("the fold's invariants", () => {
                 refusal.event.item !== undefined &&
                 refusal.event.item !== refusal.head &&
                 refusal.head === headOf(model, before, refusal.event.item))) &&
-            ((refusal.reason !== "option" && refusal.reason !== "picks") || answerFault(payload, response) === refusal.reason)
+            (!["option", "edited", "picks"].includes(refusal.reason) || answerFault(payload, response) === refusal.reason)
           );
         };
 

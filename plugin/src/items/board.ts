@@ -22,7 +22,8 @@ import type { EventOf, ItemOf, ItemShape, ItemWords, Link, Resolution } from "..
  * condition of the verb's, or of each role the actor holds, is unmet;
  * `outcome`, the item's kind has no such outcome; `payload`, an argument
  * or a field of the wrong shape, or one the verb doesn't take; `option`,
- * an answer's letter its question offers no option for; `picks`, more of
+ * an answer's letter its question never offered; `edited`, an answer's
+ * letter an edit of its question's options retired; `picks`, more of
  * an answer's letters than its question picks; `cycle`, a link that would
  * close a cycle of a relation that holds none; and `superseded`, the
  * person's event on a superseded question whose head takes other answers,
@@ -39,6 +40,7 @@ export type Reason =
   | "outcome"
   | "payload"
   | "option"
+  | "edited"
   | "picks"
   | "cycle"
   | "superseded"
