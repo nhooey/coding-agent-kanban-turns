@@ -3,7 +3,7 @@ import { expect } from "expect";
 import { Ajv } from "ajv";
 import fc from "fast-check";
 
-import { acceptedCount, boardItems, boardRefused, refusedCount } from "../../../src/items/board.ts";
+import { boardItems, boardRefused, refusedCount } from "../../../src/items/board.ts";
 import { fold, step } from "../../../src/items/fold.ts";
 import { isResponse, verbsFor } from "../../../src/protocol/item-model.ts";
 import {
@@ -22,6 +22,7 @@ import { SPEC } from "../../../src/protocol/spec.ts";
 import { calledAs } from "../../../src/protocol/tools.ts";
 import { RENAMED_ACTOR, RENAMED_ITEM } from "../../fixtures/item-spec.ts";
 import { eventArb, logArb, wildEventArb } from "../../fixtures/events.ts";
+import { verdictFaults } from "../../fixtures/verdicts.ts";
 import type { EventOf, ItemShape, Json } from "../../../types/index.d.ts";
 
 const MODEL: ItemShape = SPEC.item;
@@ -286,7 +287,7 @@ describe("the response and payload shapes", () => {
 });
 
 describe("the fold of what a call declares", () => {
-  test("never throws, whatever the input, and accepts or refuses each event it steps", () => {
+  test("never throws, whatever the input, and judges each event it steps as the fold's verdicts must", () => {
     const input = fc.oneof(
       fc.anything(),
       fc.record({ events: fc.array(fc.oneof(fc.anything(), wildEventArb(MODEL)), { maxLength: 8 }) }),
@@ -294,10 +295,7 @@ describe("the fold of what a call declares", () => {
 
     fc.assert(
       fc.property(fc.array(eventArb(MODEL), { maxLength: 10 }), input, (log, x) => {
-        const stepped = steppedOf(declaredBy(x, STAMP));
-        const board = fold(MODEL, [...log, ...stepped]);
-
-        expect(acceptedCount(board) + refusedCount(board)).toBe(log.length + stepped.length);
+        expect(verdictFaults(MODEL, [...log, ...steppedOf(declaredBy(x, STAMP))])).toEqual([]);
       }),
       { numRuns: 300 },
     );

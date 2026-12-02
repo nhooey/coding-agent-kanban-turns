@@ -29,6 +29,7 @@ import { SPEC } from "../../../src/protocol/spec.ts";
 import type { EventOf, ItemOf, ItemShape, ItemWords } from "../../../types/index.d.ts";
 import { plainBoard, scannedIndexes, keptIndexes } from "../../fixtures/boards.ts";
 import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
+import { verdictFaults } from "../../fixtures/verdicts.ts";
 import { ANSWER_WORDS, ARG_TYPE, LINK, WORDS_FORM, answerRuleOf, argOfType } from "../../../src/protocol/item-model.ts";
 import { AGENT, TURNS, actorsOf, event, eventArb, logArb, pendingArb, task, wildEventArb } from "../../fixtures/events.ts";
 
@@ -110,17 +111,98 @@ const removalLogArb = (model: ItemShape): fc.Arbitrary<readonly Entry<ItemShape>
   );
 };
 
+/**
+ * A report on a link target already landed, then an item raised with a
+ * link to it of the relation its status resolves the item's preset
+ * through: the watch rule acts as the link is added.
+ */
+const REPORTED_THEN_LINKED: readonly Readonly<{ name: string; model: ItemShape; log: readonly EventOf<ItemShape>[] }>[] = [
+  {
+    name: "the spec's",
+    model: SPEC.item,
+    log: [
+      { verb: "observe", by: "external:gh", in: "a0000001", args: { target: "github:o/r#1", status: "merged" } },
+      {
+        verb: "raise",
+        by: "user",
+        in: "a0000001",
+        args: { preset: "review", owner: "user", summary: "A pull request to review", links: [{ rel: "about", to: "github:o/r#1" }] },
+      },
+    ] as unknown as readonly EventOf<ItemShape>[],
+  },
+  {
+    name: "the fixture's, with other names",
+    model: RENAMED_ITEM,
+    log: [
+      { verb: "spot", by: "outsider:other", in: "a0000001", args: { aim: "ticket:o/r#1", reading: "landed" } },
+      {
+        verb: "file",
+        by: "human",
+        in: "a0000001",
+        args: { template: "check", owner: "human", summary: "A thing to settle", links: [{ rel: "concerns", to: "ticket:o/r#1" }] },
+      },
+    ] as unknown as readonly EventOf<ItemShape>[],
+  },
+];
+
+const SPEC_BLOCKED = {
+  verb: "raise",
+  by: "agent:main",
+  in: "a0000001",
+  args: { kind: "task", owner: "agent:main", summary: "Run the migration", links: [{ rel: "blocked-by", to: "shell:b3f1" }] },
+};
+const RENAMED_BLOCKED = {
+  verb: "file",
+  by: "bot:main",
+  in: "a0000001",
+  args: { kind: "chore", owner: "bot:main", summary: "Run the migration", links: [{ rel: "waits-on", to: "job:b3f1" }] },
+};
+
+/** Two items linked to one target by the relation it unblocks through, then a report on the target that names no item. */
+const REPORTED_ON_TWO: readonly Readonly<{ name: string; model: ItemShape; log: readonly EventOf<ItemShape>[] }>[] = [
+  {
+    name: "the spec's",
+    model: SPEC.item,
+    log: [
+      SPEC_BLOCKED,
+      SPEC_BLOCKED,
+      { verb: "observe", by: "external:claude-code", in: "a0000001", args: { target: "shell:b3f1", status: "completed" }, evidence: "record-1" },
+    ] as unknown as readonly EventOf<ItemShape>[],
+  },
+  {
+    name: "the fixture's, with other names",
+    model: RENAMED_ITEM,
+    log: [
+      RENAMED_BLOCKED,
+      RENAMED_BLOCKED,
+      { verb: "spot", by: "outsider:shell", in: "a0000001", args: { aim: "job:b3f1", reading: "finished" }, evidence: "record-1" },
+    ] as unknown as readonly EventOf<ItemShape>[],
+  },
+];
+
 describe("the fold on input of any shape", () => {
   for (const { name, model } of MODELS) {
-    test(`never throws, over ${name} item model, whatever a log's events name, and accepts or refuses each`, () => {
+    test(`never throws, over ${name} item model, whatever a log's events name, and judges each as the fold's verdicts must`, () => {
       fc.assert(
         fc.property(fc.array(fc.oneof(eventArb(model), wildEventArb(model)), { maxLength: 20 }), (log) => {
-          const board = fold(model, log);
-
-          expect(acceptedCount(board) + refusedCount(board)).toBe(log.length);
+          expect(verdictFaults(model, log)).toEqual([]);
         }),
         { numRuns: 300 },
       );
+    });
+  }
+
+  for (const { name, model, log } of REPORTED_THEN_LINKED) {
+    test(`judges each event once, over ${name} item model, where a report lands before an item links to its target, and the watch rule's resolve besides`, () => {
+      expect(acceptedCount(fold(model, log))).toBe(log.length + 1);
+      expect(verdictFaults(model, log)).toEqual([]);
+    });
+  }
+
+  for (const { name, model, log } of REPORTED_ON_TWO) {
+    test(`judges a report that names no item once on each item watching its target, over ${name} item model`, () => {
+      expect(boardAccepted(fold(model, log)).slice(2).map((accepted) => accepted.item)).toEqual([1, 2]);
+      expect(verdictFaults(model, log)).toEqual([]);
     });
   }
 });
