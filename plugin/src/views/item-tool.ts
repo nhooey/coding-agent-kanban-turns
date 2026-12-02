@@ -196,9 +196,13 @@ const argumentFaults = (model: ItemShape, rule: EventRule, event: EventOf): read
   ];
 };
 
-/** Why a letter can't be an option's, in words: it isn't one of the reference grammar's, the letters an option takes. */
+/**
+ * Why a letter can't be an option's, in words: it isn't one of the
+ * reference grammar's, the letters an option takes, named by the spec's
+ * range alone, whatever its letters' case.
+ */
 const strayWords = (letter: string): string =>
-  `${letter} is no option's letter: an option takes one capital letter, ${letterRangeInWords(OPTION_LETTERS)}`;
+  `${letter} is no option's letter: an option takes one letter of ${letterRangeInWords(OPTION_LETTERS)}`;
 
 /**
  * Why options and a default can't be an item's, in words, by the

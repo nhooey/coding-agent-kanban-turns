@@ -240,9 +240,9 @@ describe("itemToolAnswer", () => {
     );
 
     expect(answer.text.split("\n").filter((line) => line.startsWith("refused"))).toEqual([
-      "refused 1: raise (not in the right shape: b is no option's letter: an option takes one capital letter, A to Z)",
-      "refused 2: edit #1 (not in the right shape: c is no option's letter: an option takes one capital letter, A to Z)",
-      "refused 3: edit #1 (not in the right shape: b is no option's letter: an option takes one capital letter, A to Z)",
+      "refused 1: raise (not in the right shape: b is no option's letter: an option takes one letter of A to Z)",
+      "refused 2: edit #1 (not in the right shape: c is no option's letter: an option takes one letter of A to Z)",
+      "refused 3: edit #1 (not in the right shape: b is no option's letter: an option takes one letter of A to Z)",
     ]);
   });
 
