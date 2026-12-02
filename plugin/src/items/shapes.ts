@@ -130,10 +130,10 @@ export const answerFault = (value: unknown, response: Response | undefined): "ed
     : letters.some((letter) => (response?.retired ?? []).includes(letter))
       ? "edited"
       : letters.some((letter) => !lettersOf(response).includes(letter))
-      ? "option"
-      : response?.picks === PICKS.one && letters.length > 1
-        ? "picks"
-        : undefined;
+        ? "option"
+        : response?.picks === PICKS.one && letters.length > 1
+          ? "picks"
+          : undefined;
 };
 
 /**

@@ -1,8 +1,8 @@
 title: >-
   An edit changes a question's words under its id: it gives a summary, and
   options that take B away and add C, which retires B; the person's pick
-  of B, queued while the edit landed and sent after it, is refused as
-  edited, and the question stays open until the pick is made again, of C
+  of B, typed in the prompt after the edit, is refused as edited, and the
+  question stays open until the next prompt picks C
 example: false
 turns:
   - id: e1000001

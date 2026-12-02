@@ -672,18 +672,18 @@ const concluded = (
       : !isNew && mustChange(rule) && sameJson(item, draft)
         ? refusal("payload")
         : isRefused(closed)
-        ? closed
-        : !keepsPresets(model, board, closed, item)
-          ? refusal("payload")
-          : closesCycle(model, closed, added)
-            ? refusal("cycle")
-            : breaks !== undefined
-              ? refusal(breaks)
-              : {
-                  board: closed,
-                  item: item.id,
-                  names: idsOf([item.id], argIds(rule, event), linkIds(done.added)),
-                };
+          ? closed
+          : !keepsPresets(model, board, closed, item)
+            ? refusal("payload")
+            : closesCycle(model, closed, added)
+              ? refusal("cycle")
+              : breaks !== undefined
+                ? refusal(breaks)
+                : {
+                    board: closed,
+                    item: item.id,
+                    names: idsOf([item.id], argIds(rule, event), linkIds(done.added)),
+                  };
 };
 
 /**
