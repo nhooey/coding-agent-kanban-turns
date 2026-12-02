@@ -41,8 +41,8 @@ An `edit` changes the item's words under the id it has.
   An `edit` names the default by its `default`, the letter of an option the item holds after it: one of the options it gives, or of those held where it gives none.
   An `edit` whose options leave out the default's letter gives `default` in its place, so the default option's words change as any option's do: a new letter, the old one left out and retired, and `default` naming the new one.
   An `edit` giving `default` alone moves the default among the options held; giving the letter it already is changes nothing, and is refused as every edit that changes nothing is.
-  An `edit` may give a default to a response that has none, as a raise of any question may give one, and never takes a default away.
-  The fold refuses by the rule `payload` a `default` no option after the edit has, a retired one, one on an item with no options, and options that leave out the default's letter with no `default` given.
+  An `edit` moves only a default the person was already shown: it gives none to a question raised without one, so a question the person saw with no default never becomes one the agent may `assume` for them, and it never takes a default away.
+  The fold refuses by the rule `payload` a `default` on an item whose response has none, given alone or beside options, a `default` no option after the edit has, a retired one, one on an item with no options, and options that leave out the default's letter with no `default` given.
   `assume` answers with the response's default, so after an edit with the letter the edit gave.
   The response holds the letters it has retired, `retired`, beside its options, only where it has retired one; the fold alone sets it, and a raise that gives it is refused.
 - **A draft answer naming a changed option is refused.**
@@ -56,10 +56,10 @@ An `edit` changes the item's words under the id it has.
   A queued answer stays queued where every letter it names is one the edit left as it was.
   An answer naming a retired letter is refused whole, its other letters with it, as one naming a letter the item never had is; the person picks again from the options the card shows.
 - **The tool's result and the instructions.**
-  An accepted `edit` is in the tool's result as the item's line, as every accepted event is, and a refused one names its rule and, for `payload`, what was wrong: no argument given, the item left as it was, options given to an item with none, a letter outside the reference grammar's, reused or retired, a `default` no option after the edit has, or the default's letter left out with no `default` given.
+  An accepted `edit` is in the tool's result as the item's line, as every accepted event is, and a refused one names its rule and, for `payload`, what was wrong: no argument given, the item left as it was, options given to an item with none, a letter outside the reference grammar's, reused or retired, a `default` on an item raised with none, a `default` no option after the edit has, or the default's letter left out with no `default` given.
   The tool's schema types each `set` argument by its field's schema in the spec and each `options` argument as a non-empty list of letters and names, each letter and each default one of the reference grammar's by a pattern built from the spec's `reference.letters`, takes no argument a verb's rule doesn't and no key an option or a response doesn't, and asks an event held to the `payload` rule for at least one argument.
   So the schema refuses nothing the fold accepts, and the fold still refuses what the schema can't say, a letter given twice among them.
-  `plugin/spec/fragments/item-tool.md` says when to edit and when to raise again: an `edit` corrects the words of the same question or task, and a `raise` that supersedes replaces it with another; changing the default option's words takes the new letter and `default` naming it.
+  `plugin/spec/fragments/item-tool.md` says when to edit and when to raise again: an `edit` corrects the words of the same question or task, and a `raise` that supersedes replaces it with another; changing the default option's words takes the new letter and `default` naming it, and `default` only moves a default the question was raised with.
 
 Checks:
 
@@ -67,7 +67,8 @@ Checks:
   - a summary, a body and the options each changed, alone and together, the id, state, owner and links kept;
   - an edit by an agent that didn't raise the item, by the person, on a closed item, of a task's options, and one that changes nothing, each refused by its rule;
   - an option's words changed under its old letter refused, under a letter the item never had accepted, and a retired letter given again refused;
-- unit tests that an edit gives the default: the default option's words under a new letter with `default` naming it, the whole item compared, `default` alone moving it and giving one to a response with none, `assume` after it answering with the new letter, and each refusal of a `default` by its rule;
+- unit tests that an edit gives the default: the default option's words under a new letter with `default` naming it, the whole item compared, `default` alone moving it, `assume` after it answering with the new letter, each refusal of a `default` by its rule, and a `default` on a question raised without one refused in both models, with `assume` still refused after it;
+- a property test over random runs that an item has a default just where its raise gave one;
 - unit tests that a raise and an `edit` naming a letter outside the reference grammar's, `b` among them, are refused by `payload` in the spec's model and the fixture's with other names, that the tool's schema refuses them too, and that the tool's result names the letter;
 - unit tests that an answer naming a retired letter is refused by `edited`, one naming a letter the item never had by `option`, and one naming an option the edit left alone accepted;
 - a property test over random runs of `raise`, `edit` and answers that no letter of an item ever names two options, and that an answer is accepted only where its letters name options the item holds;

@@ -210,17 +210,19 @@ const optionsFaultWords = (fault: OptionsFault, names: Readonly<{ options: strin
     ? `${on} has no options`
     : fault.fault === "shape"
       ? `\`${names.options}\` must be options, one or more, each with a letter and a name, each letter once`
-      : fault.fault === "stray"
-        ? strayWords(fault.letter ?? "")
-        : fault.fault === "retired"
-          ? `${fault.letter ?? ""} is retired on ${on}, where it named another option`
-          : fault.fault === "reworded"
-            ? `${fault.letter ?? ""} names another option on ${on}, so other words take a letter ${on} never had`
-            : fault.fault === "unoffered"
-              ? `\`${names.letter ?? ""}\` must be the letter of one of the options ${on} holds after the edit${fault.letter === undefined ? "" : `, and ${fault.letter} is none of them`}`
-              : names.letter === undefined
-                ? `${fault.letter ?? ""} is ${on}'s default, which its options keep`
-                : `${fault.letter ?? ""} is ${on}'s default, so options that leave it out give \`${names.letter}\` too, the letter of the default in its place`;
+      : fault.fault === "undefaulted"
+        ? `${on} was raised with no default, and \`${names.letter ?? ""}\` only moves a default the person was shown`
+        : fault.fault === "stray"
+          ? strayWords(fault.letter ?? "")
+          : fault.fault === "retired"
+            ? `${fault.letter ?? ""} is retired on ${on}, where it named another option`
+            : fault.fault === "reworded"
+              ? `${fault.letter ?? ""} names another option on ${on}, so other words take a letter ${on} never had`
+              : fault.fault === "unoffered"
+                ? `\`${names.letter ?? ""}\` must be the letter of one of the options ${on} holds after the edit${fault.letter === undefined ? "" : `, and ${fault.letter} is none of them`}`
+                : names.letter === undefined
+                  ? `${fault.letter ?? ""} is ${on}'s default, which its options keep`
+                  : `${fault.letter ?? ""} is ${on}'s default, so options that leave it out give \`${names.letter}\` too, the letter of the default in its place`;
 
 /**
  * What's wrong with the responses a creating event gives: each, of a

@@ -1,7 +1,8 @@
 // The fold's properties over random runs of a question's raise, the
 // edits of its options and default and the person's answers, for the
 // spec's model and the fixture's with other names: no letter of an item
-// ever names two options, the default is always one of its options, an
+// ever names two options, the default is always one of its options and
+// is there just where the raise gave one, an
 // answer is accepted only where its letters name options the item holds,
 // and a pick in the draft, made before an edit lands and sent after it,
 // is judged by the fold as the log's own entry would be. The raise picks
@@ -40,9 +41,11 @@ const LETTERS = ["A", "B", "C", "D", "E", "F"] as const;
  * A model's events for a run on one question: the raise of a preset that
  * answers, with options A and B, picking one or any, with A its default
  * or none, by an agent the edit takes as the raiser, owned by the person;
- * that agent's edits of the options, the default or both; and the
- * person's answers, of one letter or several, by the model's names. A run
- * is the raise and the edits and answers after it.
+ * that agent's edits of the options, the default or both, a default only
+ * where the raise gave one, as an edit gives none to a question raised
+ * without one; and the person's answers, of one letter or several, by the
+ * model's names. A run is the raise and the edits and answers after it,
+ * with an edit of the same raise that lands after it.
  */
 const runOf = (model: ItemShape) => {
   const [createVerb] = Object.entries(model.events).find(([, rule]) => (rule.effects ?? []).includes(CREATE)) ?? [""];
@@ -54,32 +57,35 @@ const runOf = (model: ItemShape) => {
   const by = editRule?.by?.[0];
   const raiser = `${typeof by === "object" ? (by.when?.actor?.[0] ?? "") : ""}:main`;
   const answer = answerRuleOf(model);
-  const raise = fc.record({ picks: fc.constantFrom("one", "any"), byDefault: fc.boolean() }).map(
-    ({ picks, byDefault }): EventOf<ItemShape> => ({
-      verb: createVerb,
-      by: raiser,
-      in: TURNS[0],
-      args: {
-        [fieldOfType(model, FIELD_TYPE.preset) ?? ""]: preset,
-        owner: model.person,
-        summary: "Which way to go",
-        response: {
-          picks,
-          options: [
-            { letter: "A", name: "First" },
-            { letter: "B", name: "Second" },
-          ],
-          ...(byDefault ? { default: "A" } : {}),
-        },
+  const raiseOf = (picks: string, byDefault: boolean): EventOf<ItemShape> => ({
+    verb: createVerb,
+    by: raiser,
+    in: TURNS[0],
+    args: {
+      [fieldOfType(model, FIELD_TYPE.preset) ?? ""]: preset,
+      owner: model.person,
+      summary: "Which way to go",
+      response: {
+        picks,
+        options: [
+          { letter: "A", name: "First" },
+          { letter: "B", name: "Second" },
+        ],
+        ...(byDefault ? { default: "A" } : {}),
       },
-    }),
-  );
-  const editArgs: fc.Arbitrary<Readonly<Record<string, Json>>> = fc.oneof(
-    { weight: 3, arbitrary: optionsArb.map((options) => ({ [optionsArg]: options })) },
-    { weight: 1, arbitrary: letterArb.map((letter) => ({ [letterArg]: letter })) },
-    { weight: 1, arbitrary: fc.tuple(optionsArb, letterArb).map(([options, letter]) => ({ [optionsArg]: options, [letterArg]: letter })) },
-  );
-  const edit = editArgs.map((args): EventOf<ItemShape> => ({ verb: editVerb, item: 1, by: raiser, in: TURNS[1], args }));
+    },
+  });
+  const optionsOnly = optionsArb.map((options): Readonly<Record<string, Json>> => ({ [optionsArg]: options }));
+  const editArgs = (byDefault: boolean): fc.Arbitrary<Readonly<Record<string, Json>>> =>
+    byDefault
+      ? fc.oneof(
+          { weight: 3, arbitrary: optionsOnly },
+          { weight: 1, arbitrary: letterArb.map((letter) => ({ [letterArg]: letter })) },
+          { weight: 1, arbitrary: fc.tuple(optionsArb, letterArb).map(([options, letter]) => ({ [optionsArg]: options, [letterArg]: letter })) },
+        )
+      : optionsOnly;
+  const edit = (byDefault: boolean): fc.Arbitrary<EventOf<ItemShape>> =>
+    editArgs(byDefault).map((args): EventOf<ItemShape> => ({ verb: editVerb, item: 1, by: raiser, in: TURNS[1], args }));
   const pick = fc.subarray([...LETTERS], { minLength: 1, maxLength: 3 });
   const answerOf = (letters: readonly string[]): EventOf<ItemShape> => ({
     verb: answer?.verb ?? "",
@@ -88,11 +94,17 @@ const runOf = (model: ItemShape) => {
     in: TURNS[2],
     args: { [answer?.outcomeArg ?? ""]: answer?.outcome ?? "", [answer?.payloadArg ?? ""]: { letters } as Json },
   });
-  const runs = fc
-    .tuple(raise, fc.array(fc.oneof({ weight: 2, arbitrary: edit }, { weight: 1, arbitrary: pick.map(answerOf) }), { maxLength: 8 }))
-    .map(([raised, after]): readonly EventOf<ItemShape>[] => [raised, ...after]);
+  const landedRuns = fc.record({ picks: fc.constantFrom("one", "any"), byDefault: fc.boolean() }).chain(({ picks, byDefault }) =>
+    fc
+      .tuple(
+        fc.array(fc.oneof({ weight: 2, arbitrary: edit(byDefault) }, { weight: 1, arbitrary: pick.map(answerOf) }), { maxLength: 8 }),
+        edit(byDefault),
+      )
+      .map(([after, landed]) => ({ run: [raiseOf(picks, byDefault), ...after] as readonly EventOf<ItemShape>[], landed })),
+  );
+  const runs = landedRuns.map(({ run }) => run);
 
-  return { edit, pick, answerOf, runs };
+  return { landedRuns, pick, answerOf, runs };
 };
 
 /** The response of the question a board holds, if it holds one. */
@@ -121,7 +133,7 @@ const lettersOf = (event: EventOf<ItemShape>, payloadArg: string): readonly stri
 describe("the fold's edits of a question's options and default", () => {
   for (const { name, model } of MODELS) {
     describe(`in ${name} item model`, () => {
-      const { edit, pick, answerOf, runs } = runOf(model);
+      const { landedRuns, pick, answerOf, runs } = runOf(model);
       const payloadArg = answerRuleOf(model)?.payloadArg ?? "";
 
       // Each case is one that many runs of up to eight events reach, so a
@@ -159,14 +171,15 @@ describe("the fold's edits of a question's options and default", () => {
         );
       });
 
-      test("the default, where the item has one, is always the letter of one of its options, and once it has one it keeps one", () => {
+      test("the default, where the item has one, is always the letter of one of its options, the item has one just where it was raised with one, and keeps it", () => {
         fc.assert(
           fc.property(runs, (run) => {
             const responses = responsesOn(boardsOf(model, run));
+            const raisedWith = responses[0]?.default !== undefined;
 
             return (
               responses.every((response) => response.default === undefined || response.options.some((option) => option.letter === response.default)) &&
-              responses.every((response, at) => response.default === undefined || responses.slice(at).every((later) => later.default !== undefined))
+              responses.every((response) => (response.default !== undefined) === raisedWith)
             );
           }),
           RUNS,
@@ -198,7 +211,7 @@ describe("the fold's edits of a question's options and default", () => {
 
       test("a pick in the draft before an edit lands and sent after it is queued and projected as the fold of the log with it after the edit, and refused as edited where the edit retired one of its letters", () => {
         fc.assert(
-          fc.property(runs, edit, pick, (before, landed, letters) => {
+          fc.property(landedRuns, pick, ({ run: before, landed }, letters) => {
             const log = [...before, landed];
             const board = fold(model, log);
             const draft = letters.length === 1 ? `1.${letters[0] ?? ""}` : `1.{${letters.join(",")}}`;

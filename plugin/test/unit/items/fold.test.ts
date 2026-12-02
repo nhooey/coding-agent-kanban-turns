@@ -1114,14 +1114,35 @@ describe("an edit of a question's default", () => {
     expect(boardRefused(board)).toEqual([]);
   });
 
-  test("moves the default among the options held where the edit gives it alone, and gives one to a response that had none", () => {
-    expect([
-      boardItems(folded([decision({}, true), editOf({ default: "B" })]))[0]?.response,
-      boardItems(folded([decision(), editOf({ default: "B" })]))[0]?.response,
-    ]).toEqual([
-      { picks: "one", options: [FAST, SAFE], default: "B" },
-      { picks: "one", options: [FAST, SAFE], default: "B" },
-    ]);
+  test("moves the default among the options held where the edit gives it alone", () => {
+    expect(boardItems(folded([decision({}, true), editOf({ default: "B" })]))[0]?.response).toEqual({
+      picks: "one",
+      options: [FAST, SAFE],
+      default: "B",
+    });
+  });
+
+  test("gives no default to a question raised without one: the edit is refused as payload, alone or beside options, the item left as it was, and an assume after it is refused as its condition is unmet", () => {
+    const before = boardItems(folded([decision({ owner: "user" })]))[0];
+    const edits = [editOf({ default: "B" }), editOf({ options: [FAST, SAFE, FASTER], default: "C" })];
+
+    expect(edits.map((edit) => reasons([decision({ owner: "user" }), edit]))).toEqual([["payload"], ["payload"]]);
+    expect(edits.map((edit) => boardItems(folded([decision({ owner: "user" }), edit]))[0])).toEqual([before, before]);
+    expect(reasons([decision({ owner: "user" }), editOf({ default: "B" }), assumed])).toEqual(["payload", "condition"]);
+  });
+
+  test("in the model with other names, an amend's fallback on a choice filed without one is refused as payload", () => {
+    const board = fold(RENAMED_ITEM, [
+      {
+        verb: "file",
+        by: "bot:main",
+        in: FIRST,
+        args: { template: "choice", summary: "Ship it?", response: { picks: "one", options: [{ letter: "A", name: "Yes" }, { letter: "B", name: "No" }] } },
+      },
+      { verb: "amend", item: 1, by: "bot:main", in: FIRST, args: { fallback: "B" } },
+    ] as readonly Entry<typeof RENAMED_ITEM>[]);
+
+    expect([boardRefused(board).map((refusal) => refusal.reason), boardItems(board)[0]?.response?.default]).toEqual([["payload"], undefined]);
   });
 
   test("an assume after the edit answers with the default the edit gave", () => {

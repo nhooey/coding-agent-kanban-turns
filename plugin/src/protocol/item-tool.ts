@@ -131,7 +131,7 @@ export const RESPONSE_SCHEMA: Schema = {
 const LETTER_SCHEMA: Schema = {
   ...OPTION_LETTER_SCHEMA,
   description:
-    "The letter of an option the item holds after the event, its default from then on; given where the options leave out the default's letter.",
+    "The letter of an option the item holds after the event, its default from then on; given where the options leave out the default's letter. It moves the default of a question raised with one, and gives none to a question raised without one.",
 };
 
 /** Items, by their ids. */

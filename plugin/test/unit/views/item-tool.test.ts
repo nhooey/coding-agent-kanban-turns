@@ -214,6 +214,14 @@ describe("itemToolAnswer", () => {
     ]);
   });
 
+  test("says why a default an edit gives to a question raised without one is refused", () => {
+    const answer = itemToolAnswer(viewOf(running([decision()])), { events: [{ verb: "edit", item: 1, args: { default: "B" } }] }, { id: "toolu_1" });
+
+    expect(answer.text.split("\n").filter((line) => line.startsWith("refused"))).toEqual([
+      "refused 1: edit #1 (not in the right shape: #1 was raised with no default, and `default` only moves a default the person was shown)",
+    ]);
+  });
+
   test("says which letter a raise or an edit gives that no option takes, and which letters an option takes", () => {
     const fast = { letter: "A", name: "Keep the fast loader" };
     const answer = itemToolAnswer(

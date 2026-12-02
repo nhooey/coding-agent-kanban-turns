@@ -206,9 +206,10 @@ lists:
 #       letter of the options the response holds after it, or where its
 #       options leave out the default's letter and it gives no default in
 #       its place; each other letter the response holds that it leaves out
-#       is retired, beside the options, in `retired`. A default may be
-#       given to a response that has none, as a raise may give one, and is
-#       never taken away;
+#       is retired, beside the options, in `retired`. A default only moves:
+#       the event is refused where it gives one to a response that has
+#       none, so a question the person saw with no default gets none, and
+#       a default is never taken away;
 #       `keep` the item through a reassess; `watch` the target its
 #       argument of type `target` names, reporting its status: the
 #       status's watch rule, in `targets`, may then resolve the item.

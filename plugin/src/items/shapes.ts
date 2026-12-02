@@ -72,7 +72,10 @@ export const isSameResponse = (one: Response | undefined, other: Response | unde
  * it, can't be a response's, with the letter at fault, as a letter names
  * one option, its letter and words, for the item's whole life: `none`,
  * there's no response; `shape`, the options are of another shape, none
- * or a letter twice; `stray`, a letter, among the options or as the
+ * or a letter twice; `undefaulted`, a default given to a response that
+ * has none, as an edit moves only the default the person was shown and
+ * gives none to a question raised without one, the letter where it's
+ * text; `stray`, a letter, among the options or as the
  * default, that isn't one of the reference grammar's, as `strayLetter`
  * says; `retired`, a letter the response retired, among the
  * options or as the default; `reworded`, a letter it holds given other
@@ -82,7 +85,7 @@ export const isSameResponse = (one: Response | undefined, other: Response | unde
  * its place. None where they can be.
  */
 export type OptionsFault = Readonly<{
-  fault: "none" | "shape" | "stray" | "retired" | "reworded" | "unoffered" | "default";
+  fault: "none" | "shape" | "undefaulted" | "stray" | "retired" | "reworded" | "unoffered" | "default";
   letter?: string;
 }>;
 
@@ -101,17 +104,19 @@ export const optionsFault = (response: Response | undefined, given: unknown, cho
     ? { fault: "none" }
     : given !== undefined && !isOptions(given)
       ? { fault: "shape" }
-      : stray !== undefined
-        ? { fault: "stray", letter: stray }
-        : retired !== undefined
-          ? { fault: "retired", letter: retired }
-          : reworded !== undefined
-            ? { fault: "reworded", letter: reworded }
-            : unoffered
-              ? { fault: "unoffered", ...(isString(chosen) ? { letter: chosen } : {}) }
-              : dropped !== undefined
-                ? { fault: "default", letter: dropped }
-                : undefined;
+      : chosen !== undefined && response.default === undefined
+        ? { fault: "undefaulted", ...(isString(chosen) ? { letter: chosen } : {}) }
+        : stray !== undefined
+          ? { fault: "stray", letter: stray }
+          : retired !== undefined
+            ? { fault: "retired", letter: retired }
+            : reworded !== undefined
+              ? { fault: "reworded", letter: reworded }
+              : unoffered
+                ? { fault: "unoffered", ...(isString(chosen) ? { letter: chosen } : {}) }
+                : dropped !== undefined
+                  ? { fault: "default", letter: dropped }
+                  : undefined;
 };
 
 /**
