@@ -683,6 +683,22 @@ describe("the build step's item section", () => {
     ]);
   });
 
+  test("refuses a preset's default response whose option names a letter outside the reference grammar's, which every raise of the preset would be refused for", () => {
+    const { approval } = item.presets;
+    const strayed = {
+      ...item,
+      presets: {
+        ...item.presets,
+        approval: {
+          ...approval,
+          defaults: { ...approval.defaults, response: { picks: "one", options: [{ letter: "A", name: "Yes" }, { letter: "b", name: "No" }] } },
+        },
+      },
+    };
+
+    expect(problemsWith(strayed)).toEqual([inSpec("the preset approval sets response to options with the letter b, which isn't one of A to Z")]);
+  });
+
   test("refuses a derived field that reads itself through the derived fields it reads", () => {
     expect(
       problemsWith({ ...item, derived: { ...item.derived, blocked: { ...item.derived.blocked, ready: true } } }),

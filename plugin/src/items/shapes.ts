@@ -6,7 +6,7 @@
 import { isObject } from "../json/fields.ts";
 import { ITEM_TARGET, PICKS, isOptions, isResponse } from "../protocol/item-model.ts";
 import type { AnswerReading } from "../protocol/item-model.ts";
-import { isLetterIn } from "../protocol/kinds.ts";
+import { strayLetterIn } from "../protocol/kinds.ts";
 import { answerOfWords } from "../protocol/picks.ts";
 import { ARG, FIELD_TYPE, PAYLOAD } from "../protocol/primitives.ts";
 import { SPEC } from "../protocol/spec.ts";
@@ -39,8 +39,7 @@ export const lettersOf = (response: Response | undefined): readonly string[] =>
 export const OPTION_LETTERS = SPEC.reference.letters;
 
 /** The first of `letters` that isn't one of the reference grammar's, which no answer could name; none where each is. */
-export const strayLetter = (letters: readonly string[]): string | undefined =>
-  letters.find((letter) => !isLetterIn(OPTION_LETTERS, letter));
+export const strayLetter = (letters: readonly string[]): string | undefined => strayLetterIn(OPTION_LETTERS, letters);
 
 /**
  * An option as two responses' options compare: everything it says, in a

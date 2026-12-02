@@ -8,6 +8,7 @@ import {
   letterRangeInWords,
   lettersInWords,
   optionGlyphs,
+  strayLetterIn,
 } from "../../../src/protocol/kinds.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 
@@ -33,6 +34,19 @@ describe("isLetterIn and letterRangeInWords", () => {
 
   test("name the range by its first and last letters, the reference grammar's A to Z", () => {
     expect([letterRangeInWords({ first: "B", last: "D" }), letterRangeInWords(SPEC.reference.letters)]).toEqual(["B to D", "A to Z"]);
+  });
+});
+
+describe("strayLetterIn", () => {
+  test("names the first value that isn't one letter of the range, and none where each is", () => {
+    const range = { first: "B", last: "D" };
+
+    expect([strayLetterIn(range, ["B", "D"]), strayLetterIn(range, ["C", "A", "E"]), strayLetterIn(range, ["c"]), strayLetterIn(range, [])]).toEqual([
+      undefined,
+      "A",
+      "c",
+      undefined,
+    ]);
   });
 });
 

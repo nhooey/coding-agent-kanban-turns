@@ -38,6 +38,10 @@ export type Letters = Readonly<{ first: string; last: string }>;
 export const isLetterIn = (letters: Letters, value: unknown): value is string =>
   typeof value === "string" && value.length === 1 && value >= letters.first && value <= letters.last;
 
+/** The first of `values` that isn't one letter of `letters`, which no answer could name; none where each is. */
+export const strayLetterIn = (letters: Letters, values: readonly string[]): string | undefined =>
+  values.find((value) => !isLetterIn(letters, value));
+
 /** The letters of `letters` in words: `A to Z`. */
 export const letterRangeInWords = (letters: Letters): string => `${letters.first} to ${letters.last}`;
 

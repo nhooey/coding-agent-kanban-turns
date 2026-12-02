@@ -22,6 +22,8 @@ import {
 import type { OwnValues, ProseSpec } from "../../src/protocol/prose.ts";
 import { isObject } from "../../src/json/fields.ts";
 import { inWords } from "../../src/text/words.ts";
+import { letterRangeInWords, strayLetterIn } from "../../src/protocol/kinds.ts";
+import type { Letters } from "../../src/protocol/kinds.ts";
 import {
   ANSWER_IN_WORDS,
   ANSWER_PAYLOAD,
@@ -1312,15 +1314,30 @@ const isValueOf = (item: ItemShape, type: string | readonly string[], value: unk
         ? isResponse(value)
         : (FIELD_VALUES[type]?.(item).includes(value as string) ?? false);
 
-/** Each preset default that isn't a value of its field's type. */
-const defaultProblems = (item: ItemShape): readonly string[] =>
+/**
+ * Each preset default that isn't a value of its field's type, and each
+ * response a preset gives whose option names a letter outside `letters`,
+ * the reference grammar's, which every raise of the preset would then be
+ * refused for; none for that where the letters run backwards, which
+ * `letterProblems` names alone.
+ */
+const defaultProblems = (item: ItemShape, letters: Letters): readonly string[] =>
   Object.entries(item.presets).flatMap(([name, preset]) =>
     Object.entries(preset.defaults ?? {}).flatMap(([field, value]) => {
       const type = item.fields[field];
+      const stray =
+        type === RESPONSE_TYPE && isResponse(value) && letters.first <= letters.last
+          ? strayLetterIn(
+              letters,
+              value.options.map((option) => option.letter),
+            )
+          : undefined;
 
-      return type === undefined || isValueOf(item, type, value)
+      return type === undefined || (isValueOf(item, type, value) && stray === undefined)
         ? []
-        : [`the preset ${name} sets ${field} to ${JSON.stringify(value)}, which isn't a value of its type`];
+        : stray === undefined
+          ? [`the preset ${name} sets ${field} to ${JSON.stringify(value)}, which isn't a value of its type`]
+          : [`the preset ${name} sets ${field} to options with the letter ${stray}, which isn't one of ${letterRangeInWords(letters)}`];
     }),
   );
 
@@ -1530,7 +1547,7 @@ export const itemProblems = (spec: SpecShape): readonly string[] => [
   ...fieldProblems(spec.item),
   ...presetFieldProblems(spec.item),
   ...presetProblems(spec.item),
-  ...defaultProblems(spec.item),
+  ...defaultProblems(spec.item, spec.reference.letters),
   ...actorProblems(spec.item),
   ...targetProblems(spec.item),
   ...stateProblems(spec.item),

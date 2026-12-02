@@ -36,7 +36,7 @@ An `edit` changes the item's words under the id it has.
   The fold refuses by the rule `payload` a raise whose response names another letter, a small one, two letters or a digit, and an `edit` whose options or `default` do, and the tool's result names the letter and the range an option takes.
   So an item has 26 letters for its whole life, held or retired, and an item edited often can run out of them: once every letter is held or retired, an `edit` that changes an option's words has no letter left to give it, and the fold refuses it by the rule `payload` as it refuses any letter reused, retired or outside the range.
   Such an item can still be edited in every way that takes no new letter, its summary, its body, its options' order, an option taken away and its default moved, and a question that needs other options from then on is raised again with `supersedes`.
-  The build step doesn't check a preset's default response against the letters; a raise of a preset whose response names another letter is refused as any raise is.
+  The build step refuses a preset whose default response names another letter, by the spec's own `reference.letters`, so no preset's raise is refused for it.
 - **The default is a letter of the options the item holds.**
   An `edit` names the default by its `default`, the letter of an option the item holds after it: one of the options it gives, or of those held where it gives none.
   An `edit` whose options leave out the default's letter gives `default` in its place, so the default option's words change as any option's do: a new letter, the old one left out and retired, and `default` naming the new one.
