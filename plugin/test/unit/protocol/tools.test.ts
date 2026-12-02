@@ -23,7 +23,7 @@ import {
   calledAs,
   draftOf,
 } from "../../../src/protocol/tools.ts";
-import { draftLintText, lintToolText } from "../../../src/harness/reply-lint.ts";
+import { draftFindings, draftLintText, lintToolText } from "../../../src/harness/reply-lint.ts";
 
 describe("calledAs", () => {
   test("is a tool's name as the agent calls it", () => {
@@ -52,13 +52,21 @@ describe("draftOf", () => {
 
 describe("lintToolText", () => {
   test("says that no draft was given, where none was", () => {
-    expect(lintToolText({})).toBe(NO_DRAFT);
+    expect(lintToolText({}, undefined)).toBe(NO_DRAFT);
     expect(NO_DRAFT).toContain(`No draft was given`);
     expect(NO_DRAFT).toContain(LINT_TOOL);
   });
 
   test("lints the draft it was given", () => {
-    expect(lintToolText({ text: "The tests pass." })).toBe(draftLintText([]));
+    expect(lintToolText({ text: "The tests pass." }, undefined)).toBe(draftLintText([]));
+  });
+
+  test("holds the draft's Decide list against its response's kanban_options calls it's given", () => {
+    const draft = "🧠 **Decide:**  \n▔▔▔▔▔▔▔▔▔▔\n1. **Which cache to keep**  \n   🔘 A. **Disk**\n";
+    const none = { own: [], again: [] };
+    expect(lintToolText({ text: draft }, none)).toBe(draftLintText(draftFindings(draft, none)));
+    expect(lintToolText({ text: draft }, none)).toContain("1: [list-without-call]");
+    expect(lintToolText({ text: draft }, undefined)).toBe(draftLintText([]));
   });
 });
 
@@ -69,6 +77,20 @@ describe("the tools' descriptions and schemas", () => {
     expect(OUTSTANDING_DESCRIPTION).toContain("open Decide items");
     expect(LINT_DESCRIPTION).toContain("its Decide options");
     expect(LINT_DESCRIPTION).toContain("before sending it");
+  });
+
+  test("say the lint holds the draft's Decide list against its response's kanban_options calls, so to call that first", () => {
+    expect(LINT_DESCRIPTION).toContain(`against the ${OPTIONS_TOOL} calls made since this turn's last final response`);
+    expect(LINT_DESCRIPTION).toContain("naming each difference by item number, option letter, summary and option name");
+    expect(LINT_DESCRIPTION).toContain("a second Decide list");
+    expect(LINT_DESCRIPTION).toContain(
+      "an item whose turn isn't this turn's id as one raised again, by its summary and its options' letters and names as called, wherever the list writes it, so a new item gives this turn's id",
+    );
+    expect(LINT_DESCRIPTION).toContain(`after calling ${OPTIONS_TOOL}`);
+  });
+
+  test("make no claim about where the buttons stand", () => {
+    expect(LINT_DESCRIPTION).not.toContain("buttons");
   });
 
   test("say the open Decide items are only those raised through the buttons' tool", () => {

@@ -134,9 +134,13 @@ describe("/answers-config's reply", () => {
 });
 
 describe("the tool's result", () => {
-  test("names each item drawn by its reference, filling a missing one", () => {
+  // Where the buttons go in the final response, as the reply's drawing draws it.
+  const PLACE =
+    " In the final response they stand in place of its one Decide list where each item it writes keeps its summary and its options' letters and names word for word as called; an item it doesn't write then has its button in the pane alone. A list that rewords an item's summary or an option's name prints as written: each item whose summary it writes as called has its button under the response, and an item whose summary it rewords has its button in the pane alone; kanban_lint names each difference.";
+
+  test("names each item drawn by its reference, filling a missing one, and where the buttons go in the final response", () => {
     expect(drewText([radio, yesOrNo])).toBe(
-      "Drew buttons for 2 Decide items under the final response and in the Kanban pane: 9efb08a1.Decide.1, 9efb08a1.Decide.2.",
+      `Drew buttons for 2 Decide items in the Kanban pane: 9efb08a1.Decide.1, 9efb08a1.Decide.2.${PLACE}`,
     );
   });
 
@@ -147,14 +151,13 @@ describe("the tool's result", () => {
         [{ ref: "9efb08a1.Decide.2", values: [`"Decide.1"`, `"682e71fb.Todo.1"`, "7"], left: "some" }],
       ),
     ).toBe(
-      "Drew buttons for 2 Decide items under the final response and in the Kanban pane: 9efb08a1.Decide.1, 9efb08a1.Decide.2." +
+      `Drew buttons for 2 Decide items in the Kanban pane: 9efb08a1.Decide.1, 9efb08a1.Decide.2.${PLACE}` +
         ` Ignored in 9efb08a1.Decide.2's supersedes, as no Decide item's reference, <turn>.Decide.<n>: "Decide.1", "682e71fb.Todo.1", 7.`,
     );
   });
 
   test("says an item whose supersedes it ignored whole replaces an earlier item on its subject, and names the list's form where it was no list", () => {
-    const drew =
-      "Drew buttons for 1 Decide items under the final response and in the Kanban pane: 9efb08a1.Decide.1.";
+    const drew = `Drew buttons for 1 Decide items in the Kanban pane: 9efb08a1.Decide.1.${PLACE}`;
 
     expect(drewText([radio], [{ ref: "9efb08a1.Decide.1", values: [`"Decide.1"`], left: "all" }])).toBe(
       `${drew} Ignored all of 9efb08a1.Decide.1's supersedes, as no Decide item's reference, <turn>.Decide.<n>: "Decide.1";` +

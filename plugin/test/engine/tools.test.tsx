@@ -399,6 +399,129 @@ test("kanban_lint says no draft was given, where its call holds none", async ($,
   expect(resultOf(await $.tool.call({ tool: LINT } as never))).toContain("No draft was given");
 });
 
+// REPLY with its Decide item's option B written as C, its option's name
+// kept: the turn's kanban_options call gives the item A and B.
+const RELETTERED = REPLY.replace("🔘 B. **Memory**", "🔘 C. **Memory**");
+
+test("kanban_lint names each letter the draft's Decide list and the turn's kanban_options call don't share", async ($, on) => {
+  engine(on);
+  const text = resultOf(await $.tool.call({ tool: LINT, text: RELETTERED } as never));
+
+  expect(text).toContain("The lint finds 2 findings");
+  expect(text).toContain("13: [letter-not-in-list]");
+  expect(text).toContain("option B of item Decide.1 is in the call and not in the list");
+  expect(text).toContain("15: [letter-not-in-call]");
+  expect(text).toContain("option C of item Decide.1 is in the list and not in the call");
+});
+
+test("kanban_lint leaves the Decide list unchecked against the calls where the transcript can't be read", async ($, on) => {
+  const state = engine(on);
+  state.isTranscriptGone = true;
+
+  expect(resultOf(await $.tool.call({ tool: LINT, text: RELETTERED } as never))).toBe(
+    "The lint finds nothing: the draft keeps every rule it checks.",
+  );
+});
+
+/** A reply whose response answers, ending its turn with a final response, as the engine writes its stop reason. */
+const answering = (text: string, calls: readonly unknown[] = []): TranscriptRecord => {
+  const record = assistant(text, calls);
+
+  return { ...record, message: { ...(record.message as Readonly<Record<string, unknown>>), stop_reason: "end_turn" } };
+};
+
+test("the turn's end names a Decide list its response made no kanban_options call for", async ($, on) => {
+  const state = engine(on);
+  state.records.push(human("b2c3d4e5", "go on"), answering(REPLY));
+  const done = await $.turn.complete(answered("t2", REPLY));
+
+  expect(done.text).toContain("11: [list-without-call]");
+});
+
+// The attachment the engine records for a Stop hook's run, between two
+// answers; and the second answer, which prints only the count line.
+const STOP_HOOK_RAN: TranscriptRecord = {
+  isSidechain: false,
+  type: "attachment",
+  attachment: { type: "hook_success", hookName: "Stop", hookEvent: "Stop", content: "" },
+};
+const COUNT_ONLY = "📌 Outstanding: 🧠 1";
+
+test("the turn's end holds each answer against the calls of the response that answered with it, a Stop hook's run parting two", async ($, on) => {
+  const state = engine(on);
+  state.records.push(answering(REPLY), STOP_HOOK_RAN, answering(COUNT_ONLY));
+  const first = await $.turn.complete(answered("t1", REPLY));
+
+  expect(first.text).not.toContain("[list-without-call]");
+  expect(first.text).not.toContain("[item-not-in-list]");
+  const second = await $.turn.complete(answered("t1", COUNT_ONLY));
+  expect(second.text).not.toContain("[call-without-list]");
+});
+
+test("the turn's end takes no earlier turn's answer in the same words for its own", async ($, on) => {
+  const state = engine(on);
+  // The earlier turn's answer, in place of its seeded call, made no call,
+  // so taken for the last turn's it would give list-without-call.
+  state.records.splice(1, 1, answering(REPLY), human("b2c3d4e5", "go on"));
+  const done = await $.turn.complete(answered("t2", REPLY));
+
+  expect(done.text).not.toContain("[list-without-call]");
+});
+
+test("the turn's end leaves the list unchecked against the calls where no response answered with its text", async ($, on) => {
+  const state = engine(on);
+  state.records.push(human("b2c3d4e5", "go on"), assistant(REPLY));
+  const done = await $.turn.complete(answered("t2", REPLY));
+
+  expect(done.text).not.toContain("[list-without-call]");
+});
+
+/** The engine with a second turn, `b2c3d4e5`, its prompt `prompt`, running after the seeded one, which raised `ITEM`. */
+const secondTurn = (on: On, prompt = "go on") => {
+  const state = engine(on);
+  state.records.push(human("b2c3d4e5", prompt));
+
+  return state;
+};
+
+// A draft whose Decide list writes the running turn's own item 1 and then,
+// as item 2, the seeded turn's item 1, which the response's call raises
+// again beside it.
+const MIXED = [
+  `🧠 **Decide:**${BR}`,
+  "▔▔▔▔▔▔▔▔▔▔",
+  `1. **Ship tonight?**${BR}`,
+  "   🔘 Y. **Ship**",
+  "   🔘 N. **Hold**",
+  "   ⠀",
+  `2. **Which cache to keep**${BR}`,
+  "   🔘 A. **Disk**",
+  "   🔘 B. **Memory**",
+  "",
+].join("\n");
+
+test("kanban_lint holds the turn's own items by number and an earlier turn's item raised again by its wording", async ($, on) => {
+  const state = secondTurn(on);
+  const ship = {
+    turn: "b2c3d4e5",
+    number: 1,
+    summary: "Ship tonight?",
+    kind: "radio",
+    options: [
+      { letter: "Y", name: "Ship" },
+      { letter: "N", name: "Hold" },
+    ],
+  };
+  state.records.push(assistant("", [{ items: [ship, ITEM] }]));
+
+  expect(resultOf(await $.tool.call({ tool: LINT, text: MIXED } as never))).toBe(
+    "The lint finds nothing: the draft keeps every rule it checks.",
+  );
+  expect(resultOf(await $.tool.call({ tool: LINT, text: MIXED.replace("Which cache to keep", "Which queue to keep") } as never))).toContain(
+    "7: [item-not-in-call]",
+  );
+});
+
 test("the turn's end lints its answer, shows the findings beneath it and hands them to the agent with the next prompt, once", async ($, on) => {
   const state = engine(on);
   on("prompt.context", (_, e) => ({ blocks: e.blocks }));

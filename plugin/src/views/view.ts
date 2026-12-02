@@ -23,6 +23,7 @@ import {
 } from "../items/items.ts";
 import { refOf } from "../protocol/options-input.ts";
 import type { Ignored } from "../protocol/options-input.ts";
+import { LINT_TOOL } from "../protocol/tools.ts";
 import { pickText } from "../protocol/picks.ts";
 import {
   DECIDE,
@@ -96,18 +97,19 @@ export const drewCountText = (count: number): string =>
   `${DREW_LEAD}${count} ${DECIDE.header} items`;
 
 /**
- * The `kanban_options` tool's result: how many items it drew buttons for,
- * by reference, then, for each item whose `supersedes` held what itemsOf
- * leaves out, what it ignored there and what the item then supersedes.
+ * The `kanban_options` tool's result: how many items it drew buttons for
+ * in the pane, by reference, and where they go in the final response, as
+ * `replyDrawing` draws it; then, for each item whose `supersedes` held
+ * what itemsOf leaves out, what it ignored there and what the item then
+ * supersedes.
  */
 export const drewText = (
   items: readonly DecideItem[],
   ignored: readonly Ignored[] = [],
 ): string =>
   [
-    `${drewCountText(items.length)} under the final response and in the ${PANE_NAME} pane: ${items
-      .map(refOf)
-      .join(", ")}.`,
+    `${drewCountText(items.length)} in the ${PANE_NAME} pane: ${items.map(refOf).join(", ")}.`,
+    `In the final response they stand in place of its one ${DECIDE.header} list where each item it writes keeps its summary and its options' letters and names word for word as called; an item it doesn't write then has its button in the pane alone. A list that rewords an item's summary or an option's name prints as written: each item whose summary it writes as called has its button under the response, and an item whose summary it rewords has its button in the pane alone; ${LINT_TOOL} names each difference.`,
     ...ignored.map((each) => IGNORED_TEXTS[each.left](each)),
   ].join(" ");
 

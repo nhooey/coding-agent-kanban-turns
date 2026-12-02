@@ -1,6 +1,7 @@
 // The engine's reads the effects, the tools and the instructions run: the
-// session's transcript, found and read whole, its turns, and the pull
-// requests' statuses, from one `gh` call.
+// session's transcript, found and read whole, its turns, the
+// `kanban_options` calls of its responses, and the pull requests'
+// statuses, from one `gh` call.
 //
 // Function declarations, not arrows, for every function `$` is passed to:
 // `claude plugin validate` follows `$` past an import only into a
@@ -15,7 +16,9 @@ import {
   pullTargetOf,
 } from "../src/artefacts/pull-requests.ts";
 import type { GhAnswer } from "../src/artefacts/pull-requests.ts";
-import { transcriptPathFor, turnsOfText } from "../src/harness/claude-code.ts";
+import type { HeldCall } from "../src/harness/call-lint.ts";
+import { responsesOfText, transcriptPathFor, turnsOfText } from "../src/harness/claude-code.ts";
+import type { ResponseCalls } from "../src/harness/claude-code.ts";
 import {
   NOT_DECODED,
   chunkOffsets,
@@ -49,6 +52,13 @@ export async function transcriptPath($: EngineInterface): Promise<string> {
 /** This session's turns, read from its whole transcript file. */
 export async function turnsNow($: EngineInterface): Promise<readonly Turn[]> {
   return turnsOfText(await transcriptText($, await transcriptPath($)));
+}
+
+/** The `kanban_options` items of the response `pick` chooses from the transcript's, `runningCall` or `answerCall`; undefined where it can't be read, the list then unchecked. */
+export async function callNow($: EngineInterface, pick: (all: readonly ResponseCalls[]) => HeldCall | undefined) {
+  return Promise.resolve()
+    .then(async () => responsesOfText(await transcriptText($, await transcriptPath($))))
+    .then(pick, () => undefined);
 }
 
 /**

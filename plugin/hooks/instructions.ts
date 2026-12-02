@@ -5,10 +5,12 @@
 // first prompt submitted between turns that enters it; and the turn's-end
 // lint's note on the last final response, shown beneath it and handed to
 // the agent with the next prompt in the same conversation. Each hook
-// reads the transcript once, for all of it.
+// reads the transcript once, for all of it, but the turn's end, whose
+// lint reads it again for the calls of the response it lints.
 
 import type { CatchHandler, EngineInterface, Hook } from "claude-code";
 
+import { answerCall } from "../src/harness/call-lint.ts";
 import { recordsOf, turnsOf } from "../src/harness/claude-code.ts";
 import type { TranscriptRecord } from "../src/harness/claude-code.ts";
 import { boardGiven, boarding, conversationKey, instructingOf } from "../src/harness/instructed.ts";
@@ -18,6 +20,7 @@ import {
   contextAdded,
   heldNoteText,
   isAnswerEnd,
+  isLintedEnd,
   noteAfterCarried,
   textWithNote,
   turnEndNote,
@@ -25,7 +28,7 @@ import {
 import { withInstructions } from "../src/protocol/instructions.ts";
 import type { LintNote } from "../types/index.d.ts";
 import { dispatch, refresh } from "./effects.ts";
-import { transcriptPath, transcriptText } from "./reads.ts";
+import { callNow, transcriptPath, transcriptText } from "./reads.ts";
 import {
   readBoarded,
   readInstructed,
@@ -178,16 +181,18 @@ export const submitFailed: CatchHandler<Hook<"prompt.submit">> = ($, e, next) =>
  * the transcript read again confirms the answers Submit sent or puts their
  * items back among the open ones. Only the answers held when the read
  * began are taken out: a Submit pressed while it reads keeps its own, one
- * to the same item among them.
- * Then the reply lint, on an answer, while the `lint.turn-end` setting is
- * on: what it finds in one in the protocol's shape is shown beneath it,
- * after whatever a hook beneath showed there, and waits, keyed by the
+ * to the same item among them. Then the reply lint, on an answer, while
+ * the `lint.turn-end` setting is on, its Decide list held against the
+ * `kanban_options` calls of the last turn's response that answered with
+ * it, of that turn's own items, as the transcript holds them: what it
+ * finds in one in the protocol's shape is shown beneath it, after
+ * whatever a hook beneath showed there, and waits, keyed by the
  * conversation, for the next prompt's context, which hands it to the
  * agent. A clean answer, or one in no list's shape, clears what an
  * earlier one left waiting. A `/clear` that lands while the hook runs
- * moves the session to a new id, and the note, the old conversation's, is
- * then not written; a `/rewind` keeps the conversation's key, so its note
- * still reaches the next prompt.
+ * moves the session to a new id, and the note, the old conversation's,
+ * is then not written; a `/rewind` keeps the conversation's key, so its
+ * note still reaches the next prompt.
  */
 export const turnCompleted: Hook<"turn.complete"> = async ($, e, next) => {
   const done = await next(e);
@@ -200,7 +205,11 @@ export const turnCompleted: Hook<"turn.complete"> = async ($, e, next) => {
   await refresh($, true);
   await dispatch($, { type: "announced" });
   // The refresh has read the settings again.
-  const note = turnEndNote(await settingsNow($), e.reason, e.answer);
+  const settings = await settingsNow($);
+  const call = isLintedEnd(settings, e.reason, e.answer)
+    ? await callNow($, (responses) => answerCall(responses, e.answer))
+    : undefined;
+  const note = turnEndNote(settings, e.reason, e.answer, call);
 
   const held: LintNote =
     note === "" ? NO_LINT_NOTE : { conversation: await conversationNow($), text: note };

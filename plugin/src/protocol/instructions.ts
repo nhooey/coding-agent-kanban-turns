@@ -68,12 +68,12 @@ export const ITEM_SCHEMA = {
   properties: {
     turn: {
       type: "string",
-      description: `The turn id, ${TURN_ID_SOURCE} of this turn's promptId.`,
+      description: `The turn id, ${TURN_ID_SOURCE} of this turn's promptId, or of the earlier turn's for its open item raised again as ${OUTSTANDING_TOOL} gives it.`,
     },
     list: { type: "string", enum: [DECIDE.header] },
     number: {
       type: "integer",
-      description: `The item number in the ${DECIDE.header} list.`,
+      description: `The item number in the ${DECIDE.header} list; for an earlier turn's item raised again, its own number, as ${OUTSTANDING_TOOL} gives it.`,
     },
     summary: { type: "string", description: "The item's bold summary." },
     kind: {
@@ -135,8 +135,9 @@ export const INPUT_SCHEMA = {
 
 /** What the tool does, as the engine lists it to the agent. */
 export const TOOL_DESCRIPTION = [
-  `Draws clickable buttons for this turn's ${DECIDE.header} items in the transcript, just under the final response, and lists them in the plugin's pane, beside every other list's items.`,
-  `Call it once, right before writing the final response, with every ${DECIDE.header} item that response will hold, in its order: each item's turn id, number, summary, kind, frees and supersedes, and each option's letter, name, consequence, pros and cons.`,
+  `Draws clickable buttons for this turn's ${DECIDE.header} items in the transcript, in place of the final response's one ${DECIDE.header} list where each item it writes keeps its summary and its options' letters and names word for word as called, else just under the final response for each item whose summary it writes as called, and lists them in the plugin's pane, beside every other list's items.`,
+  `Call it right before writing the final response, with every ${DECIDE.header} item that response will hold, in its order: each item's turn id, number, summary, kind, frees and supersedes, and each option's letter, name, consequence, pros and cons.`,
+  "A later call before the same response adds its items: a number given twice takes the later call's options, and an item it leaves out stays raised.",
   `An item that restates an earlier turn's ${DECIDE.header} item names it in supersedes, \`<turn>.${DECIDE.header}.<n>\`, which moves the earlier one to ${DONE.header}.`,
   `\`${OUTSTANDING_TOOL}\` gives earlier turns' open ${DECIDE.header} items in this shape.`,
   "A click writes the item's reference into the user's prompt draft; nothing is sent.",

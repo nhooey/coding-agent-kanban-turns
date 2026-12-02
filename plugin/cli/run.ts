@@ -2,8 +2,11 @@
 // the plugin's own tools and hooks call: `count`, the count line
 // (countLine); `rollup`, the full 📌 roll-up (rollUpDraft); `due`, whether
 // the full roll-up is due by the roll-up interval (rollUpDue); `lint`, a
-// reply's findings (lintReply, with kanban_lint's text for a draft and the
-// turn's end's for the last final response); and `turn-id`, the current
+// reply's layout findings (lintReply, in the words kanban_lint gives them
+// for a draft and the turn's end for the last final response, without
+// the rules on a Decide list beside the kanban_options buttons, list-twice
+// among them, which a harness with no plugin tools never draws); and
+// `turn-id`, the current
 // turn's id, the latest turn's. No I/O: cli/kanban.ts reads the arguments,
 // the session, the clock, the files and stdin, hands them here, and writes
 // out what comes back.
@@ -321,7 +324,7 @@ export const leftText = (left: number): string => {
 /** `due`'s answer: `full`, or `counts` and the time until the full roll-up is due. */
 const dueText = (due: Due): string => (due.full ? "full" : `counts ${leftText(due.left)}`);
 
-/** `lint`'s result for a draft, as kanban_lint gives it. */
+/** `lint`'s result for a draft: the layout's findings, in the words kanban_lint gives them. */
 const draftResult = (text: string, json: boolean): Result => {
   const findings = lintReply(text);
 
@@ -332,9 +335,9 @@ const draftResult = (text: string, json: boolean): Result => {
 };
 
 /**
- * `lint`'s result for the last final response, as the turn's end gives it:
- * a reply in no list's shape passed over, as the turn's end passes it, and
- * the findings in the turn's end's words, or that there are none.
+ * `lint`'s result for the last final response: a reply in no list's shape
+ * passed over, as the turn's end passes it, and the layout's findings in
+ * the turn's end's words, or that there are none.
  */
 const replyResult = (text: string, json: boolean): Result => {
   const findings = isKanbanReply(text) ? lintReply(text) : [];

@@ -12,7 +12,7 @@
 
 import { hasOptions } from "../items/items.ts";
 import { refOf } from "../protocol/options-input.ts";
-import { summaryText } from "../items/outstanding.ts";
+import { isWrittenAs, summaryKey } from "../harness/written-list.ts";
 import { PANE_LISTS, isLineOf, listNamed } from "../protocol/rules.ts";
 import type { List } from "../protocol/rules.ts";
 import { SPEC } from "../protocol/spec.ts";
@@ -22,12 +22,6 @@ import type { DecideOption, ListedItem } from "../../types/index.d.ts";
 
 /** Where an item's link points: a name that never resolves, so a click the plugin misses opens nothing real. */
 export const ITEM_LINK = "https://kanban-turns.invalid/";
-
-const plainSummary = (summary: string): string =>
-  summary.replaceAll("**", "").replaceAll("`", "").trim();
-
-/** A summary as a reply's line and a raised item are compared by, whatever list: plain, and without a trailing colon, as `summaryOf` reads an item's summary. */
-const summaryKey = (summary: string): string => plainSummary(summaryText(summary));
 
 /** A numbered item's bold summary, the one its text opens on, alone on its line or not; undefined for a bullet or a line opening on no bold text. */
 const numberedSummary = (head: ItemHead): string | undefined =>
@@ -130,15 +124,6 @@ export const linkedItems = (
 /** The options an item carries: those of an item its list answers by options, none for any other. */
 const optionsOf = (item: ListedItem): readonly DecideOption[] =>
   hasOptions(item) ? item.options : [];
-
-/** Whether the options written include each of the item's, by letter and plain name; an item without options has every one written. */
-const hasOptionsOf = (item: ListedItem, options: readonly Option[]): boolean => {
-  const written = options.map((option) => `${option.letter}. ${plainSummary(option.name)}`);
-
-  return optionsOf(item).every((option) =>
-    written.includes(`${option.letter}. ${plainSummary(option.name)}`),
-  );
-};
 
 /** The character a list's header is underlined with. */
 const HEADER_RULE = SPEC.characters["header-underline"];
@@ -254,10 +239,9 @@ const writtenItems = (parts: readonly Part[]): readonly WrittenItem[] =>
           ];
   }, []);
 
-/** Whether a list writes the item where it wrote `found`: its summary, as `summaryKey` compares them, and each of its options, by letter and name, so a list an earlier reply wrote for an item since restated with other options isn't the item's. */
+/** Whether a list writes the item where it wrote `found`, as `isWrittenAs` says for the lint too, with the options the item carries, so a list an earlier reply wrote for an item since restated with other options isn't the item's. */
 const isWritten = (item: ListedItem, found: WrittenItem): boolean =>
-  summaryKey(item.summary) === summaryKey(found.summary) &&
-  hasOptionsOf(item, found.options);
+  isWrittenAs({ summary: item.summary, options: optionsOf(item) }, found);
 
 /**
  * Where a list stands in a reply's text, to be cut out for its items' boxes

@@ -17,7 +17,6 @@ import {
   replyParts,
 } from "../../../src/views/links.ts";
 import type { ReplyDrawing } from "../../../src/views/links.ts";
-import { summaryText } from "../../../src/items/outstanding.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import type { DecideItem, ListedItem, TodoItem } from "../../../types/index.d.ts";
 
@@ -327,14 +326,6 @@ describe("a reply's drawing", () => {
       `${ITEM_LINK}9efb08a1.Todo.2`,
       `${ITEM_LINK}9efb08a1.Decide.1`,
     ]);
-  });
-});
-
-describe("a summary's text as an item keeps it", () => {
-  test("is trimmed, a trailing colon dropped, and nothing more", () => {
-    expect(summaryText("  Rotate the deploy token: ")).toBe("Rotate the deploy token");
-    expect(summaryText("Why: the token")).toBe("Why: the token");
-    expect(summaryText("Ends in two::")).toBe("Ends in two:");
   });
 });
 

@@ -42,6 +42,7 @@ import {
 } from "../harness/turns.ts";
 import type { OwnLine } from "../harness/turns.ts";
 import { isFenceLine, parseReply, sectionsIn } from "../harness/reply.ts";
+import { summaryText } from "../harness/written-list.ts";
 import type {
   Block,
   BodyLine,
@@ -108,10 +109,6 @@ export type ListItem = Readonly<{
   tagged?: string;
   body?: readonly string[];
 }>;
-
-/** A summary's text as an item's summary keeps it: trimmed, without a trailing colon. */
-export const summaryText = (text: string): string =>
-  text.trim().replace(/:$/, "").trim();
 
 /** The item's summary: its bold text without a trailing colon, else its line. */
 export const summaryOf = (line: string): string =>

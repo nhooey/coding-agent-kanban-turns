@@ -1,6 +1,6 @@
 ## The scripts
 
-This skill's `scripts/` folder holds the {{plugin}} plugin's kanban CLI: the core functions the plugin's hooks and tools call, bundled, so the count line, the roll-up and the lint here are the plugin's own. Run it by its path in this skill's folder, which Claude Code gives as `${CLAUDE_SKILL_DIR}`.
+This skill's `scripts/` folder holds the {{plugin}} plugin's kanban CLI: the core functions the plugin's hooks and tools call, bundled, so the count line and the roll-up here are the plugin's own, and the lint is the plugin's layout lint, without its tool's rules on the {{lists.decide.header}} list beside the plugin's buttons, the rule on a second {{lists.decide.header}} list among them, which a harness without the plugin never draws. Run it by its path in this skill's folder, which Claude Code gives as `${CLAUDE_SKILL_DIR}`.
 
 - **`scripts/kanban.js`:** the CLI as one JavaScript file, run with Node 20 or newer: `node "${CLAUDE_SKILL_DIR}/scripts/kanban.js" <command>`. Use it wherever `node` is on the path.
 - **`scripts/kanban`:** the same CLI, run by the Node a Nix install of the plugin brings: `"${CLAUDE_SKILL_DIR}/scripts/kanban" <command>`, for where `node` is missing. It finds `kanban.js` beside itself by the path it is run by, so run it by that path, not through a symlink to it elsewhere. Only a Nix install carries it; a copy of the plugin from git has `scripts/kanban.js` alone.

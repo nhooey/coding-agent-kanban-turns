@@ -51,7 +51,18 @@ describe("the instructions", () => {
 
   test("say when to call it, what its input holds and what a click does", () => {
     [
-      "once, right before writing a final response that holds Decide items",
+      "right before writing a final response that holds Decide items",
+      "for a number both give, the later call's options win, and an item the later call leaves out stays raised",
+      "or, for an earlier turn's open item raised again as `",
+      "kanban_outstanding` gives it, that turn's id",
+      "for an earlier turn's item raised again, `number` is its own, as `",
+      "each Decide item's summary and its options' names word for word as called",
+      "where each item it writes keeps its summary and its options' letters and names as called",
+      "A list that rewords an item's summary or an option's name prints as written",
+      "an item whose summary it rewords has its button in the pane alone",
+      "names each difference between the list and the response's calls, by item number, option letter, summary and option name",
+      "An item whose turn isn't this turn's id is held as one raised again, by its summary and its options' letters and names as called, wherever the list writes it, so a new item gives this turn's id; calls that raise only items again hold the list to nothing",
+      "An item whose turn isn't this turn's id is held as one raised again, by its summary and its options' letters and names as called, wherever the list writes it, so a new item gives this turn's id; calls that raise only items again, as an `open` reprint's do, hold the list to nothing",
       '`{"items": [...]}`',
       "`turn`",
       "`number` and `summary`",
@@ -64,6 +75,16 @@ describe("the instructions", () => {
       "sends nothing",
       "exactly as you would without the tool",
     ].forEach((phrase) => expect(INSTRUCTIONS).toContain(phrase));
+  });
+
+  test("say an item printed again is answered by its button or its reference with its turn, since a bare answer settles by its called number", () => {
+    expect(INSTRUCTIONS).toContain(
+      "An item printed again is answered by its button, or by its reference with its turn, `<turn>.Decide.<n>.<letter>`, the turn and number its `(from …)` tag gives: a bare answer such as `2.B` settles by the number the item was called with, not the one printed.",
+    );
+  });
+
+  test("leave how a list numbers an earlier turn's item raised again to the list's own numbering", () => {
+    expect(INSTRUCTIONS).not.toContain("the list writes it at that number");
   });
 
   test("open with a line naming the plugin's skill, saying the block is its format and what it leaves out, so it needn't be loaded", () => {
@@ -128,7 +149,7 @@ describe("turnIdSource", () => {
 
     expect(INSTRUCTIONS).toContain(`the turn id, ${source} of the latest prompt's promptId`);
     expect(ITEM_SCHEMA.properties.turn.description).toBe(
-      `The turn id, ${source} of this turn's promptId.`,
+      `The turn id, ${source} of this turn's promptId, or of the earlier turn's for its open item raised again as kanban_outstanding gives it.`,
     );
   });
 });
@@ -212,7 +233,7 @@ describe("the tool's input schema", () => {
     const option = ITEM_SCHEMA.properties.options.items.properties;
 
     expect(ITEM_SCHEMA.properties.number.description).toBe(
-      "The item number in the Decide list.",
+      "The item number in the Decide list; for an earlier turn's item raised again, its own number, as kanban_outstanding gives it.",
     );
     expect(option.letter.description).toBe(
       "The capital letter, A, B, C and on, in the options' order.",
@@ -362,6 +383,21 @@ describe("the tool's description", () => {
       "right before writing the final response",
       "nothing is sent",
     ].forEach((phrase) => expect(TOOL_DESCRIPTION).toContain(phrase));
+  });
+
+  test("says the buttons stand in the list's place where it writes each item as called", () => {
+    [
+      "in place of the final response's one Decide list where each item it writes keeps its summary and its options' letters and names word for word as called",
+      "else just under the final response for each item whose summary it writes as called",
+    ].forEach((phrase) => expect(TOOL_DESCRIPTION).toContain(phrase));
+    expect(TOOL_DESCRIPTION).not.toContain("every one and no other");
+  });
+
+  test("says a later call adds its items, its options winning for a number given twice", () => {
+    expect(TOOL_DESCRIPTION).toContain(
+      "A later call before the same response adds its items: a number given twice takes the later call's options, and an item it leaves out stays raised.",
+    );
+    expect(TOOL_DESCRIPTION).not.toContain("Call it once");
   });
 
   test("describes the input's shape itself, naming no script that prints it", () => {

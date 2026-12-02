@@ -245,9 +245,20 @@ const isReply = (record: TranscriptRecord): boolean =>
 
 // The stop reasons of a response that answers, ending its turn with a
 // final response, and the model the engine names on a record it writes
-// itself, such as an API error's.
-const ANSWER_STOPS: readonly unknown[] = ["end_turn", "stop_sequence", "max_tokens"];
+// itself, such as an API error's. A response cut off at its token limit,
+// `max_tokens`, answers where nothing follows it; where the engine goes
+// on with it, it isn't over.
+const CUT_STOP = "max_tokens";
+const ANSWER_STOPS: readonly unknown[] = ["end_turn", "stop_sequence", CUT_STOP];
 const SYNTHETIC_MODEL = "<synthetic>";
+
+// A Stop hook's run, which comes only once a response has ended: the
+// attachment the engine records for each Stop hook, by its event.
+const STOP_EVENT = "Stop";
+
+/** Whether a record of the main conversation is a Stop hook's run: the attachment the engine records for it. */
+const isStopHook = (record: TranscriptRecord): boolean =>
+  record.isSidechain !== true && record.type === "attachment" && field(record.attachment, "hookEvent") === STOP_EVENT;
 
 /** Whether an assistant record's response answers, ending its turn with a final response. */
 const answers = (record: TranscriptRecord): boolean =>
@@ -497,6 +508,123 @@ export const turnsOf = (
 /** The turns of a transcript's text. */
 export const turnsOfText = (text: string): readonly Turn[] =>
   turnsOf(recordsOf(text));
+
+/**
+ * One response of a turn, as the lint holds a Decide list against its
+ * calls: the turn's id; whether it answered, ending in a final response,
+ * and the texts of its records that answer; and the items of its
+ * `kanban_options` calls, every one, whatever turn each names, as the
+ * turn's Decide items hold them.
+ */
+export type ResponseCalls = Readonly<{
+  turn: string;
+  answered: boolean;
+  texts: readonly string[];
+  items: readonly DecideItem[];
+}>;
+
+/** An assistant record, with its place among the transcript's records. */
+type Placed = Readonly<{ record: TranscriptRecord; at: number }>;
+
+/** The id of the API message whose response a record is part of, where it names one. */
+const messageIdOf = (record: TranscriptRecord): string | undefined => {
+  const id = field(record.message, "id");
+
+  return typeof id === "string" && id !== "" ? id : undefined;
+};
+
+/**
+ * Whether two answering records, `one` and the next assistant record
+ * `other`, are one answer, each record of an answer carrying its stop
+ * reason: of one API message, where both name theirs, the engine writing a
+ * record per content block; else with no record of the main conversation
+ * between them, so a Stop hook's feedback or any other record between two
+ * answers parts them, as a new message's id does.
+ */
+const isOneAnswer = (records: readonly TranscriptRecord[], one: Placed, other: Placed): boolean => {
+  const ids = [messageIdOf(one.record), messageIdOf(other.record)];
+
+  return ids[0] !== undefined && ids[1] !== undefined
+    ? ids[0] === ids[1]
+    : !records.slice(one.at + 1, other.at).some((record) => record.isSidechain !== true);
+};
+
+/**
+ * Where each answered response among a turn's assistant records ends: past
+ * each record that answers and isn't one answer with the next; but never
+ * at a record cut off at its token limit that an assistant record follows
+ * with no Stop hook's run between them, the engine going on with the same
+ * response.
+ */
+const responseEnds = (records: readonly TranscriptRecord[], replies: readonly Placed[]): readonly number[] =>
+  replies.flatMap((reply, n) => {
+    const next = replies[n + 1];
+    const goesOn =
+      field(reply.record.message, "stop_reason") === CUT_STOP &&
+      next !== undefined &&
+      !records.slice(reply.at + 1, next.at).some(isStopHook);
+
+    return answers(reply.record) &&
+      !goesOn &&
+      (next === undefined || !answers(next.record) || !isOneAnswer(records, reply, next))
+      ? [n + 1]
+      : [];
+  });
+
+/** A turn's responses, by its id, from its assistant records among `records`: each answered one up to the record past its answer, then the one after the last answer, running or not yet begun, answering nothing. */
+const responsesOfTurn = (
+  records: readonly TranscriptRecord[],
+  turn: string,
+  replies: readonly Placed[],
+): readonly ResponseCalls[] => {
+  const ends = responseEnds(records, replies);
+
+  return [0, ...ends].map((from, k) => {
+    const group = replies.slice(from, ends[k] ?? replies.length).map((reply) => reply.record);
+    const answered = k < ends.length;
+
+    return {
+      turn,
+      answered,
+      texts: answered ? group.filter(answers).flatMap(saidIn) : [],
+      items: group.flatMap(decideOf),
+    };
+  });
+};
+
+/**
+ * Each turn's responses, the turns oldest first, each turn's in order,
+ * ending on the one after its last answer: a final response is a response
+ * that answers, and a second to the same prompt follows the first's. A
+ * prompt record the file repeats folds its assistant records into the
+ * first's, as `turnsOf` folds its replies.
+ */
+export const responsesOf = (records: readonly TranscriptRecord[]): readonly ResponseCalls[] => {
+  const prompts = promptsAt(records);
+  const chunks = prompts.map(({ at }, n) => {
+    const prompt = records[at] ?? {};
+
+    return {
+      promptId: typeof prompt.promptId === "string" ? prompt.promptId : "",
+      replies: records
+        .slice(at + 1, prompts[n + 1]?.at ?? records.length)
+        .map((record, k): Placed => ({ record, at: at + 1 + k }))
+        .filter((reply) => isReply(reply.record)),
+    };
+  });
+
+  return [...new Set(chunks.map((chunk) => chunk.promptId))].flatMap((promptId) =>
+    responsesOfTurn(
+      records,
+      promptId.slice(0, ID_LENGTH),
+      chunks.filter((chunk) => chunk.promptId === promptId).flatMap((chunk) => chunk.replies),
+    ),
+  );
+};
+
+/** Each turn's responses, read from a transcript's text. */
+export const responsesOfText = (text: string): readonly ResponseCalls[] =>
+  responsesOf(recordsOf(text));
 
 /**
  * The project folder a session's transcript lies in: the working directory,

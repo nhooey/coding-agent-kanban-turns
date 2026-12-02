@@ -6,7 +6,8 @@
 // calls these, and writes what they return.
 
 import { INSTRUCTIONS } from "../protocol/instructions.ts";
-import { isKanbanReply, lintReply, replyLintText } from "./reply-lint.ts";
+import type { HeldCall } from "./call-lint.ts";
+import { draftFindings, isKanbanReply, replyLintText } from "./reply-lint.ts";
 import type { LintNote, Settings } from "../../types/index.d.ts";
 
 /** No note: the lint found nothing, or a prompt has carried what it found. */
@@ -15,16 +16,25 @@ export const NO_LINT_NOTE: LintNote = { conversation: "", text: "" };
 /** Whether a main-loop turn ended on an answer, the one end whose final response the lint reads and whose note it holds. */
 export const isAnswerEnd = (reason: string): boolean => reason === "answer";
 
+/** Whether the turn's end lints its final response: the `lint.turn-end` setting is on, and the turn ended on an answer in the protocol's shape. */
+export const isLintedEnd = (settings: Settings | null, reason: string, answer: string): boolean =>
+  settings?.lint["turn-end"] === true && isAnswerEnd(reason) && isKanbanReply(answer);
+
 /**
- * What the turn's end says of its final response, while the `lint.turn-end`
- * setting is on: the findings of an answer in the protocol's shape; empty
- * for a clean one, one in no list's shape, a turn that ended without an
- * answer, or settings that can't be used.
+ * What the turn's end says of its final response, where `isLintedEnd`
+ * says it lints it: the findings of the answer, its Decide list held
+ * against its response's `kanban_options` calls, `held`, as `answerCall`
+ * finds them, where the hook could read them; empty for a clean one, one
+ * in no list's shape, a turn that ended without an answer, or settings
+ * that can't be used.
  */
-export const turnEndNote = (settings: Settings | null, reason: string, answer: string): string =>
-  settings?.lint["turn-end"] === true && isAnswerEnd(reason) && isKanbanReply(answer)
-    ? replyLintText(lintReply(answer))
-    : "";
+export const turnEndNote = (
+  settings: Settings | null,
+  reason: string,
+  answer: string,
+  held: HeldCall | undefined,
+): string =>
+  isLintedEnd(settings, reason, answer) ? replyLintText(draftFindings(answer, held)) : "";
 
 /** The text shown beneath an answer with `note` after it: the note alone where the text is the answer itself, which the transcript already shows, else after what a hook beneath showed there. */
 export const textWithNote = (text: string, answer: string, note: string): string =>

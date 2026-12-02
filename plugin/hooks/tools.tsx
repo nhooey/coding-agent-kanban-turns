@@ -6,6 +6,7 @@
 import type { CatchHandler, EngineInterface, MatchedHook } from "claude-code";
 
 import { mergedRefs } from "../src/artefacts/pull-requests.ts";
+import { runningCall } from "../src/harness/call-lint.ts";
 import { lintToolText } from "../src/harness/reply-lint.ts";
 import { pullRequestsToAsk } from "../src/items/outstanding.ts";
 import {
@@ -28,7 +29,7 @@ import { renderSettingsOf } from "../src/views/render.ts";
 import { drewText } from "../src/views/view.ts";
 import type { Settings, Turn } from "../types/index.d.ts";
 import { dispatch, reloadSettings } from "./effects.ts";
-import { pullStatusesNow, turnsNow } from "./reads.ts";
+import { callNow, pullStatusesNow, turnsNow } from "./reads.ts";
 import { declareNow, readDeclared, readPane, settingsNow } from "./state.ts";
 
 /** `on("tool.call", { tool })`'s hook for one of the plugin's tools. */
@@ -167,7 +168,7 @@ export const itemFailed: CatchHandler<ToolHook<typeof ITEM_TOOL_CALLED>> = ($, e
   deny: failedText(next.error.message ?? next.error.kind),
 });
 
-/** `kanban_lint`: what the lint finds in the draft it's handed. */
+/** `kanban_lint`: what the lint finds in the draft it's handed, its Decide list held against the running response's `kanban_options` calls of its own turn, as the transcript holds them. */
 export const lintCalled: ToolHook<typeof LINT_CALLED> = async ($, e) => ({
-  result: lintToolText(e),
+  result: lintToolText(e, await callNow($, runningCall)),
 });

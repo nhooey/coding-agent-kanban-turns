@@ -18,6 +18,8 @@ import {
   queuedOf,
   recordsOf,
   reportNames,
+  responsesOf,
+  responsesOfText,
   projectsFolder,
   sessionTranscriptPath,
   transcriptPathFor,
@@ -25,6 +27,7 @@ import {
   turnsOfText,
 } from "../../../src/harness/claude-code.ts";
 import type { TranscriptRecord } from "../../../src/harness/claude-code.ts";
+import { answerCall, callFindings } from "../../../src/harness/call-lint.ts";
 import { PLUGIN } from "../../../src/protocol/instructions.ts";
 import { itemsOf } from "../../../src/protocol/options-input.ts";
 import { openDecideItems, settlementsOf } from "../../../src/items/outstanding.ts";
@@ -56,11 +59,11 @@ import {
   skillBody,
   stoppedFor,
   submitted,
+  toolAnswer,
+  toolCall,
   toolRejected,
   toolResult,
   sidechain,
-  toolAnswer,
-  toolCall,
 } from "../../fixtures/records.ts";
 import { ITEM_TOOL } from "../../../src/protocol/item-tool.ts";
 import { calledAs } from "../../../src/protocol/tools.ts";
@@ -231,6 +234,225 @@ describe("decideOf", () => {
     ]);
     expect(decideOf(assistant("one"))).toEqual([]);
     expect(decideOf(human(FIRST, "go"))).toEqual([]);
+  });
+
+  test("every item of every call, whatever turn each gives, as itemsOf reads it", () => {
+    expect(decideOf(assistant("one", [call("t1"), call(SECOND)]))).toEqual([
+      ...itemsOf(call("t1")),
+      ...itemsOf(call(SECOND)),
+    ]);
+  });
+});
+
+describe("a kanban_options call whose items give a turn id that isn't their turn's", () => {
+  // The turns a call may give its items in a turn `FIRST` runs: another
+  // turn's id, ids of no turn id's shape, a whole promptId, and a well-formed
+  // item beside one whose turn is a prefix.
+  const CALLS = [
+    call(SECOND),
+    call("t1"),
+    call("AAAA1111"),
+    call("aaaa111"),
+    call("aaaa11"),
+    call(`${FIRST}-0000-4000-8000-000000000000`),
+    call(""),
+    { items: [...call(FIRST).items, { ...call("aaaa111").items[0], number: 2 }] },
+  ];
+  /** The results the transcript may hold for the call the `assistant` fixture makes: none yet, the tool's drawing as a string, its failure as text blocks, and text the tool never gives. */
+  const RESULTS = [
+    undefined,
+    toolAnswer("toolu_03", "Drew buttons for 1 Decide items in the Kanban pane."),
+    toolAnswer("toolu_03", [{ type: "text", text: "The buttons could not be drawn; the reply reads as before." }]),
+    toolAnswer("toolu_03", "Some other text, as a result written by another hook."),
+  ];
+
+  test("raises every item of the call, as itemsOf reads it, in the turns and the responses, whatever its result", () => {
+    for (const input of CALLS) {
+      for (const result of RESULTS) {
+        const records = [
+          human(FIRST, "go"),
+          stoppedFor("tool_use", assistant("", [input])),
+          ...(result === undefined ? [] : [result]),
+        ];
+        expect(turnsOf(records).map((turn) => turn.decide)).toEqual([itemsOf(input)]);
+        expect(responsesOf(records).map((response) => response.items)).toEqual([itemsOf(input)]);
+      }
+    }
+  });
+
+  test("leaves the call's items open, and an item called again with its turn's id supersedes its namesake", () => {
+    const records = [
+      human(FIRST, "go"),
+      stoppedFor("tool_use", assistant("", [call("t1")])),
+      toolAnswer("toolu_03", "Drew buttons for 1 Decide items in the Kanban pane: t1.Decide.1."),
+    ];
+    expect(openDecideItems(turnsOf(records)).map((item) => item.ref)).toEqual(["t1.Decide.1"]);
+    expect(openDecideItems(turnsOf([...records, assistant("", [call(FIRST)])])).map((item) => item.ref)).toEqual([
+      `${FIRST}.Decide.1`,
+    ]);
+  });
+});
+
+describe("responsesOf", () => {
+  /** An assistant record of a response that answers. */
+  const answered = (text: string, calls: readonly unknown[] = []) => stoppedFor("end_turn", assistant(text, calls));
+
+  test("parts a turn's calls by the answers between them, ending each turn on the response after its last answer", () => {
+    const records = [
+      human(FIRST, "go"),
+      assistant("", [call(FIRST)]),
+      answered("First answer."),
+      assistant("", [call(SECOND)]),
+      answered("Second answer."),
+      human(SECOND, "next"),
+      stoppedFor("tool_use", assistant("", [call(SECOND)])),
+    ];
+    expect(responsesOf(records)).toEqual([
+      { turn: FIRST, answered: true, texts: ["First answer."], items: itemsOf(call(FIRST)) },
+      { turn: FIRST, answered: true, texts: ["Second answer."], items: itemsOf(call(SECOND)) },
+      { turn: FIRST, answered: false, texts: [], items: [] },
+      { turn: SECOND, answered: false, texts: [], items: itemsOf(call(SECOND)) },
+    ]);
+  });
+
+  test("reads the records of one answer, each carrying its stop reason, as one response", () => {
+    expect(responsesOf([human(FIRST, "go"), answered("", [call(FIRST)]), answered("The answer.")])).toEqual([
+      { turn: FIRST, answered: true, texts: ["The answer."], items: itemsOf(call(FIRST)) },
+      { turn: FIRST, answered: false, texts: [], items: [] },
+    ]);
+  });
+
+  /** A record as the engine writes it with the id of the API message its response is part of. */
+  const ofMessage = (id: string, record: TranscriptRecord): TranscriptRecord => ({
+    ...record,
+    message: { ...(record.message as Readonly<Record<string, unknown>>), id },
+  });
+
+  // The attachment the engine records for a Stop hook's run, the shape its
+  // transcripts hold.
+  const STOP_HOOK_RAN: TranscriptRecord = {
+    type: "attachment",
+    isSidechain: false,
+    attachment: { type: "hook_success", hookName: "Stop", hookEvent: "Stop", content: "" },
+  };
+
+  test("parts two answers back to back by their messages' ids, where both name one", () => {
+    const records = [human(FIRST, "go"), ofMessage("msg_1", answered("First.")), ofMessage("msg_2", answered("Second."))];
+    expect(responsesOf(records).map((each) => each.texts)).toEqual([["First."], ["Second."], []]);
+    const one = [human(FIRST, "go"), ofMessage("msg_1", answered("")), ofMessage("msg_1", answered("The answer."))];
+    expect(responsesOf(one).map((each) => each.texts)).toEqual([["The answer."], []]);
+  });
+
+  test("parts two answers with no ids by any record between them, a Stop hook's attachment among them", () => {
+    expect(responsesOf([human(FIRST, "go"), answered("First."), STOP_HOOK_RAN, answered("Second.")]).map((each) => each.texts)).toEqual([
+      ["First."],
+      ["Second."],
+      [],
+    ]);
+    expect(responsesOf([human(FIRST, "go"), answered("First."), answered("Second.")]).map((each) => each.texts)).toEqual([
+      ["First.", "Second."],
+      [],
+    ]);
+  });
+
+  test("leaves the second of two answers a Stop hook parts holding none of the first's calls", () => {
+    const records = [
+      human(FIRST, "go"),
+      stoppedFor("tool_use", assistant("", [call(FIRST)])),
+      answered("The list."),
+      STOP_HOOK_RAN,
+      answered("📌 Outstanding: 🧠 2"),
+    ];
+    const responses = responsesOf(records);
+    expect(answerCall(responses, "The list.")?.own).toEqual(itemsOf(call(FIRST)));
+    expect(answerCall(responses, "📌 Outstanding: 🧠 2")?.own).toEqual([]);
+    expect(callFindings("📌 Outstanding: 🧠 2", answerCall(responses, "📌 Outstanding: 🧠 2"))).toEqual([]);
+  });
+
+  // The engine's own prompt to go on with a response cut off at its token
+  // limit: a meta message of the user's that opens no turn and is no Stop
+  // hook's.
+  const GO_ON: TranscriptRecord = {
+    type: "user",
+    isSidechain: false,
+    isMeta: true,
+    message: { role: "user", content: "Output token limit hit. Resume directly." },
+  };
+
+  // A meta message of the user's that opens a Stop hook's text, as a
+  // blocking one's feedback might read: no record the engine is known to
+  // write for a Stop hook's run, so read as any meta message.
+  const STOP_FEEDBACK: TranscriptRecord = {
+    type: "user",
+    isSidechain: false,
+    isMeta: true,
+    message: { role: "user", content: "Stop hook feedback:\nLint the reply." },
+  };
+
+  /** A call raising item `number` of `turn`. */
+  const callOf = (turn: string, number: number) => ({
+    items: [{ turn, number, summary: `Item ${number}`, kind: "radio", options: [{ letter: "A", name: "Disk" }] }],
+  });
+
+  test("reads an answer cut off at its token limit and gone on with as one response, the calls before the cut its own", () => {
+    const records = [
+      human(FIRST, "go"),
+      ofMessage("m1", stoppedFor("tool_use", assistant("", [call(FIRST)]))),
+      ofMessage("m2", stoppedFor("max_tokens", assistant("Part one."))),
+      GO_ON,
+      ofMessage("m3", answered("Part two, with the list.")),
+    ];
+    const responses = responsesOf(records);
+    expect(responses.map((each) => each.texts)).toEqual([["Part one.", "Part two, with the list."], []]);
+    expect(answerCall(responses, "Part two, with the list.")?.own).toEqual(itemsOf(call(FIRST)));
+  });
+
+  /** A turn whose answer, cut off at its token limit, `between` follows, then a second answer with a call of its own. */
+  const cutThen = (between: readonly TranscriptRecord[]) =>
+    responsesOf([
+      human(FIRST, "go"),
+      ofMessage("m1", stoppedFor("tool_use", assistant("", [callOf(FIRST, 1)]))),
+      ofMessage("m2", stoppedFor("max_tokens", assistant("First list, item 1."))),
+      ...between,
+      ofMessage("m3", stoppedFor("tool_use", assistant("", [callOf(FIRST, 2)]))),
+      ofMessage("m4", answered("Second list, item 2.")),
+    ]);
+
+  test("ends a response at an answer cut off at its token limit where a Stop hook's attachment follows it", () => {
+    const responses = cutThen([STOP_HOOK_RAN]);
+    expect(answerCall(responses, "First list, item 1.")?.own).toEqual(itemsOf(callOf(FIRST, 1)));
+    expect(answerCall(responses, "Second list, item 2.")?.own).toEqual(itemsOf(callOf(FIRST, 2)));
+  });
+
+  test("goes on with an answer cut off at its token limit past a meta message of the user's, whatever its text, with no Stop hook's attachment", () => {
+    const responses = cutThen([STOP_FEEDBACK]);
+    expect(responses.map((each) => each.texts)).toEqual([["First list, item 1.", "Second list, item 2."], []]);
+    expect(answerCall(responses, "Second list, item 2.")?.own).toEqual([...itemsOf(callOf(FIRST, 1)), ...itemsOf(callOf(FIRST, 2))]);
+  });
+
+  test("ends a response at an answer cut off at its token limit where nothing follows it", () => {
+    const records = [human(FIRST, "go"), ofMessage("m1", stoppedFor("max_tokens", assistant("Cut.", [call(FIRST)])))];
+    expect(responsesOf(records).map((each) => each.answered)).toEqual([true, false]);
+  });
+
+  test("folds a repeated prompt record's responses into the first's, and reads none before any prompt", () => {
+    const records = [
+      assistant("before any prompt", [call(FIRST)]),
+      human(FIRST, "go"),
+      assistant("", [call(FIRST)]),
+      human(FIRST, "go"),
+      answered("The answer."),
+    ];
+    expect(responsesOf(records)).toEqual([
+      { turn: FIRST, answered: true, texts: ["The answer."], items: itemsOf(call(FIRST)) },
+      { turn: FIRST, answered: false, texts: [], items: [] },
+    ]);
+    expect(responsesOf([assistant("x", [call(FIRST)])])).toEqual([]);
+  });
+
+  test("reads a transcript's text as its records", () => {
+    const records = [human(FIRST, "go"), answered("The answer.", [call(FIRST)])];
+    expect(responsesOfText(jsonl(records))).toEqual(responsesOf(records));
   });
 });
 

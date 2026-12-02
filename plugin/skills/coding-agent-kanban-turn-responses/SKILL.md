@@ -221,7 +221,7 @@ A prompt opening on a command's name runs it. A prefix of a command's name runs 
 
 Both `open` and `reassess` leave out an item a later turn settled or made moot, a Todo item as much as a Decide one, and an Authorizations item once granted or withdrawn, and print into the 🔑 Authorizations, 🔍 Review, 👉 Todo and 🧠 Decide lists, never ❓ Answers.
 
-**`open`: the open items as they were written.** The items are reprinted with their wording and options unchanged, so the user can answer the items they were already shown; a Todo item keeps its path and what it frees. Each names the turn and item it came from, `(from 0f311c94 2.C)`. The earlier turns stay open, rolled up as before. Grouping only moves the items under their topics and renumbers them.
+**`open`: the open items as they were written.** The items are reprinted with their wording and options unchanged, so the user can answer the items they were already shown; a Todo item keeps its path and what it frees. Each names the turn and item it came from, `(from 0f311c94 2.C)`. An item printed again is answered by its button, or by its reference with its turn, `<turn>.Decide.<n>.<letter>`, the turn and number its `(from …)` tag gives: a bare answer such as `2.B` settles by the number the item was called with, not the one printed. The earlier turns stay open, rolled up as before. Grouping only moves the items under their topics and renumbers them.
 
 **`reassess`: the open items, worked out afresh.** It reads the same items and the work's state now: what has landed, what is running, what has been learnt since. The earlier items are evidence of what is undecided, not a structure to keep, so the reassess takes no item's wording, grouping, numbering or options as given:
 
@@ -261,7 +261,7 @@ The 📌 roll-up and every other final response are not grouped.
 
 ## The scripts
 
-This skill's `scripts/` folder holds the coding-agent-kanban-turns plugin's kanban CLI: the core functions the plugin's hooks and tools call, bundled, so the count line, the roll-up and the lint here are the plugin's own. Run it by its path in this skill's folder, which Claude Code gives as `${CLAUDE_SKILL_DIR}`.
+This skill's `scripts/` folder holds the coding-agent-kanban-turns plugin's kanban CLI: the core functions the plugin's hooks and tools call, bundled, so the count line and the roll-up here are the plugin's own, and the lint is the plugin's layout lint, without its tool's rules on the Decide list beside the plugin's buttons, the rule on a second Decide list among them, which a harness without the plugin never draws. Run it by its path in this skill's folder, which Claude Code gives as `${CLAUDE_SKILL_DIR}`.
 
 - **`scripts/kanban.js`:** the CLI as one JavaScript file, run with Node 20 or newer: `node "${CLAUDE_SKILL_DIR}/scripts/kanban.js" <command>`. Use it wherever `node` is on the path.
 - **`scripts/kanban`:** the same CLI, run by the Node a Nix install of the plugin brings: `"${CLAUDE_SKILL_DIR}/scripts/kanban" <command>`, for where `node` is missing. It finds `kanban.js` beside itself by the path it is run by, so run it by that path, not through a symlink to it elsewhere. Only a Nix install carries it; a copy of the plugin from git has `scripts/kanban.js` alone.

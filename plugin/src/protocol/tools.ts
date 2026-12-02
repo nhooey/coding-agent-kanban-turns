@@ -30,7 +30,8 @@ export const OUTSTANDING_DESCRIPTION = [
 /** What `kanban_lint` does, as the engine lists it to the agent. */
 export const LINT_DESCRIPTION = [
   `Lints a draft final response against the turn-response format: its separator lines, its numbered items' summary lines, its ${DECIDE.header} options, its header underlines and where its tables go.`,
-  "Call it with the draft before sending it, and fix every line it reports.",
+  `It holds the draft's ${DECIDE.header} list against the ${OPTIONS_TOOL} calls made since this turn's last final response, too, naming each difference by item number, option letter, summary and option name, and a second ${DECIDE.header} list: this turn's items by number, and an item whose turn isn't this turn's id as one raised again, by its summary and its options' letters and names as called, wherever the list writes it, so a new item gives this turn's id.`,
+  `Call it with the draft before sending it, after calling ${OPTIONS_TOOL}, and fix every line it reports.`,
 ].join(" ");
 
 /** `kanban_outstanding` takes nothing. */

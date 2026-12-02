@@ -2473,7 +2473,8 @@ test("the tool's result says what it ignored of an item's supersedes, as naming 
   const answer: Readonly<{ result?: unknown }> = await $.tool.call({ tool: TOOL, items: [given] } as never);
 
   expect(answer.result).toBe(
-    "Drew buttons for 1 Decide items under the final response and in the Kanban pane: b2c3d4e5.Decide.1." +
+    "Drew buttons for 1 Decide items in the Kanban pane: b2c3d4e5.Decide.1." +
+      " In the final response they stand in place of its one Decide list where each item it writes keeps its summary and its options' letters and names word for word as called; an item it doesn't write then has its button in the pane alone. A list that rewords an item's summary or an option's name prints as written: each item whose summary it writes as called has its button under the response, and an item whose summary it rewords has its button in the pane alone; kanban_lint names each difference." +
       ` Ignored in b2c3d4e5.Decide.1's supersedes, as no Decide item's reference, <turn>.Decide.<n>: "Decide.2", "9efb08a1.Todo.1".`,
   );
 
@@ -2482,7 +2483,8 @@ test("the tool's result says what it ignored of an item's supersedes, as naming 
     items: [{ ...RESTATED, supersedes: "9efb08a1.Decide.1" }],
   } as never);
   expect(bare.result).toBe(
-    "Drew buttons for 1 Decide items under the final response and in the Kanban pane: b2c3d4e5.Decide.1." +
+    "Drew buttons for 1 Decide items in the Kanban pane: b2c3d4e5.Decide.1." +
+      " In the final response they stand in place of its one Decide list where each item it writes keeps its summary and its options' letters and names word for word as called; an item it doesn't write then has its button in the pane alone. A list that rewords an item's summary or an option's name prints as written: each item whose summary it writes as called has its button under the response, and an item whose summary it rewords has its button in the pane alone; kanban_lint names each difference." +
       ` Ignored b2c3d4e5.Decide.1's supersedes, "9efb08a1.Decide.1", as no list, ["<turn>.Decide.<n>"];` +
       " so it replaces an earlier item on its subject, as with no supersedes.",
   );

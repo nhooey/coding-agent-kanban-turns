@@ -1,7 +1,9 @@
 // The reply lint: what a draft final response gets wrong of the layout the
 // protocol draws its lists with, the kanban skill's `lint_reply.py` in
 // TypeScript. No `$`, no I/O: the `kanban_lint` tool and the `turn.complete`
-// hook hand a reply's text here and say what it finds.
+// hook hand a reply's text here, with its response's `kanban_options`
+// calls' items that call-lint.ts holds its Decide list against, and say
+// what it finds.
 //
 // The rules are about the text's layout as written, line by line, which a
 // Markdown parser's tree no longer holds: where a blank line or a separator
@@ -53,6 +55,8 @@ import { DECIDE, LETTER } from "../protocol/rules.ts";
 import { SPEC } from "../protocol/spec.ts";
 import { NO_DRAFT, draftOf } from "../protocol/tools.ts";
 import { escaped } from "../text/patterns.ts";
+import { CALL_RULES, CALL_RULE_NAMES, callFindings } from "./call-lint.ts";
+import type { CallFinding, CallRule, HeldCall } from "./call-lint.ts";
 import { isCountLine, parseReply, proseLines } from "./reply.ts";
 
 const KINDS: Kinds = SPEC.options.kinds;
@@ -91,6 +95,15 @@ export const RULE_NAMES = Object.keys(RULES) as readonly Rule[];
 
 /** One finding: the reply's line, from 1, the rule it breaks, and, for some rules, what it found there. */
 export type Finding = Readonly<{ line: number; rule: Rule; detail?: string }>;
+
+/** One finding in a draft: of its layout, or of its Decide list beside the turn's `kanban_options` calls. */
+export type DraftFinding = Finding | CallFinding;
+
+/** Every rule a draft's finding may break, each with what it tells the agent to do. */
+const DRAFT_RULES: Readonly<Record<Rule | CallRule, string>> = { ...RULES, ...CALL_RULES };
+
+/** Every rule a draft's finding may break, in the order a finding on one line sorts by. */
+const DRAFT_RULE_NAMES: readonly (Rule | CallRule)[] = [...RULE_NAMES, ...CALL_RULE_NAMES];
 
 const { characters: CHARS } = SPEC;
 const SEPARATOR = CHARS.separator;
@@ -539,8 +552,8 @@ const itemFindings = (items: readonly Item[]): readonly Finding[] =>
     ];
   });
 
-const byLine = (a: Finding, b: Finding): number =>
-  a.line - b.line || RULE_NAMES.indexOf(a.rule) - RULE_NAMES.indexOf(b.rule);
+const byLine = (a: DraftFinding, b: DraftFinding): number =>
+  a.line - b.line || DRAFT_RULE_NAMES.indexOf(a.rule) - DRAFT_RULE_NAMES.indexOf(b.rule);
 
 /** A reply's lines, the empty one after its final line break left out. */
 const linesOf = (text: string): readonly string[] => {
@@ -556,9 +569,20 @@ export const lintReply = (text: string): readonly Finding[] => {
   return [...end.findings, ...itemFindings(end.items)].toSorted(byLine);
 };
 
+/**
+ * What the lint finds in a draft, in line order: its layout's findings,
+ * and how its Decide lists differ from its response's `kanban_options`
+ * calls, `held`, as callFindings says; undefined where the caller doesn't
+ * know the calls, which then go unchecked, a second list still found.
+ */
+export const draftFindings = (
+  text: string,
+  held: HeldCall | undefined,
+): readonly DraftFinding[] => [...lintReply(text), ...callFindings(text, held)].toSorted(byLine);
+
 /** A finding as the agent reads it: `5: [no-separator] what to do`, then what it found there, where the rule says. */
-export const findingLine = (finding: Finding): string =>
-  `${finding.line}: [${finding.rule}] ${RULES[finding.rule]}${finding.detail === undefined ? "" : `; ${finding.detail}`}`;
+export const findingLine = (finding: DraftFinding): string =>
+  `${finding.line}: [${finding.rule}] ${DRAFT_RULES[finding.rule]}${finding.detail === undefined ? "" : `; ${finding.detail}`}`;
 
 /** How many findings there are, in words: `1 finding`, `3 findings`. */
 export const countOf = (count: number): string =>
@@ -572,20 +596,20 @@ export const findingsHeader = (count: number): string =>
   `The lint finds ${countOf(count)}; fix each before sending the response:`;
 
 /** The `kanban_lint` tool's result for a draft: each finding, one line each, or that there are none. */
-export const draftLintText = (findings: readonly Finding[]): string =>
+export const draftLintText = (findings: readonly DraftFinding[]): string =>
   findings.length === 0
     ? CLEAN_DRAFT_TEXT
     : [findingsHeader(findings.length), ...findings.map(findingLine)].join("\n");
 
-/** The `kanban_lint` tool's result for its input: the draft's findings, or that no draft was given. */
-export const lintToolText = (input: unknown): string => {
+/** The `kanban_lint` tool's result for its input: the draft's findings, beside its response's `kanban_options` calls, `held`, where the tool knows them, or that no draft was given. */
+export const lintToolText = (input: unknown, held: HeldCall | undefined): string => {
   const draft = draftOf(input);
 
-  return draft === undefined ? NO_DRAFT : draftLintText(lintReply(draft));
+  return draft === undefined ? NO_DRAFT : draftLintText(draftFindings(draft, held));
 };
 
 /** What the turn's end says of a final response's findings, to the user beneath it and to the agent with the next prompt; empty for none. */
-export const replyLintText = (findings: readonly Finding[]): string =>
+export const replyLintText = (findings: readonly DraftFinding[]): string =>
   findings.length === 0
     ? ""
     : [
