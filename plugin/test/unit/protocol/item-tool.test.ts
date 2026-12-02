@@ -269,7 +269,7 @@ describe("itemToolSchema", () => {
     expect(at(shapes[1], "properties", "args", "properties", "choices")).toEqual(at(shapes[0], "properties", "args", "properties", "options"));
   });
 
-  test("types each argument a set sets by its field's schema, as a raise gives the field, so an edit's are no looser than the fold", () => {
+  test("types each argument a set sets by its field's schema, as a raise gives the field and the fold reads it", () => {
     const verbs = byVerb(itemToolSchema(MODEL, "agent:main"));
     const field = (name: string) => at(verbs["raise"], "properties", "args", "properties", name);
     const listed = byVerb(
@@ -301,8 +301,32 @@ describe("itemToolSchema", () => {
         { verb: "edit", item: 1, args: { summary: "" } },
         { verb: "edit", item: 1, args: { options: [] } },
         { verb: "edit", item: 1, args: { options: [{ letter: "", name: "Keep both" }] } },
+        { verb: "edit", item: 1, args: { owner: "user" } },
+        { verb: "edit", item: 1, args: { options: [{ letter: "C", name: "Keep both", note: "for now" }] } },
       ].map((entry) => validate(entry)),
-    ).toEqual([true, true, false, false, false, false, false]);
+    ).toEqual([true, true, false, false, false, false, false, false, false]);
+  });
+
+  test("refuses an argument a verb doesn't take, and a key an option doesn't, as the fold does", () => {
+    const verbs = byVerb(itemToolSchema(MODEL, "agent:main"));
+    const ajv = strict();
+    const board = fold(MODEL, [
+      raised({
+        preset: "decision",
+        summary: "Which loader",
+        response: { picks: "one", options: [{ letter: "A", name: "Fast" }, { letter: "B", name: "Safe" }] },
+      }),
+    ]);
+    const events: readonly EventOf[] = [
+      { verb: "edit", item: 1, by: "agent:main", in: "t1", args: { owner: "user" } },
+      { verb: "edit", item: 1, by: "agent:main", in: "t1", args: { options: [{ letter: "C", name: "Keep both", note: "for now" }] } },
+      raised({ kind: "task", owner: "agent:main", summary: "Sweep", colour: "red" }),
+    ];
+    const entryOf = (event: EventOf) => ({ verb: event.verb, ...(event.item === undefined ? {} : { item: event.item }), args: event.args });
+    const validators = new Map(Object.entries(verbs).map(([verb, shape]) => [verb, ajv.compile(shape as object)]));
+
+    expect(events.map((event) => validators.get(event.verb)?.(entryOf(event)))).toEqual([false, false, false]);
+    expect(events.map((event) => refusedCount(step(MODEL, board, event)) > refusedCount(board))).toEqual([true, true, true]);
   });
 
   test("compiles under a strict validator, each verb's shape with it", () => {
@@ -353,10 +377,12 @@ describe("the response and payload shapes", () => {
       { picks: "one", options: [] },
       { picks: "one", options: [{ letter: "", name: "Disk" }] },
       { picks: "one", options: [{ letter: "A", name: "" }] },
+      { picks: "one", options: [{ letter: "A", name: "Disk" }], retired: ["B"] },
+      { picks: "one", options: [{ letter: "A", name: "Disk", note: "fast" }] },
     ];
 
-    expect(responses.map((response) => validate(response))).toEqual([true, true, false, false, false, false, false, false]);
-    expect(responses.map(isResponse)).toEqual([true, true, false, false, false, false, false, false]);
+    expect(responses.map((response) => validate(response))).toEqual([true, true, false, false, false, false, false, false, false, false]);
+    expect(responses.map(isResponse)).toEqual([true, true, false, false, false, false, false, false, false, false]);
   });
 
   test("a payload takes an answer's letters and words, text, and an item's id, and refuses another value", () => {

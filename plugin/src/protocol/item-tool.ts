@@ -82,7 +82,11 @@ const linkSchema = (model: ItemShape, removable: boolean): Schema => ({
 /** Text, a character at least. */
 const TEXT_SCHEMA: Schema = { type: "string", minLength: 1 };
 
-/** A response's options: one or more, each a letter and a name, and what the option says of itself. */
+/**
+ * A response's options: one or more, each a letter and a name, and what
+ * the option says of itself, and nothing else. A letter given twice is
+ * the fold's to refuse, as no schema says it of objects' fields.
+ */
 const OPTIONS_SCHEMA: Schema = {
   type: "array",
   minItems: 1,
@@ -96,11 +100,16 @@ const OPTIONS_SCHEMA: Schema = {
       pros: { type: "array", items: { type: "string" } },
       cons: { type: "array", items: { type: "string" } },
     },
+    additionalProperties: false,
   },
   description: "The options in their order. A letter names one option for the item's whole life: other words take a letter the item never had.",
 };
 
-/** A question's response: how many options an answer picks, the options, and the one the raiser may assume. */
+/**
+ * A question's response: how many options an answer picks, the options,
+ * and the one the raiser may assume, and nothing else, so no raise gives
+ * the letters retired, which the fold alone sets.
+ */
 export const RESPONSE_SCHEMA: Schema = {
   type: "object",
   required: ["picks", "options"],
@@ -109,6 +118,7 @@ export const RESPONSE_SCHEMA: Schema = {
     options: OPTIONS_SCHEMA,
     default: { type: "string", description: "The letter of the option the raiser may assume." },
   },
+  additionalProperties: false,
 };
 
 /** Items, by their ids. */
@@ -194,8 +204,9 @@ const givenSchema = (model: ItemShape, name: string, type: string | readonly str
  * A rule's arguments by name, those its effects need required, one at
  * least where it must change its item, as `mustChange` says; each a
  * `set` sets typed by its field's schema, as a raise gives
- * the field, and each other by its type; and, for one that creates an
- * item, the item's fields beside them.
+ * the field, and each other by its type; for one that creates an
+ * item, the item's fields beside them; and no other, as the fold
+ * refuses an argument its rule doesn't take.
  */
 const argsSchema = (model: ItemShape, rule: EventRule): Schema => {
   const sets = [...setFields(rule, false), ...setFields(rule, true)];
@@ -214,6 +225,7 @@ const argsSchema = (model: ItemShape, rule: EventRule): Schema => {
         }),
       ),
     },
+    additionalProperties: false,
   };
 };
 

@@ -43,7 +43,8 @@ An `edit` changes the item's words under the id it has.
   A queued pick of an option the edit left as it was stays queued.
 - **The tool's result and the instructions.**
   An accepted `edit` is in the tool's result as the item's line, as every accepted event is, and a refused one names its rule and, for `payload`, what was wrong: no argument given, the item left as it was, options given to an item with none, or a letter reused, retired or the default dropped.
-  The tool's schema types each `set` argument by its field's schema in the spec and each `options` argument as a non-empty list of letters and names, and asks an event held to the `payload` rule for at least one argument, so the tool is no looser than `step`.
+  The tool's schema types each `set` argument by its field's schema in the spec and each `options` argument as a non-empty list of letters and names, takes no argument a verb's rule doesn't and no key an option or a response doesn't, and asks an event held to the `payload` rule for at least one argument.
+  So the schema refuses nothing the fold accepts, and the fold still refuses what the schema can't say, a letter given twice among them.
   `plugin/spec/fragments/item-tool.md` says when to edit and when to raise again: an `edit` corrects the words of the same question or task, and a `raise` that supersedes replaces it with another.
 
 Checks:

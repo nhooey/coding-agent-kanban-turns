@@ -8616,7 +8616,8 @@ var OPTIONS_SCHEMA = {
       consequence: { type: "string" },
       pros: { type: "array", items: { type: "string" } },
       cons: { type: "array", items: { type: "string" } }
-    }
+    },
+    additionalProperties: false
   },
   description: "The options in their order. A letter names one option for the item's whole life: other words take a letter the item never had."
 };
@@ -8627,7 +8628,8 @@ var RESPONSE_SCHEMA = {
     picks: { enum: Object.values(PICKS) },
     options: OPTIONS_SCHEMA,
     default: { type: "string", description: "The letter of the option the raiser may assume." }
-  }
+  },
+  additionalProperties: false
 };
 var faultOf = (entry) => {
   const verb = field(entry, EVENT_KEY.verb);
