@@ -172,7 +172,8 @@ const argType = (rule: EventRule, name: string): string | undefined =>
  * model doesn't name; an argument of another type out of its shape; an
  * item no raise has taken, by its id or a link's target; or none of the
  * arguments an event needs whose every effect acts through one, a `note`
- * with no words or a `link` with no link, which would change nothing.
+ * with no words, a `link` with no link or `options` with neither options
+ * nor a default's letter, which would change nothing.
  */
 const argsRefusal = (
   model: L,
@@ -186,7 +187,7 @@ const argsRefusal = (
   const isIdle =
     effects.length > 0 &&
     effects.every((effect) => typeof effect === "string" && ARG_BORNE[effect] !== undefined) &&
-    effects.every((effect) => argOfType(rule, event, ARG_BORNE[effect as string] ?? "") === undefined);
+    effects.every((effect) => (ARG_BORNE[effect as string] ?? []).every((type) => argOfType(rule, event, type) === undefined));
 
   return given.some(([name, , type]) => type === undefined && !fields.includes(name))
     ? "payload"

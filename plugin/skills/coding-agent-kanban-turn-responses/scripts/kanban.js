@@ -8301,7 +8301,11 @@ var FIELD_TYPE = {
   links: "links"
 };
 var FOLD_SET = [FIELD_TYPE.id, FIELD_TYPE.state, FIELD_TYPE.resolution];
-var ARG_BORNE = { [NOTE]: ARG.words, [LINK]: ARG.link, [OPTIONS]: ARG.options };
+var ARG_BORNE = {
+  [NOTE]: [ARG.words],
+  [LINK]: [ARG.link],
+  [OPTIONS]: [ARG.options, ARG.letter]
+};
 
 // src/text/cells.ts
 var ZERO_WIDTH = /^[\p{Mn}\p{Me}\p{Cf}]$/u;

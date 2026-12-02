@@ -41,6 +41,7 @@ An `edit` changes the item's words under the id it has.
   An `edit` names the default by its `default`, the letter of an option the item holds after it: one of the options it gives, or of those held where it gives none.
   An `edit` whose options leave out the default's letter gives `default` in its place, so the default option's words change as any option's do: a new letter, the old one left out and retired, and `default` naming the new one.
   An `edit` giving `default` alone moves the default among the options held; giving the letter it already is changes nothing, and is refused as every edit that changes nothing is.
+  The `options` effect acts through either of its arguments, the options or the default's letter, so in a model whose event has `options` as its only effect and takes both, neither is required and the default given alone is a change, while an event giving neither is refused as one that changes nothing.
   An `edit` moves only a default the person was already shown: it gives none to a question raised without one, so a question the person saw with no default never becomes one the agent may `assume` for them, and it never takes a default away.
   The fold refuses by the rule `payload` a `default` on an item whose response has none, given alone or beside options, a `default` no option after the edit has, a retired one, one on an item with no options, and options that leave out the default's letter with no `default` given.
   `assume` answers with the response's default, so after an edit with the letter the edit gave.

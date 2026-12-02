@@ -52,26 +52,38 @@ export const RAISED = ["raised-by", "raised-in"] as const;
 /** The payload types: none, an answer, text, a link's target and an item. */
 export const PAYLOAD = { none: "none", answer: "answer", text: "text", link: "link", item: "item" } as const;
 
-/** The primitive effects that act only through an argument: `note`, its words, `link`, its link, and `options`, its options. */
-export const ARG_BORNE: Readonly<Record<string, string>> = { [NOTE]: ARG.words, [LINK]: ARG.link, [OPTIONS]: ARG.options };
+/**
+ * The primitive effects that act only through an argument, by the types
+ * of the arguments each acts through: `note`, its words, `link`, its
+ * link, and `options`, its options or its default's letter, either of
+ * which is a change alone.
+ */
+export const ARG_BORNE: Readonly<Record<string, readonly string[]>> = {
+  [NOTE]: [ARG.words],
+  [LINK]: [ARG.link],
+  [OPTIONS]: [ARG.options, ARG.letter],
+};
 
 /**
  * The arguments an event of the rule must give, by name, read from its
  * effects: the one a `set` sets, but an optional one, the one a
  * `close-with` closes the item with, and, where every effect acts only
- * through an argument, as a `note` or a `link` alone does, each argument
- * they act through; the fold refuses an event without them as `payload`.
+ * through an argument, as a `note` or a `link` alone does, the argument
+ * each acts through where the rule gives it one alone; an effect the rule
+ * gives two arguments to act through, as `options` with its options and
+ * a letter, needs one of them, none in particular, which `mustChange`
+ * holds. The fold refuses an event without them as `payload`.
  */
 export const requiredArgs = (rule: EventRule): readonly string[] => {
   const effects = rule.effects ?? [];
   const borne = effects.every((effect) => typeof effect === "string" && ARG_BORNE[effect] !== undefined);
+  const bearers = (effect: string): readonly string[] =>
+    Object.entries(rule.args ?? {}).flatMap(([name, type]) => ((ARG_BORNE[effect] ?? []).includes(type) ? [name] : []));
   const named = [
     ...setFields(rule, false),
     ...effectValues(rule, "close-with"),
     ...(effects.length > 0 && borne
-      ? Object.entries(rule.args ?? {}).flatMap(([name, type]) =>
-          effects.some((effect) => typeof effect === "string" && ARG_BORNE[effect] === type) ? [name] : [],
-        )
+      ? effects.flatMap((effect) => ((names) => (names.length === 1 ? names : []))(typeof effect === "string" ? bearers(effect) : []))
       : []),
   ];
 

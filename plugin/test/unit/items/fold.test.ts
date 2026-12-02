@@ -6,6 +6,7 @@ import type { Entry } from "../../../src/items/board.ts";
 import { fold, foldOnto, logOf, project, queued, step } from "../../../src/items/fold.ts";
 import { notesOf } from "../../../src/items/derived.ts";
 import { headOf } from "../../../src/items/links.ts";
+import { requiredArgs } from "../../../src/protocol/primitives.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import type { EventOf, ItemShape, ItemWords, Json, Turn } from "../../../types/index.d.ts";
 import { plainBoard } from "../../fixtures/boards.ts";
@@ -1222,17 +1223,31 @@ describe("an event that must change its item, by its effects", () => {
       ...MODEL.events,
       choose: { ...ON_ITEM, args: { options: "options" }, effects: ["options"] },
       jot: { ...ON_ITEM, args: { summary: "text", words: "words" }, effects: [{ set: "summary", optional: true }, "note"] },
+      pick: { ...ON_ITEM, args: { options: "options", fallback: "letter" }, effects: ["options"] },
     },
   };
   const FAST = { letter: "A", name: "Keep the fast loader" };
   const SAFE = { letter: "B", name: "Keep the safe loader" };
-  const reasonsIn = (...events: readonly Readonly<{ verb: string; args: Readonly<Record<string, Json>> }>[]): readonly string[] =>
+  const reasonsAfter = (raise: ReturnType<typeof decision>, ...events: readonly Readonly<{ verb: string; args: Readonly<Record<string, Json>> }>[]): readonly string[] =>
     boardRefused(
-      fold(model, [
-        decision(),
-        ...events.map((each) => ({ ...each, item: 1, by: AGENT, in: SECOND })),
-      ] as readonly Entry<ItemShape>[]),
+      fold(model, [raise, ...events.map((each) => ({ ...each, item: 1, by: AGENT, in: SECOND }))] as readonly Entry<ItemShape>[]),
     ).map((refusal) => refusal.reason);
+  const reasonsIn = (...events: readonly Readonly<{ verb: string; args: Readonly<Record<string, Json>> }>[]): readonly string[] =>
+    reasonsAfter(decision(), ...events);
+
+  test("an event whose only effect is options, taking options and a default's letter, needs neither alone: the default given alone moves it, the options alone change them, and neither given, or the same default, is refused", () => {
+    expect([requiredArgs(model.events["pick"] ?? { by: [] }), requiredArgs(model.events["choose"] ?? { by: [] })]).toEqual([[], ["options"]]);
+    expect([
+      reasonsAfter(decision({}, true), { verb: "pick", args: { fallback: "B" } }),
+      reasonsAfter(decision({}, true), { verb: "pick", args: { options: [SAFE, FAST] } }),
+      reasonsAfter(decision({}, true), { verb: "pick", args: {} }),
+      reasonsAfter(decision({}, true), { verb: "pick", args: { fallback: "A" } }),
+    ]).toEqual([[], [], ["payload"], ["payload"]]);
+    expect(
+      boardItems(fold(model, [decision({}, true), { verb: "pick", item: 1, by: AGENT, in: SECOND, args: { fallback: "B" } }] as readonly Entry<ItemShape>[]))[0]
+        ?.response?.default,
+    ).toBe("B");
+  });
 
   test("an event whose only effect is options is refused where it leaves the options as they were, and accepted where it changes them", () => {
     expect([
