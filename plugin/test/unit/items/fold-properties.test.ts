@@ -26,11 +26,11 @@ import { ARG, FIELD_TYPE, fieldOfType } from "../../../src/protocol/primitives.t
 import { answerFault } from "../../../src/items/shapes.ts";
 import { headOf } from "../../../src/items/links.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
-import type { EventOf, ItemOf, ItemShape, ItemWords, Response } from "../../../types/index.d.ts";
+import type { EventOf, EventRule, ItemOf, ItemShape, ItemWords, Json, Response } from "../../../types/index.d.ts";
 import { plainBoard, scannedIndexes, keptIndexes } from "../../fixtures/boards.ts";
 import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
 import { verdictFaults } from "../../fixtures/verdicts.ts";
-import { ANSWER_WORDS, ARG_TYPE, LINK, WORDS_FORM, answerRuleOf, argOfType } from "../../../src/protocol/item-model.ts";
+import { ANSWER_WORDS, ARG_TYPE, LINK, WORDS_FORM, answerRuleOf, argOfType, creates, effectObjects } from "../../../src/protocol/item-model.ts";
 import { AGENT, TURNS, actorsOf, event, eventArb, logArb, pendingArb, task, wildEventArb } from "../../fixtures/events.ts";
 
 const MODELS: readonly Readonly<{ name: string; model: ItemShape }>[] = [
@@ -819,9 +819,45 @@ describe("the fold's invariants", () => {
             item.resolution !== undefined && guarded.includes(item.resolution.outcome) && by(item, item.resolution.by),
         );
 
+      // A question raised after a random log by the model's own creating
+      // event that can close another by a relation, a supersede, with the
+      // response of options A and B, by `by`, owned by the person, with
+      // `more` beside; for the cases a random log reaches too rarely for a
+      // sample of any seed to be sure of them.
+      const closingLinkArg = (rule: EventRule): string | undefined =>
+        effectObjects(rule).find(
+          (effect) => effect["link-to"] !== undefined && effect.rel !== undefined && model.relations[effect.rel]?.closes !== undefined,
+        )?.["link-to"];
+      const [raiseVerb, raiseRule] =
+        Object.entries(model.events).find(([, each]) => creates(each) && closingLinkArg(each) !== undefined) ?? [];
+      const closer = (raiseRule === undefined ? undefined : closingLinkArg(raiseRule)) ?? "";
+      const [preset] =
+        Object.entries(model.presets).find(([, each]) => model.kinds[each.kind]?.words === ANSWER_WORDS && each.requires === undefined) ?? [];
+      const raiserClass = model.actors.find((actor) => actor !== model.person && actor !== model.observer) ?? "";
+      const raiser = `${raiserClass}:main`;
+      const asked = (by: string, more: Readonly<Record<string, Json>>): EventOf<ItemShape> => ({
+        verb: raiseVerb ?? "",
+        by,
+        in: TURNS[0],
+        args: {
+          [fieldOfType(model, FIELD_TYPE.preset) ?? ""]: preset ?? "",
+          owner: model.person,
+          summary: "Which way to go",
+          response: { picks: "one", options: [{ letter: "A", name: "First" }, { letter: "B", name: "Second" }] },
+          ...more,
+        },
+      });
+
       test("some supersedes of an item a bare class raised, by another actor of that class, are refused as role", () => {
-        // Rarer than the other cases, so it takes a larger sample of its own.
-        const more = fc.sample(logArb(model), { numRuns: 1500, seed: 3 }).map((log) => fold(model, log));
+        // A random log holds one too rarely for a sample of any seed to be
+        // sure of it, so each random log is followed by a question the
+        // raisers' bare class raises and a raise by one of that class's
+        // actors that supersedes it.
+        const more = fc.sample(logArb(model), { numRuns: 50 }).map((log) => {
+          const first = itemCount(fold(model, log)) + 1;
+
+          return fold(model, [...log, asked(raiserClass, {}), asked(raiser, { [closer]: [first] })]);
+        });
 
         expect(
           more.some((board) =>
@@ -901,15 +937,16 @@ describe("the fold's invariants", () => {
           { minLength: 1, maxLength: 4 },
         );
         const extended = fc.sample(fc.tuple(logArb(model), more), { numRuns: 1500, seed: 3 }).map(([log, after]) => fold(model, [...log, ...after]));
-        // A note on a question each random log closed by a relation, such
-        // as a supersede, where it closed one: rarer than the other cases,
-        // as the head must pick as it does from the same options, so it
-        // takes a larger sample of its own.
-        const headed = fc.sample(fc.tuple(logArb(model), fc.nat()), { numRuns: 5000, seed: 4 }).flatMap(([log, n]) => {
-          const closed = boardItems(fold(model, log)).filter((each) => each.response !== undefined && closingOutcomes.includes(each.resolution?.outcome ?? ""));
-          const target = closed[n % Math.max(closed.length, 1)];
+        // A note on a question closed by a relation, such as a supersede.
+        // A random log closes one whose head picks as it does from the same
+        // options too rarely for a sample of any seed to be sure of it, so
+        // each random log is followed by a question raised and a second
+        // that closes it by such a relation, with the same response, and
+        // the note is on the first.
+        const headed = fc.sample(logArb(model), { numRuns: 50 }).map((log) => {
+          const first = itemCount(fold(model, log)) + 1;
 
-          return target === undefined ? [] : [fold(model, [...log, noteOn(target.id)])];
+          return fold(model, [...log, asked(raiser, {}), asked(raiser, { [closer]: [first] }), noteOn(first)]);
         });
         const answersIn = (board: Board<ItemShape>, id: number | undefined): boolean =>
           model.kinds[boardItems(board).find((each) => each.id === id)?.kind ?? ""]?.words === ANSWER_WORDS;

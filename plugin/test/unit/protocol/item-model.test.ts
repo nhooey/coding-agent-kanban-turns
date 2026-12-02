@@ -9,12 +9,14 @@ import {
   drawnOn,
   eventOfWords,
   guardRefusal,
+  isOptions,
   isResponse,
   mayHold,
   movesState,
   mustChange,
   personMay,
   personRoles,
+  setFields,
 } from "../../../src/protocol/item-model.ts";
 import type { Firing } from "../../../src/protocol/item-model.ts";
 import { answerOfWords } from "../../../src/protocol/picks.ts";
@@ -142,6 +144,50 @@ describe("isResponse", () => {
         { ...response, colour: "red" },
       ].some(isResponse),
     ).toBe(false);
+  });
+});
+
+describe("isOptions", () => {
+  const keep = { letter: "A", name: "Keep it" };
+  const drop = { letter: "B", name: "Drop it", consequence: "it's gone", pros: ["smaller"], cons: [] };
+
+  test("takes one option or more, each a letter and a name with what it says of itself, each letter once", () => {
+    expect([isOptions([keep]), isOptions([keep, drop])]).toEqual([true, true]);
+  });
+
+  test("refuses none, a letter twice, an option without a letter or a name, empty ones, another key, words of another type, or no list", () => {
+    expect(
+      [
+        [],
+        [keep, { ...drop, letter: "A" }],
+        [{ letter: "A" }],
+        [{ name: "Keep it" }],
+        [{ letter: "", name: "Keep it" }],
+        [{ letter: "A", name: "" }],
+        [{ ...keep, note: "fast" }],
+        [{ ...keep, pros: "smaller" }],
+        [{ ...keep, consequence: 3 }],
+        keep,
+        "A",
+      ].map(isOptions),
+    ).toEqual([false, false, false, false, false, false, false, false, false, false, false]);
+  });
+});
+
+describe("setFields", () => {
+  test("gives the fields an event's sets set, in order: those it must give, or those it may leave out", () => {
+    const rule: EventRule = {
+      from: ["open"],
+      by: ["raiser"],
+      effects: [{ set: "owner" }, { set: "summary", optional: true }, "keep", { set: "body", optional: true }, { unset: "resolution" }],
+    };
+
+    expect([setFields(rule, false), setFields(rule, true), setFields(MODEL.events.edit, true), setFields(MODEL.events.assign, false)]).toEqual([
+      ["owner"],
+      ["summary", "body"],
+      ["summary", "body"],
+      ["owner"],
+    ]);
   });
 });
 

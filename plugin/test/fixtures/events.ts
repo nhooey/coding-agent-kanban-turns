@@ -73,32 +73,41 @@ export const actorsOf = (model: ItemShape): readonly string[] =>
 const createsItem = (model: ItemShape, verb: string): boolean =>
   (model.events[verb]?.effects ?? []).includes("create");
 
-/** The options a random raise's response gives, A and B, and one it doesn't, C. */
+/** The options a random raise's response gives, A and B, and those it doesn't, C to E, each by the words a raise or an edit gives it. */
 const OPTIONS: readonly Json[] = [
   { letter: "A", name: "First" },
   { letter: "B", name: "Second" },
   { letter: "C", name: "Third" },
+  { letter: "D", name: "Fourth" },
+  { letter: "E", name: "Fifth" },
 ];
 
+/** An option under any of A to E, with any of their names and, now and then, a consequence, pros or cons, empty or not. */
+const anyOptionArb: fc.Arbitrary<Json> = fc.record(
+  {
+    letter: fc.constantFrom("A", "B", "C", "D", "E"),
+    name: fc.constantFrom("First", "Second", "Third"),
+    consequence: fc.constantFrom("", "it lasts"),
+    pros: fc.constantFrom([], ["fast"]),
+    cons: fc.constantFrom([], ["costly"]),
+  },
+  { requiredKeys: ["letter", "name"] },
+);
+
 /**
- * Options an edit gives: mostly some of A to C with the words a raise
+ * Options an edit gives: mostly some of A to E with the words a raise
  * gives them, in any order, so an edit keeps, adds, drops and reorders
- * them; now and then up to three under those letters with any of those
- * words, so it rewords one, gives a letter twice or gives none.
+ * them; now and then up to four of any letter and words, so it rewords
+ * one, by its name, consequence, pros or cons, gives one only what's
+ * drawn of none, gives a letter twice or gives none.
  */
 export const optionsArb: fc.Arbitrary<Json> = fc.oneof(
   { weight: 3, arbitrary: fc.shuffledSubarray([...OPTIONS], { minLength: 1 }) },
-  {
-    weight: 1,
-    arbitrary: fc.array(
-      fc.record({ letter: fc.constantFrom("A", "B", "C"), name: fc.constantFrom("First", "Second", "Third") }),
-      { maxLength: 3 },
-    ),
-  },
+  { weight: 1, arbitrary: fc.array(anyOptionArb, { maxLength: 4 }) },
 );
 
-/** The default an edit gives: a letter of the options a raise or an edit gives, or one none of them has. */
-export const letterArb: fc.Arbitrary<Json> = fc.constantFrom("A", "B", "C", "D");
+/** The default an edit gives: a letter of the options a raise or an edit gives, or one none of them has, F. */
+export const letterArb: fc.Arbitrary<Json> = fc.constantFrom("A", "B", "C", "D", "E", "F");
 
 /** A value of an argument of `type`, as an event gives it. */
 const argOf = (model: ItemShape, type: string): fc.Arbitrary<Json> =>
