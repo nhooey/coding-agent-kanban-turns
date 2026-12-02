@@ -226,6 +226,107 @@ const RESOLVED_REOPENED_NOTED: readonly Readonly<{ name: string; model: ItemShap
   },
 ];
 
+/**
+ * A review about a pull request and a task blocked by it, then a report
+ * that closes the pull request, which drops the review, then one that
+ * merges it, undoing the close: the review opens again, the report is
+ * judged on both, and the merge resolves the review. The fixture model's
+ * targets hold no status that undoes another, so the spec's model alone.
+ */
+const UNDONE_ON_TWO: readonly EventOf<ItemShape>[] = [
+  REPORTED_THEN_LINKED[0]?.log[1],
+  {
+    verb: "raise",
+    by: "agent:main",
+    in: "a0000001",
+    args: { kind: "task", owner: "agent:main", summary: "Ship once merged", links: [{ rel: "blocked-by", to: "github:o/r#1" }] },
+  },
+  { verb: "observe", by: "external:gh", in: "a0000001", args: { target: "github:o/r#1", status: "closed" } },
+  { verb: "observe", by: "external:gh", in: "a0000001", args: { target: "github:o/r#1", status: "merged" } },
+] as unknown as readonly EventOf<ItemShape>[];
+
+/** An item a watch rule resolved, opened again by the person, then the same status reported again: it isn't new, so it resolves nothing. */
+const REPORTED_AGAIN: readonly Readonly<{ name: string; model: ItemShape; log: readonly EventOf<ItemShape>[] }>[] = [
+  {
+    name: "the spec's",
+    model: SPEC.item,
+    log: [
+      REPORTED_THEN_LINKED[0]?.log[1],
+      { verb: "observe", by: "external:gh", in: "a0000001", args: { target: "github:o/r#1", status: "merged" } },
+      { verb: "reopen", by: "user", in: "a0000001", item: 1 },
+      { verb: "observe", by: "external:gh", in: "a0000001", args: { target: "github:o/r#1", status: "merged" } },
+    ] as unknown as readonly EventOf<ItemShape>[],
+  },
+  {
+    name: "the fixture's, with other names",
+    model: RENAMED_ITEM,
+    log: [
+      REPORTED_THEN_LINKED[1]?.log[1],
+      { verb: "spot", by: "outsider:other", in: "a0000001", args: { aim: "ticket:o/r#1", reading: "landed" } },
+      { verb: "revive", by: "human", in: "a0000001", item: 1 },
+      { verb: "spot", by: "outsider:other", in: "a0000001", args: { aim: "ticket:o/r#1", reading: "landed" } },
+    ] as unknown as readonly EventOf<ItemShape>[],
+  },
+];
+
+/**
+ * An item a watch rule resolved, opened again by the person, then its
+ * link to the target taken off and added again: the target's status has
+ * acted on the item already, so the link resolves nothing. A second link,
+ * to a target of a type with no status that resolves, keeps the item from
+ * being left with no link of the relation, which the model refuses.
+ */
+const RELINKED: readonly Readonly<{ name: string; model: ItemShape; log: readonly EventOf<ItemShape>[] }>[] = [
+  {
+    name: "the spec's",
+    model: SPEC.item,
+    log: [
+      {
+        verb: "raise",
+        by: "agent:main",
+        in: "a0000001",
+        args: {
+          preset: "review",
+          owner: "agent:main",
+          summary: "A pull request to review",
+          links: [
+            { rel: "about", to: "github:o/r#1" },
+            { rel: "about", to: "shell:b3f1" },
+          ],
+        },
+      },
+      { verb: "observe", by: "external:gh", in: "a0000001", args: { target: "github:o/r#1", status: "merged" } },
+      { verb: "reopen", by: "user", in: "a0000001", item: 1 },
+      { verb: "link", by: "agent:main", in: "a0000001", item: 1, args: { link: { rel: "about", to: "github:o/r#1", remove: true } } },
+      { verb: "link", by: "agent:main", in: "a0000001", item: 1, args: { link: { rel: "about", to: "github:o/r#1" } } },
+    ] as unknown as readonly EventOf<ItemShape>[],
+  },
+  {
+    name: "the fixture's, with other names",
+    model: RENAMED_ITEM,
+    log: [
+      {
+        verb: "file",
+        by: "bot:main",
+        in: "a0000001",
+        args: {
+          template: "check",
+          owner: "bot:main",
+          summary: "A thing to settle",
+          links: [
+            { rel: "concerns", to: "ticket:o/r#1" },
+            { rel: "concerns", to: "job:b3f1" },
+          ],
+        },
+      },
+      { verb: "spot", by: "outsider:other", in: "a0000001", args: { aim: "ticket:o/r#1", reading: "landed" } },
+      { verb: "revive", by: "human", in: "a0000001", item: 1 },
+      { verb: "tie", by: "bot:main", in: "a0000001", item: 1, args: { link: { rel: "concerns", to: "ticket:o/r#1", remove: true } } },
+      { verb: "tie", by: "bot:main", in: "a0000001", item: 1, args: { link: { rel: "concerns", to: "ticket:o/r#1" } } },
+    ] as unknown as readonly EventOf<ItemShape>[],
+  },
+];
+
 describe("the fold on input of any shape", () => {
   for (const { name, model } of MODELS) {
     test(`never throws, over ${name} item model, whatever a log's events name, and judges each as the fold's verdicts must`, () => {
@@ -261,6 +362,40 @@ describe("the fold on input of any shape", () => {
 
   for (const { name, model, log } of RESOLVED_REOPENED_NOTED) {
     test(`resolves an item by its watch rule once, leaving it open once the person reopens it and notes it, over ${name} item model`, () => {
+      const board = fold(model, log);
+
+      expect(verdictFaults(model, log)).toEqual([]);
+      expect(acceptedCount(board)).toBe(log.length + 1);
+      expect(itemAt(board, 1)?.resolution).toBeUndefined();
+    });
+  }
+
+  test("judges a report that undoes its target's status on the items it opens again and the others watching, over the spec's item model", () => {
+    const model: ItemShape = SPEC.item;
+    const board = fold(model, UNDONE_ON_TWO);
+    const last = UNDONE_ON_TWO.at(-1);
+
+    expect(verdictFaults(model, UNDONE_ON_TWO)).toEqual([]);
+    expect(
+      boardAccepted(board)
+        .filter((accepted) => accepted.event === last)
+        .map((accepted) => accepted.item),
+    ).toStrictEqual([1, 2]);
+    expect(itemAt(board, 1)?.resolution?.outcome).toBe("done");
+  });
+
+  for (const { name, model, log } of REPORTED_AGAIN) {
+    test(`resolves nothing on a report of the status its target holds already, over ${name} item model`, () => {
+      const board = fold(model, log);
+
+      expect(verdictFaults(model, log)).toEqual([]);
+      expect(acceptedCount(board)).toBe(log.length + 1);
+      expect(itemAt(board, 1)?.resolution).toBeUndefined();
+    });
+  }
+
+  for (const { name, model, log } of RELINKED) {
+    test(`resolves nothing on a link added again to a target whose status has acted on the item, over ${name} item model`, () => {
       const board = fold(model, log);
 
       expect(verdictFaults(model, log)).toEqual([]);

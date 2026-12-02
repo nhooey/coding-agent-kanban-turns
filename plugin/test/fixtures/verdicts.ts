@@ -8,7 +8,9 @@
 // in a state the report's verb fires from that link to it by a relation
 // its type's watch rules act through for the item's preset, on the board
 // the report is judged on: where its status undoes the target's, with the
-// items the undone status's watch rule closed open again. A refusal is
+// items the undone status's watch rule closed open again, or, where
+// nothing is accepted on that board, the board as it was, so records that
+// name an item are of the board with those items open again. A refusal is
 // only ever of the step's own event. Every other entry the fold accepts
 // is a watch rule's resolve, recorded as a report lands or as a link to a
 // target already reported is added: by an actor of the observer's class,
@@ -16,9 +18,10 @@
 // after it with the outcome its rule gives, on an item linking to a target
 // whose status on the board resolves the item's preset through that link's
 // relation, with the verb the observer resolves an item of the preset
-// with, where the step's own event is a report on that target or added
-// that link. The fold's any-shape property and the item tool's hold the
-// fold to it.
+// with, where the step's own event is a report that changed that target's
+// status, or added that link to an item the target's status hasn't acted
+// on. The fold's any-shape property and the item tool's hold the fold to
+// it.
 
 import {
   acceptedCount,
@@ -27,6 +30,7 @@ import {
   boardRefused,
   boardStatuses,
   emptyBoard,
+  hasActed,
   itemAt,
   refusedCount,
   watchClosedOf,
@@ -139,7 +143,9 @@ const isAdded = (before: Board<ItemShape>, id: number, link: Link): boolean =>
  * it, through a link to a target whose status on the board after the step
  * resolves the item's preset through the link's relation, with that
  * status's outcome and the verb the observer resolves an item of the
- * preset with, where `entry` is a report on that target or added the link.
+ * preset with, where `entry` is a report that changed that target's
+ * status, or added the link to an item the target's status hadn't acted
+ * on before the step.
  */
 const isWatchResolve = (
   model: ItemShape,
@@ -174,7 +180,8 @@ const isWatchResolve = (
         event.verb === resolver.verb &&
         event.args?.[resolver.outcome] === resolves.outcome &&
         item.resolution?.outcome === resolves.outcome &&
-        (target === link.to || isAdded(before, id, link))
+        ((target === link.to && boardStatuses(before).get(link.to)?.status !== status) ||
+          (isAdded(before, id, link) && !hasActed(before, id, link.to)))
       );
     })
   );
@@ -196,10 +203,11 @@ const stepFaults = (
   const opened = judgedItems(model, before, entry);
   const target = entry.item === undefined ? reportOf(model, entry)?.target : undefined;
   const judged = own.length + refused.length;
+  const boards = own.some((each) => each.item !== undefined) ? [opened] : [boardItems(before), opened];
   const fits =
     target === undefined
       ? judged === 1
-      : [boardItems(before), opened].some((items) =>
+      : boards.some((items) =>
           judgedOnWatchers(model, entry, watchersOf(model, items, entry.verb, target), own, refused),
         );
 
