@@ -160,11 +160,21 @@ describe("placeholderValues", () => {
     expect(values["item-tool.raiser-closes"]).toBe("`withdraw`");
   });
 
-  test("names the verbs that edit an item's words in place, and the argument a created item supersedes another by, from the model with other names too", () => {
+  test("names the verbs that edit an item's words in place, after the article the first takes, and the argument a created item supersedes another by, from the model with other names too", () => {
     const renamed = placeholderValues({ ...SPEC, item: RENAMED_ITEM, "item-tool": { ...SPEC["item-tool"], actor: RENAMED_ACTOR } }, own);
 
-    expect([values["item-tool.edits"], values["item-tool.supersedes"]]).toEqual(["`edit`", "`supersedes`"]);
-    expect([renamed["item-tool.edits"], renamed["item-tool.supersedes"]]).toEqual(["`amend`", "`replaces`"]);
+    expect([values["item-tool.edits"], values["item-tool.supersedes"]]).toEqual(["an `edit`", "`supersedes`"]);
+    expect([renamed["item-tool.edits"], renamed["item-tool.supersedes"]]).toEqual(["an `amend`", "`replaces`"]);
+  });
+
+  test("gives no words for the verbs that edit an item in place, article and all, where the model has none, which the fragment's check names", () => {
+    const { edit: _edit, ...events } = SPEC.item.events;
+    const noEdit = placeholderValues({ ...SPEC, item: { ...SPEC.item, events } }, own);
+
+    expect([noEdit["item-tool.edits"], noEdit["item-tool.default"]]).toEqual(["", ""]);
+    expect(fragmentProblems({ a: "Correct it with {{item-tool.edits}} event." }, noEdit)).toEqual([
+      "a: the spec gives {{item-tool.edits}} no words, as a list of nothing",
+    ]);
   });
 
   test("names the argument an edit gives a question's default by, its letter, from the model with other names too", () => {

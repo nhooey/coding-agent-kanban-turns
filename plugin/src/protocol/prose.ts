@@ -34,7 +34,7 @@ import {
 } from "./item-model.ts";
 import { ARG } from "./primitives.ts";
 import { cellWidth } from "../text/cells.ts";
-import { capitalized, inWords } from "../text/words.ts";
+import { capitalized, inWords, withArticle } from "../text/words.ts";
 import type { ItemShape } from "../../types/index.d.ts";
 
 /** What opens and closes a placeholder. */
@@ -369,8 +369,8 @@ const characterValues = (spec: ProseSpec): Entries =>
  * the verbs the item tool's actor may fire; those of them that create
  * an item; those it closes an item it raised with, as its raiser or as
  * any actor, whatever the item's kind, and with no evidence or default
- * given; those that edit an item in place, which must change it, and
- * their arguments of the type `letter`, which give a question's default
+ * given; those that edit an item in place, which must change it, after
+ * the article the first takes, and their arguments of the type `letter`, which give a question's default
  * in its options' edit; and the arguments a created item names the items
  * it supersedes by, each a `link-to` of a relation that closes its target.
  */
@@ -391,6 +391,7 @@ const itemValues = (spec: ProseSpec): Entries => {
         )
       : [],
   );
+  const edits = rules.flatMap(([verb, rule]) => (mustChange(rule) ? [verb] : []));
   const raiserCloses = verbs.filter((verb) => {
     const rule = ruleOf(spec.item, verb);
 
@@ -425,7 +426,7 @@ const itemValues = (spec: ProseSpec): Entries => {
       ),
     ],
     ["item-tool.raiser-closes", inWords(raiserCloses.map(coded), "or")],
-    ["item-tool.edits", inWords(rules.flatMap(([verb, rule]) => (mustChange(rule) ? [coded(verb)] : [])), "or")],
+    ["item-tool.edits", withArticle(inWords(edits.map(coded), "or"), edits[0] ?? "")],
     [
       "item-tool.default",
       inWords(

@@ -1,7 +1,20 @@
 import { describe, test } from "node:test";
 import { expect } from "expect";
 
-import { capitalized, inWords } from "../../../src/text/words.ts";
+import { capitalized, inWords, withArticle } from "../../../src/text/words.ts";
+
+describe("withArticle", () => {
+  test("puts an before a phrase whose word opens on a vowel's letter, a before any other, and nothing before no phrase", () => {
+    expect([
+      withArticle("edit"),
+      withArticle("raise"),
+      withArticle("`amend`", "amend"),
+      withArticle("`file` or `edit`", "file"),
+      withArticle("Edit"),
+      withArticle(""),
+    ]).toEqual(["an edit", "a raise", "an `amend`", "a `file` or `edit`", "an Edit", ""]);
+  });
+});
 
 describe("capitalized", () => {
   test("makes a word's first letter a capital and keeps the rest", () => {
