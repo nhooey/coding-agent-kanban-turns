@@ -63,6 +63,9 @@ The third meets both, and by construction: prose that holds only an id has nothi
 - **The instructions.**
   The fragments in `plugin/spec/fragments/` teach the reply's shape from the spec: prose that says what changed, a reference wherever it speaks of an item, every item that awaits the person referred to at least once, a pull request named by a link or with its repository, and no list, roll-up or count line typed by hand.
   The progress updates between tool calls stay as they are.
+- **One numbering.**
+  The instructions name an item one way, by its id in the log, in the agent's reply and in the person's answer alike.
+  No fragment they assemble numbers a reply's items from 1 each turn, or names an item by a turn's reference, so a typed `1.B` is read against the item the agent wrote as `#1`.
 - **Pure.**
   The references of a reply, the cards under it and the check's findings are pure functions of the reply's text and the items.
 
@@ -72,6 +75,7 @@ Checks:
 - unit tests for the cards under a reply, in reference order, each once, a closed item's left out;
 - unit tests for the two findings, and a response that refers to every open item of the person's with none;
 - a unit test that `2.B` in the person's text gives the ordinal reference's event alone, and no numbered answer;
+- a unit test that the fragments the instructions assemble give one numbering: none numbers a reply's items from 1 each turn or names an item by a turn's reference, whose shape the test takes from the spec;
 - a property test over random logs and replies that what a reference draws equals what the pane draws for that item at the same density;
 - engine tests in `plugin/test/engine/` that draw a reply's reference as a link, press it and find the pane at the item, press a control on a card under the reply and read the draft, and close the item and find the earlier reply's reference dim;
 - `README.md`'s sections on a reply describe the references and the cards.
