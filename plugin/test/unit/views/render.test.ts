@@ -978,6 +978,24 @@ describe("an entry of the draft the fold refuses", () => {
     expect(layoutOf(edited, 1, "card").controls.flatMap((target) => (target.key.includes(".option.") ? [target.key.split(".").at(-1)] : []))).toEqual(["B", "C"]);
   });
 
+  test("refuses whole an answer of several letters that names one an edit retired, the letters it left as they were with it, and keeps queued one naming none", () => {
+    const edited = [
+      cleanups,
+      event("edit", AGENT, {
+        item: 1,
+        in: TURNS[1],
+        args: { options: [{ letter: "A", name: "Matchers" }, { letter: "C", name: "Names" }, { letter: "D", name: "Docs" }] },
+      }),
+    ];
+    const picked = (draft: string): readonly (string | undefined)[] =>
+      layoutOf(edited, 1, "card", { draft }).controls.flatMap((target) =>
+        target.key.includes(".option.") && target.chosen ? [target.key.split(".").at(-1)] : [],
+      );
+
+    expect(textOf(edited, 1, "line", { draft: "1.{A,B}" })).toContain("refused: {A,B} (edited since)");
+    expect([picked("1.{A,B}"), picked("1.{A,C}")]).toEqual([[], ["A", "C"]]);
+  });
+
   test("is drawn on the line and the card alike, and not on the chip, which draws no status clause; the question stays open, its rows unpicked", () => {
     const card = layoutOf([loader], 1, "card", { draft: "1.C" });
 

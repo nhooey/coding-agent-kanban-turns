@@ -40,7 +40,8 @@ An `edit` changes the item's words under the id it has.
   `edit` has the `keep` effect beside its `set` effects, so an item edited in the turn of a `reassess` that covers it is out of `reassessing` and isn't withdrawn at the turn's end, as [the reassess](reassess-holds-items-until-done.md) reads that effect and no verb's name.
 - **What the person sees.**
   Every view draws an item from the fold, so the pane and each reply that refers to the item show its words as edited, under the same id and with the controls its state gives.
-  A queued pick of an option the edit left as it was stays queued.
+  A queued answer stays queued where every letter it names is one the edit left as it was.
+  An answer naming a retired letter is refused whole, its other letters with it, as one naming a letter the item never had is; the person picks again from the options the card shows.
 - **The tool's result and the instructions.**
   An accepted `edit` is in the tool's result as the item's line, as every accepted event is, and a refused one names its rule and, for `payload`, what was wrong: no argument given, the item left as it was, options given to an item with none, or a letter reused, retired or the default dropped.
   The tool's schema types each `set` argument by its field's schema in the spec and each `options` argument as a non-empty list of letters and names, takes no argument a verb's rule doesn't and no key an option or a response doesn't, and asks an event held to the `payload` rule for at least one argument.

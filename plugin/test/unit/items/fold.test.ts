@@ -1058,6 +1058,18 @@ describe("an edit of a question's options", () => {
     expect(itemOf([...edited, answerOf("A")], 1)?.resolution?.payload).toEqual({ letters: ["A"] });
   });
 
+  test("an answer of several letters naming one the edit retired is refused whole as edited, the letters it left as they were with it, and one naming none stays queued", () => {
+    const MATCHERS = { letter: "A", name: "Matchers" };
+    const NAMES = { letter: "C", name: "Names" };
+    const board = folded([
+      decision({ response: { picks: "any", options: [MATCHERS, { letter: "B", name: "Fixtures" }, NAMES] } }),
+      editOf({ options: [MATCHERS, NAMES, { letter: "D", name: "Docs" }] }),
+    ]);
+
+    expect([queued(MODEL, board, [answerOf("A", "B")]), queued(MODEL, board, [answerOf("A", "C")])]).toEqual([[], [1]]);
+    expect(boardRefused(project(MODEL, board, [answerOf("A", "B")])).map((refusal) => refusal.reason)).toEqual(["edited"]);
+  });
+
   test("a pick queued before the edit is refused as edited once the edit lands, where it retired the letter, and stays queued where it left it", () => {
     const board = folded([decision(), editOf({ options: [FAST, BOTH] })]);
 
