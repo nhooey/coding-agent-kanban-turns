@@ -36,7 +36,7 @@ The third is what the harness and the trackers report, and without it an item ow
   The Claude Code adapter reads, into a turn's `events`, each as an `observe` by `external:<source>` with the record as its evidence:
   - a task notification for a finished shell, workflow or expired monitor;
   - an agent's or another session's message that reports on a subagent or a branch an item links to;
-  - a `TaskCreate` or a `TaskUpdate` call, as evidence alone, which raises, closes and unblocks no item and is no link target, since the agent raises its own tasks through [the tool](../open/item-tool-declares-events.md), as [task-list-matches-pending](../../../reports/2026-11-27-task-list-matches-pending.md) found;
+  - a `TaskCreate` or a `TaskUpdate` call, as evidence alone, which raises, closes and unblocks no item and is no link target, since the agent raises its own tasks through [the tool](item-tool-declares-events.md), as [task-list-matches-pending](../../../reports/2026-11-27-task-list-matches-pending.md) found;
   - an `AskUserQuestion` call and its answer, as a question raised and resolved in one, so the history is whole (open question 11 in [the end state](../open/items-events-views.md)): the spec's `record` event, which the fold accepts only from the observer's class and only as a question born closed as `answered`, its words the answer the result gives.
     A recorded item of a preset carries what the preset requires, as a raised one does, so the user's reopen of any recorded item is taken, and a card's reopen control is one the fold accepts.
   - a scheduled wakeup's call, and the prompt it fires, as the wakeup's `scheduled` and `fired`.
@@ -104,7 +104,7 @@ The third is what the harness and the trackers report, and without it an item ow
   A shell, an agent or a pull request gets no row of its own: it shows as the status clause of the item that links to it.
   An `AskUserQuestion` picker is the harness's while it's up, so its question is recorded only once it's answered, and born closed, so the pane never draws it as open.
 - **An external item needs a watch.**
-  An item owned by `external` has a link whose target has a watch rule, or [the tool](../open/item-tool-declares-events.md) refuses it.
+  An item owned by `external` has a link whose target has a watch rule, or [the tool](item-tool-declares-events.md) refuses it.
 - **Stale.**
   An item owned by `external` whose watch has reported nothing for longer than `watch.stale-after-minutes` allows is `stale`, a derived field the status clause says.
   The silence counts from the watch's last report, or from when the item was raised or last given an owner where no report came since; a report or an event with no time is never silent, and a setting of 0 or less makes no item stale.

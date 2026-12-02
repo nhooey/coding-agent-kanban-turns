@@ -33,7 +33,7 @@ An action the harness or a classifier refused the agent is the same case with on
   The agent checks the effect, and never the output alone: a push is done when origin has the sha, and a removal when the path is gone.
   A command whose target is already in that state, such as one that answers `not a working tree` or `branch not found`, resolves the item `done`, with a note that it was already so.
   The same holds with no run at all: the agent closes a task it raised by checking the state it asks for, and never waits for the person to write `done`.
-  It rests on the `resolve` rights in [the spec](../closed/item-model-in-spec.md) and [the item tool](item-tool-declares-events.md)'s refusals letting an item's raiser close it as `done` on evidence it cites, the bash output's record or its own check of the state.
+  It rests on the `resolve` rights in [the spec](../closed/item-model-in-spec.md) and [the item tool](../closed/item-tool-declares-events.md)'s refusals letting an item's raiser close it as `done` on evidence it cites, the bash output's record or its own check of the state.
 - **A `!` line fills only an empty draft.**
   `!` opens shell mode at the prompt's start alone.
   With text in the draft, the control does nothing, and its hint says to send or clear the draft first.

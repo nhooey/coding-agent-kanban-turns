@@ -16,7 +16,7 @@ An `edit` changes the item's words under the id it has.
 - **One event, for every kind.**
   The spec's `events` holds `edit`, from `open` and `active`, with no `to`: the item's state, owner, links and id stay.
   Its arguments are a `summary`, a `body` and, on a question, the `options` of its response, each optional, at least one given.
-  The event names its item by its id, as every event of [the item tool](item-tool-declares-events.md) does.
+  The event names its item by its id, as every event of [the item tool](../closed/item-tool-declares-events.md) does.
 - **Only the raiser.**
   `by` is the raiser, an agent.
   The person changes no item's words, and no agent edits an item another raised.

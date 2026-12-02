@@ -41,7 +41,7 @@ An approval names what it gates in one of three ways, so its preset requires any
 - the items it holds up, which its `raise` carries as `frees` and the fold gives a `blocked-by` link to it, as a `raise`'s `supersedes` closes the item it names;
 - the refused call's text, the item field `refused`, which [commands-run-where-the-agent-sees](../open/commands-run-where-the-agent-sees.md) records for an action the harness or a classifier refused.
 
-[The item tool](../open/item-tool-declares-events.md) refuses an approval's `raise` that carries none of the three.
+[The item tool](item-tool-declares-events.md) refuses an approval's `raise` that carries none of the three.
 
 No watch rule closes an approval, since an observation never answers a question: a pull request it's `about` shows its status in the approval's status clause, and the pull request's rule resolves only a review.
 

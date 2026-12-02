@@ -1,6 +1,7 @@
 ---
 title: The agent declares items and their changes through one tool, which checks each event against the transition table and gives back the ids
-state: approved
+state: implemented
+implemented-by: items-events-views-build
 kind: implementation
 part-of: items-events-views
 needs: [item-event-reducer, task-list-matches-pending, hooks-split-by-concern, item-renderer-densities, harness-observations-as-events]
@@ -19,7 +20,7 @@ touches: [plugin/hooks/, plugin/cli/neutral.ts, plugin/src/protocol/item-tool.ts
   The shapes describe and constrain nothing: the list takes any entry, so one bad entry is refused alone and never the whole call.
   The tool's description names the verbs the actor may fire, and those of them that name no item, from the same model.
 - **Checked when written.**
-  The tool folds the transcript's log, then steps each event of the call through [the fold](../closed/item-event-reducer.md)'s `step`, as `agent:main`, in the running turn, citing the call's id.
+  The tool folds the transcript's log, then steps each event of the call through [the fold](item-event-reducer.md)'s `step`, as `agent:main`, in the running turn, citing the call's id.
   The tool and the adapter read a call by one reader, which passes over the engine's envelope keys, `tool`, `tool_use_id`, `agentId` and `requestMeta`, at the input's top level, so the tool's answer and the log's events agree for every input the hook is handed as the model sent it.
   The reader refuses an entry of no event's shape as `payload`, and an input holding any other key besides `events`, or an `events` that is no list, whole, in a result that is no error; the fold judges every other entry.
   An event the fold refuses changes nothing, and the result says which rule refused it and what in the event was wrong, so the agent corrects the call and nothing is linted after the fact.
@@ -39,7 +40,7 @@ touches: [plugin/hooks/, plugin/cli/neutral.ts, plugin/src/protocol/item-tool.ts
   The ids the tool gives match the log's where the calls' results lie in the transcript in the order the calls were answered and the read holds every entry of the running turn the log will, as the limits below say.
   The kept calls are pruned by a read of the transcript taken before the update, so a read older than the running turn's prompt record keeps none of the turn's calls.
 - **The result.**
-  Plain text, opening on a line counting what the call did, `1 item, 1 refused`, which the call's row shows: then each item an accepted event acted on, once, at line density, with its id, as [the renderer](../closed/item-renderer-densities.md) writes a line as text, then each refusal by its place in the call, its verb, its item and why, in the settings' words, with what was wrong: the item's state for `state`, the conditions for `condition`, the arguments missing or not the verb's for `payload`, and the item a link or a superseding names.
+  Plain text, opening on a line counting what the call did, `1 item, 1 refused`, which the call's row shows: then each item an accepted event acted on, once, at line density, with its id, as [the renderer](item-renderer-densities.md) writes a line as text, then each refusal by its place in the call, its verb, its item and why, in the settings' words, with what was wrong: the item's state for `state`, the conditions for `condition`, the arguments missing or not the verb's for `payload`, and the item a link or a superseding names.
   A transcript read without the plugin shows the items there.
 - **A call with no events gives the board:** how many items are open, then every item that isn't closed, at line density, grouped by its owner's class, which is how the agent reads the ids back after a compaction.
   After a compaction the plugin also gives the conversation it opened the board, after a line saying why, since the log is read from the file and the model's context doesn't hold it, in the context of the first prompt submitted between turns that enters the conversation.
@@ -52,21 +53,21 @@ touches: [plugin/hooks/, plugin/cli/neutral.ts, plugin/src/protocol/item-tool.ts
 - **The adapter.**
   The Claude Code adapter reads each call of the tool into its turn's `events` through the tool's own reader, at the call's first result in the session's own records, where that first result isn't an error, in the turn that result lies in, each `by: agent:main` and `evidence` the call's id.
   A record's events, its observations' and its calls' alike, lie in the order of its blocks.
-  A result written twice is read once; a sidechain's calls and results are left out (open question 12 in [the end state](items-events-views.md)).
+  A result written twice is read once; a sidechain's calls and results are left out (open question 12 in [the end state](../open/items-events-views.md)).
   A turn also names, as `answeredCalls`, each item tool call whose first result it holds, an error's included, which the tool reads to step a kept call no more.
 - **The limits.**
   The fold judges a call on the log as it lies when the result is written, and the tool on the transcript as it read it: an entry of the running turn the read lacks, such as a status read, the running turn's prompt record not yet written, or a question's answer the transcript doesn't hold yet, can change a verdict or an id between the tool's answer and the log's.
   A message that calls `AskUserQuestion` and then raises through the tool is the case to watch: where the question's result isn't written when the tool reads, the tool gives the raise #N and the log, in block order, gives the question #N and the raise #N+1.
   Whether the engine writes a result before the next call's hook runs is to be checked in a live session; if the case is reachable, the fix is to deny the item tool's call while the running turn holds a question the read has no answer for.
   The same live session checks what the types leave open about the call's input, each of which could make the tool's answer and the log's events differ: whose `tool_use_id` or `agentId` the hook's event holds when the model's input names one; whether another hook's rewrite of the events reaches the transcript; whether `consent`, which `$.tool.call` reserves, reaches the event; and whether a non-finite number, such as `1e400`, survives the transcript.
-  Until [reply-refers-to-items](reply-refers-to-items.md), the reply's lists number their items from 1 each turn while the tool's ids run through the session, so a typed `1.B` or `1 done` is read against the log's item #1, which may not be the item the reply listed first.
+  Until [reply-refers-to-items](../open/reply-refers-to-items.md), the reply's lists number their items from 1 each turn while the tool's ids run through the session, so a typed `1.B` or `1 done` is read against the log's item #1, which may not be the item the reply listed first.
   The integration branch isn't merged or offered as the plugin while this stands.
   The board a compaction owes arrives with the next prompt submitted between turns, so the rest of a turn a compaction cut into rests on the instructions, which tell the agent to call the tool with no events after a compaction.
 - **The instructions.**
   `plugin/spec/fragments/item-tool.md`, in `INSTRUCTION_FRAGMENTS`, teaches the tool from the spec's names: when to raise, that an item is raised once and changed by later events, that the id in the result is what the reply and the person refer to, what the result opens on, and what each refusal means.
   The agent raises its own turn-level tasks through the tool, where the model has the task tools and where it doesn't, and the harness's task list stands for none of them, as [task-list-matches-pending](../../../reports/2026-11-27-task-list-matches-pending.md) found.
-  The CLI's `item` subcommand, and the skill's teaching of it, are [derived-skill-follows-items](derived-skill-follows-items.md)'s.
-- **`kanban_options` stays** registered and read until [reply-prose-readers-retired](reply-prose-readers-retired.md).
+  The CLI's `item` subcommand, and the skill's teaching of it, are [derived-skill-follows-items](../open/derived-skill-follows-items.md)'s.
+- **`kanban_options` stays** registered and read until [reply-prose-readers-retired](../open/reply-prose-readers-retired.md).
 
 Checks:
 

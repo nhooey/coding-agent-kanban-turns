@@ -13,7 +13,7 @@ touches: [plugin/hooks/, plugin/src/protocol/, plugin/src/views/, plugin/test/un
 The engine's row for a tool call prints the call's input.
 A `kanban_lint` call's input is a whole draft reply, about 40 lines, so the transcript shows the reply twice, once as the tool's input and once as the reply.
 Only `kanban_options` has a row of its own, a case in the `ToolUse` and `ToolResult` hooks that names that one tool.
-One rule draws every tool's row, so a tool added later, such as the item tool of [item-tool-declares-events](../../items-events-views/open/item-tool-declares-events.md), gets a compact row by being registered.
+One rule draws every tool's row, so a tool added later, such as the item tool of [item-tool-declares-events](../../items-events-views/closed/item-tool-declares-events.md), gets a compact row by being registered.
 
 ## What is true when it's done
 
