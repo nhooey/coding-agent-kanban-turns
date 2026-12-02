@@ -44,9 +44,11 @@ import {
   isResponse,
   isSession,
   mayHold,
+  mustChange,
   personMay,
   ROLE,
   roleOf,
+  setFields,
   verbsFor,
   whenOf,
 } from "../../src/protocol/item-model.ts";
@@ -957,7 +959,10 @@ const linkProblems = (
 /**
  * What's wrong with an event's effects: a field it sets or unsets that the
  * item doesn't have, or sets from an argument it doesn't take, or of
- * another type than the field's, where the field's type is one, or the
+ * another type than the field's, where the field's type is one, so that
+ * a field of the type `kind` or `preset`, which no argument type gives,
+ * is set by no event after the raise, as a kind's states and a preset's
+ * defaults hold for the item's whole life; or the
  * response or the links, which no `set` edits; an optional `set` on an
  * event that creates the item, whose arguments are its fields; a field the fold keeps
  * itself that it sets, but the owner, or unsets, but the resolution, since
@@ -1089,11 +1094,38 @@ const optionsEffectProblems = (name: string, event: EventRule): readonly string[
       ]
     : [];
 
+/**
+ * What's wrong with an event that must change its item, as `mustChange`
+ * reads it: each argument it takes that none of the effects changing the
+ * item where it's given reads, an optional `set` by the argument of its
+ * field's name and `options` by its argument of the type `options`. Given
+ * alone, such an argument would change nothing, though the tool's schema,
+ * asking for one argument at least, would take it as a change.
+ */
+const mustChangeProblems = (name: string, event: EventRule): readonly string[] => {
+  const read = [
+    ...setFields(event, true),
+    ...(hasEffect(event, OPTIONS)
+      ? Object.entries(event.args ?? {}).flatMap(([arg, type]) => (type === OPTIONS_ARG ? [arg] : []))
+      : []),
+  ];
+
+  return mustChange(event)
+    ? Object.keys(event.args ?? {})
+        .filter((arg) => !read.includes(arg))
+        .map(
+          (arg) =>
+            `the event ${name} must change its item, yet takes ${arg}, which none of the effects changing it reads: given alone, it would change nothing`,
+        )
+    : [];
+};
+
 /** What's wrong with each event: its states, conditions, effects, closing, the outcomes its kinds hold, and what its `covers` names. */
 const eventProblems = (item: ItemShape): readonly string[] =>
   Object.entries(item.events).flatMap(([name, event]) => [
     ...sessionEffectProblems(name, event),
     ...optionsEffectProblems(name, event),
+    ...mustChangeProblems(name, event),
     ...eventStateProblems(item, name, event),
     ...conditionProblems(item, name, event),
     ...effectProblems(item, name, event),

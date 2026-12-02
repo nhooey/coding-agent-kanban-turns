@@ -8070,6 +8070,7 @@ var FIELD = {
 var CLOSED = "closed";
 var SESSION = "session";
 var CREATE = "create";
+var KEEP = "keep";
 var NOTE = "note";
 var WATCH = "watch";
 var LINK = "link";
@@ -8089,10 +8090,11 @@ var effectValues = (event, key) => effectObjects(event).flatMap((effect) => {
   const value = effect[key];
   return value === void 0 ? [] : [value];
 });
-var setFields = (event, optional) => effectObjects(event).flatMap(
-  (effect) => effect.set === void 0 || effect.optional === true !== optional ? [] : [effect.set]
-);
-var mustChange = (event) => setFields(event, true).length > 0;
+var changesWhereGiven = (effect) => effect === OPTIONS || typeof effect !== "string" && effect.set !== void 0 && effect.optional === true;
+var mustChange = (event) => {
+  const effects = event.effects ?? [];
+  return event.to === void 0 && effects.some(changesWhereGiven) && effects.every((effect) => changesWhereGiven(effect) || effect === KEEP);
+};
 var hasEffect = (event, primitive) => (event.effects ?? []).includes(primitive);
 var creates = (event) => hasEffect(event, CREATE);
 var closingArg = (event) => effectValues(event, "close-with")[0];

@@ -179,12 +179,29 @@ export const setFields = (event: EventRule, optional: boolean): readonly string[
     effect.set === undefined || (effect.optional === true) !== optional ? [] : [effect.set],
   );
 
+/** Whether an effect changes the item only where the event gives the argument it acts through: an optional `set`, or `options`. */
+const changesWhereGiven = (effect: Effect): boolean =>
+  effect === OPTIONS || (typeof effect !== "string" && effect.set !== undefined && effect.optional === true);
+
 /**
- * Whether an event must change its item: it has an optional `set`, so one
- * that gives no argument, or gives each field the value it holds, would
- * change nothing, and is refused.
+ * Whether an event must change its item: it moves the item to no state,
+ * and each of its effects changes the item only where its argument is
+ * given, as `changesWhereGiven` says, or keeps it through a reassess, one
+ * of them at least the first. Such an event that gives no argument, or
+ * gives each the value its item holds, would change nothing, and is
+ * refused. An effect that acts whatever is given, a note, a link or a
+ * `set` the event must give, is a change of its own, so an event with
+ * one is held to no such rule.
  */
-export const mustChange = (event: EventRule): boolean => setFields(event, true).length > 0;
+export const mustChange = (event: EventRule): boolean => {
+  const effects = event.effects ?? [];
+
+  return (
+    event.to === undefined &&
+    effects.some(changesWhereGiven) &&
+    effects.every((effect) => changesWhereGiven(effect) || effect === KEEP)
+  );
+};
 
 /** Whether an event has the effect `primitive`, one that acts on nothing named. */
 export const hasEffect = (event: EventRule, primitive: string): boolean =>

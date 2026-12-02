@@ -12,13 +12,14 @@ import {
   isResponse,
   mayHold,
   movesState,
+  mustChange,
   personMay,
   personRoles,
 } from "../../../src/protocol/item-model.ts";
 import type { Firing } from "../../../src/protocol/item-model.ts";
 import { answerOfWords } from "../../../src/protocol/picks.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
-import type { ItemWords } from "../../../types/index.d.ts";
+import type { EventRule, ItemWords } from "../../../types/index.d.ts";
 import { RENAMED_ITEM } from "../../fixtures/item-spec.ts";
 
 const MODEL = SPEC.item;
@@ -141,6 +142,38 @@ describe("isResponse", () => {
         { ...response, colour: "red" },
       ].some(isResponse),
     ).toBe(false);
+  });
+});
+
+describe("mustChange", () => {
+  const rule = (effects: EventRule["effects"], more: Partial<EventRule> = {}): EventRule => ({
+    from: ["open"],
+    by: ["raiser"],
+    effects,
+    ...more,
+  });
+
+  test("holds where each effect changes the item only by an argument given, an optional set or options, beside keep alone", () => {
+    expect([
+      mustChange(MODEL.events.edit),
+      mustChange(RENAMED_ITEM.events.amend),
+      mustChange(rule(["options"])),
+      mustChange(rule([{ set: "summary", optional: true }])),
+      mustChange(rule(["options", "keep"])),
+    ]).toEqual([true, true, true, true, true]);
+  });
+
+  test("doesn't hold where an effect acts whatever is given, the event moves the item, or no effect changes it by an argument", () => {
+    expect([
+      mustChange(rule([{ set: "summary", optional: true }, "note"])),
+      mustChange(rule([{ set: "summary", optional: true }, { set: "owner" }])),
+      mustChange(rule(["options", "link"])),
+      mustChange(rule([{ set: "summary", optional: true }], { to: "active" })),
+      mustChange(rule(["keep"])),
+      mustChange(rule([])),
+      mustChange(MODEL.events.raise),
+      mustChange(MODEL.events.keep),
+    ]).toEqual([false, false, false, false, false, false, false, false]);
   });
 });
 

@@ -1084,6 +1084,41 @@ describe("an edit of a question's options", () => {
   });
 });
 
+describe("an event that must change its item, by its effects", () => {
+  const ON_ITEM = { from: ["open", "active"], by: [{ role: "raiser", when: { actor: ["agent"] } }] };
+  const model: ItemShape = {
+    ...MODEL,
+    events: {
+      ...MODEL.events,
+      choose: { ...ON_ITEM, args: { options: "options" }, effects: ["options"] },
+      jot: { ...ON_ITEM, args: { summary: "text", words: "words" }, effects: [{ set: "summary", optional: true }, "note"] },
+    },
+  };
+  const FAST = { letter: "A", name: "Keep the fast loader" };
+  const SAFE = { letter: "B", name: "Keep the safe loader" };
+  const reasonsIn = (...events: readonly Readonly<{ verb: string; args: Readonly<Record<string, Json>> }>[]): readonly string[] =>
+    boardRefused(
+      fold(model, [
+        decision(),
+        ...events.map((each) => ({ ...each, item: 1, by: AGENT, in: SECOND })),
+      ] as readonly Entry<ItemShape>[]),
+    ).map((refusal) => refusal.reason);
+
+  test("an event whose only effect is options is refused where it leaves the options as they were, and accepted where it changes them", () => {
+    expect([
+      reasonsIn({ verb: "choose", args: { options: [FAST, SAFE] } }),
+      reasonsIn({ verb: "choose", args: { options: [SAFE, FAST] } }),
+    ]).toEqual([["payload"], []]);
+  });
+
+  test("an event with an optional set beside a note isn't refused for leaving the field alone, the note being a change of its own", () => {
+    expect([
+      reasonsIn({ verb: "jot", args: { words: "Both build." } }),
+      reasonsIn({ verb: "jot", args: { summary: "Which loader to keep", words: "Both build." } }),
+    ]).toEqual([[], []]);
+  });
+});
+
 describe("project", () => {
   const board = folded([decision(), task()]);
   const pick = event("resolve", "user", {

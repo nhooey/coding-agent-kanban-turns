@@ -545,6 +545,23 @@ describe("the build step's item section", () => {
     ).toEqual([inSpec("the event raise creates the item, yet has the options effect: a raise gives its response whole")]);
   });
 
+  test("refuses an argument of an event that must change its item that none of the effects changing it reads, which given alone would change nothing", () => {
+    const { edit } = item.events;
+
+    expect(problemsWith({ ...item, events: { ...item.events, edit: { ...edit, args: { ...edit.args, reason: "text" } } } })).toEqual([
+      inSpec("the event edit must change its item, yet takes reason, which none of the effects changing it reads: given alone, it would change nothing"),
+    ]);
+  });
+
+  test("holds an event with an optional set beside an effect that acts whatever is given to no rule of change, its other argument read by that effect", () => {
+    const { edit } = item.events;
+    const noted = { ...edit, args: { ...edit.args, words: "words" }, effects: [...edit.effects, "note"] };
+
+    expect(problemsWith({ ...item, events: { ...item.events, edit: noted } }).filter((problem) => problem.includes("must change"))).toEqual(
+      [],
+    );
+  });
+
   test("the schema refuses an optional set that isn't true, and optional beside any effect but a set", () => {
     const { edit } = item.events;
     const withEffects = (effects: readonly unknown[]) => problemsWith({ ...item, events: { ...item.events, edit: { ...edit, effects } } });

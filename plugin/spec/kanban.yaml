@@ -189,9 +189,7 @@ lists:
 #     effects: what it does: `create` the item, from the item fields its
 #       arguments give by name over its preset's defaults; `set` a field from the
 #       argument of its name, of the field's type, which the event must
-#       give, or, `optional`, may leave out, the field kept as it was: an
-#       event with an optional `set` is refused where it leaves every
-#       field of its item as it was, so each one accepted is a change; or
+#       give, or, `optional`, may leave out, the field kept as it was; or
 #       `unset` one; `link`, add or remove the
 #       link its argument names; `link-to`, give the item a `rel` link to
 #       each item an argument names; `link-from`, give each of them a
@@ -206,7 +204,12 @@ lists:
 #       retired, beside the options, in `retired`;
 #       `keep` the item through a reassess; `watch` the target its
 #       argument of type `target` names, reporting its status: the
-#       status's watch rule, in `targets`, may then resolve the item;
+#       status's watch rule, in `targets`, may then resolve the item.
+#       An event that moves the item to no state, and whose effects are
+#       only optional `set`s, `options` and `keep`, one of the first two
+#       at least, changes its item only by the arguments it gives, so it
+#       is refused where it leaves the item as it was, and takes no
+#       argument those effects don't read, so each accepted is a change;
 #     covers: the items a session event is about, by a predicate.
 #   relations: what a link means, by name:
 #     to: the target types it may name: `item`, `entity` or `artefact`;

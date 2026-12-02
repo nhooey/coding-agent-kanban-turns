@@ -25,7 +25,8 @@ An `edit` changes the item's words under the id it has.
 - **What the fold does.**
   Each argument given replaces the item's field, by the `set` effect, and the options given replace the response's options, in their order.
   An edit that leaves every field as it was is refused by the rule `payload`, so each accepted `edit` is a change.
-  An event whose effects hold an `optional` set is held to that rule, read from the spec, so the core compares no verb's name.
+  The rule holds for every event that moves its item to no state and whose effects are only `optional` sets, `options` and `keep`, one of the first two at least, read from the spec, so the core compares no verb's name; an event with an effect that acts whatever is given, a `note` or a `link`, is a change of its own and isn't held to it.
+  `load.ts` refuses an argument of an event held to the rule that none of those effects reads, which given alone would change nothing.
 - **A letter names one option for the item's whole life.**
   An option is its letter and its words, all it's drawn with, so an empty consequence, empty pros and empty cons are none, for the letter check and the no-change check alike.
   An `edit` may add an option under a letter the item never had, take an option away, and put the options in another order.

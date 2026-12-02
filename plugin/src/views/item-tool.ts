@@ -208,8 +208,8 @@ const optionsFaultWords = (fault: OptionsFault, name: string, on: string): strin
           : `${fault.letter ?? ""} is ${on}'s default, which its options keep`;
 
 /**
- * What's wrong with an event that must change its item, as one with an
- * optional `set` must: it gives none of the arguments that would; the
+ * What's wrong with an event that must change its item, as `mustChange`
+ * says: it gives none of the arguments that would; the
  * options it gives can't be the item's, as `optionsFault` says; or each
  * argument it gives leaves the item as it was. None for any other event.
  */

@@ -192,8 +192,8 @@ const givenSchema = (model: ItemShape, name: string, type: string | readonly str
 
 /**
  * A rule's arguments by name, those its effects need required, one at
- * least where it must change its item, as one with an optional `set`
- * must; each a `set` sets typed by its field's schema, as a raise gives
+ * least where it must change its item, as `mustChange` says; each a
+ * `set` sets typed by its field's schema, as a raise gives
  * the field, and each other by its type; and, for one that creates an
  * item, the item's fields beside them.
  */
