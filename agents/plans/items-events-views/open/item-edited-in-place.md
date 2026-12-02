@@ -27,7 +27,7 @@ An `edit` changes the item's words under the id it has.
   An edit that leaves every field as it was is refused by the rule `payload`, so each accepted `edit` is a change.
   An event whose effects hold an `optional` set is held to that rule, read from the spec, so the core compares no verb's name.
 - **A letter names one option for the item's whole life.**
-  An option is its letter and its words, all it's drawn with.
+  An option is its letter and its words, all it's drawn with, so an empty consequence, empty pros and empty cons are none, for the letter check and the no-change check alike.
   An `edit` may add an option under a letter the item never had, take an option away, and put the options in another order.
   An option whose words change takes a letter the item never had, and the fold refuses by the rule `payload` an `edit` that gives a letter the item has had to other words, gives a retired letter again, or takes away the response's default.
   The response holds the letters it has retired, `retired`, beside its options, only where it has retired one; the fold alone sets it, and a raise that gives it is refused.

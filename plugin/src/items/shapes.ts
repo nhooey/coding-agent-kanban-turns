@@ -33,13 +33,30 @@ export const isIds = (value: unknown): value is readonly number[] => Array.isArr
 export const lettersOf = (response: Response | undefined): readonly string[] =>
   (response?.options ?? []).map((option) => option.letter);
 
-/** An option as two responses' options compare: everything it says, in a fixed order. */
+/**
+ * An option as two responses' options compare: everything it says, in a
+ * fixed order, by what's drawn of it, so an empty consequence is none and
+ * empty pros or cons are none.
+ */
 const optionKey = (option: Response["options"][number]): string =>
-  JSON.stringify([option.letter, option.name, option.consequence ?? null, option.pros ?? [], option.cons ?? []]);
+  JSON.stringify([option.letter, option.name, option.consequence || null, option.pros ?? [], option.cons ?? []]);
 
 /** Whether two responses offer the same options, each letter for letter and word for word, in the same order. */
 export const isSameOptions = (one: Response | undefined, other: Response | undefined): boolean =>
   JSON.stringify((one?.options ?? []).map(optionKey)) === JSON.stringify((other?.options ?? []).map(optionKey));
+
+/**
+ * Whether two responses are the same as an edit's checks read them: how
+ * many options an answer picks, the default, the letters retired, and
+ * the options as `isSameOptions` compares them; two of none alike.
+ */
+export const isSameResponse = (one: Response | undefined, other: Response | undefined): boolean =>
+  one === undefined || other === undefined
+    ? one === other
+    : one.picks === other.picks &&
+      one.default === other.default &&
+      JSON.stringify(one.retired ?? []) === JSON.stringify(other.retired ?? []) &&
+      isSameOptions(one, other);
 
 /**
  * Why options `given` can't be a response's, with the letter at fault,

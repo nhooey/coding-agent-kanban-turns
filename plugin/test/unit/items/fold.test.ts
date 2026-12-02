@@ -1038,6 +1038,14 @@ describe("an edit of a question's options", () => {
     ]).toEqual(["payload", "payload", "payload", "payload", "payload", "payload", "payload"]);
   });
 
+  test("reads an option that adds only what's drawn of none, an empty consequence, pros or cons, as the same option: alone it's no change, and beside a change it's no other words for its letter", () => {
+    expect([
+      reasons([decision(), editOf({ options: [{ ...FAST, pros: [] }, SAFE] })]),
+      reasons([decision(), editOf({ options: [{ ...FAST, consequence: "" }, SAFE] })]),
+      reasons([decision(), editOf({ options: [{ ...FAST, cons: [] }, SAFE], summary: "Which loader to ship" })]),
+    ]).toEqual([["payload"], ["payload"], []]);
+  });
+
   test("an answer naming a retired letter is refused as edited, one naming a letter the item never had as option, and one naming an option the edit left alone or added is accepted", () => {
     const edited = [decision(), editOf({ options: [FAST, BOTH] })];
 

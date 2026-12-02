@@ -13,6 +13,7 @@ import {
   isLink,
   isPayload,
   isSameOptions,
+  isSameResponse,
   lettersOf,
   linkedItems,
   namedIds,
@@ -61,6 +62,37 @@ describe("lettersOf and isSameOptions", () => {
       isSameOptions(RESPONSE, pro),
       isSameOptions(undefined, undefined),
     ]).toEqual([true, false, false, true]);
+  });
+
+  test("tell options the same where they differ only in what's drawn of none: an empty consequence, empty pros or empty cons", () => {
+    const blank = {
+      ...RESPONSE,
+      options: [{ letter: "A", name: "Keep it", consequence: "", pros: [], cons: [] }, { letter: "B", name: "Drop it" }],
+    };
+
+    expect(isSameOptions(RESPONSE, blank)).toBe(true);
+  });
+});
+
+describe("isSameResponse", () => {
+  const blank = { ...RESPONSE, options: [{ letter: "A", name: "Keep it", pros: [] }, { letter: "B", name: "Drop it" }] };
+
+  test("tells two responses the same where their picks, default, retired letters and options are, the options as isSameOptions reads them", () => {
+    expect([
+      isSameResponse(RESPONSE, { ...RESPONSE }),
+      isSameResponse(RESPONSE, blank),
+      isSameResponse(undefined, undefined),
+    ]).toEqual([true, true, true]);
+  });
+
+  test("tells them apart where any of those differ, or one is none", () => {
+    expect([
+      isSameResponse(RESPONSE, { ...RESPONSE, picks: "any" }),
+      isSameResponse(RESPONSE, { ...RESPONSE, default: "B" }),
+      isSameResponse(RESPONSE, { ...RESPONSE, retired: ["C"] }),
+      isSameResponse(RESPONSE, { ...RESPONSE, options: [{ letter: "A", name: "Keep all" }, { letter: "B", name: "Drop it" }] }),
+      isSameResponse(RESPONSE, undefined),
+    ]).toEqual([false, false, false, false, false]);
   });
 });
 
@@ -177,6 +209,13 @@ describe("optionsFault", () => {
       { fault: "reworded", letter: "B" },
       { fault: "default", letter: "A" },
     ]);
+  });
+
+  test("names no letter given other words where an option only adds what's drawn of none: an empty consequence, empty pros or empty cons", () => {
+    expect([
+      optionsFault(RESPONSE, [{ ...KEEP, consequence: "" }, DROP]),
+      optionsFault(RESPONSE, [{ ...KEEP, pros: [], cons: [] }, DROP]),
+    ]).toEqual([undefined, undefined]);
   });
 
   test("names none for options editedResponse takes, and only for those", () => {

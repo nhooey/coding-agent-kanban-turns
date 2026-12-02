@@ -91,6 +91,7 @@ import {
   isFieldValue,
   isPayload,
   isSameOptions,
+  isSameResponse,
   namedIds,
 } from "./shapes.ts";
 import type { LinkArg } from "./shapes.ts";
@@ -628,9 +629,19 @@ const idsOf = (...lists: readonly (readonly number[])[]): readonly number[] =>
   [...new Set(lists.flat())].toSorted((a, b) => a - b);
 
 /**
+ * Whether an event left its item as it was: each field the same, and its
+ * response the same as `isSameResponse` reads it, so options that differ
+ * only where nothing of them is drawn are no change, as they're no other
+ * words for a letter.
+ */
+const unchanged = (item: LItem, before: Draft): boolean =>
+  sameJson({ ...item, response: undefined }, { ...before, response: undefined }) &&
+  isSameResponse(item.response, before.response);
+
+/**
  * An event's effects worked on its draft, its state moved and held to its
- * category, the item it leaves changed where the event must change it, as
- * one with an optional `set` must, else refused as `payload`, the links it
+ * category, the item it leaves changed, as `unchanged` reads it, where the
+ * event must change it, as `mustChange` says, else refused as `payload`, the links it
  * added checked and the items they close closed,
  * the open items it could leave short of their preset's `requires` still
  * meeting it, no cycle through the links it added, to its item or to
@@ -669,7 +680,7 @@ const concluded = (
     ? refusal(done)
     : item === undefined || closed === undefined
       ? refusal("state")
-      : !isNew && mustChange(rule) && sameJson(item, draft)
+      : !isNew && mustChange(rule) && unchanged(item, draft)
         ? refusal("payload")
         : isRefused(closed)
           ? closed

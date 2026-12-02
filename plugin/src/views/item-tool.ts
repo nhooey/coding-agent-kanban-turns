@@ -40,7 +40,7 @@ import { ARG, requiredArgs } from "../protocol/primitives.ts";
 import { EVENTS, EVENT_KEYS, ITEM_ACTOR, declaredBy, steppedOf } from "../protocol/item-tool.ts";
 import type { Declared, Stamp } from "../protocol/item-tool.ts";
 import { field, isObject, parsedJson, sameJson } from "../json/fields.ts";
-import { editedResponse, optionsFault } from "../items/shapes.ts";
+import { editedResponse, isSameResponse, optionsFault } from "../items/shapes.ts";
 import type { OptionsFault } from "../items/shapes.ts";
 import { inWords } from "../text/words.ts";
 import { acceptedCount, boardAccepted, boardItems, boardRefused, itemAt, refusedCount } from "../items/board.ts";
@@ -221,7 +221,7 @@ const changeFaults = (model: ItemShape, rule: EventRule, event: EventOf, item: I
   const fault = options === undefined || args[options] === undefined ? undefined : optionsFault(item?.response, args[options]);
   const on = `${model["id-mark"]}${item?.id ?? event.item ?? ""}`;
   const unchanged = given.every((name) =>
-    name === options ? sameJson(editedResponse(item?.response, args[name]), item?.response) : sameJson(args[name], field(item, name)),
+    name === options ? isSameResponse(editedResponse(item?.response, args[name]), item?.response) : sameJson(args[name], field(item, name)),
   );
 
   return !mustChange(rule) || item === undefined
