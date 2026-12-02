@@ -189,6 +189,18 @@ describe("editedResponse", () => {
       editedResponse(RESPONSE, [DROP]),
     ]).toEqual([undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
   });
+
+  test("gives the default chosen, with the options given or those held, the default's letter left out where another takes its place", () => {
+    expect([
+      editedResponse(RESPONSE, [DROP, OTHER], "C"),
+      editedResponse(RESPONSE, undefined, "B"),
+      editedResponse({ picks: "one", options: RESPONSE.options }, undefined, "B"),
+    ]).toEqual([
+      { ...RESPONSE, options: [DROP, OTHER], default: "C", retired: ["A"] },
+      { ...RESPONSE, default: "B" },
+      { picks: "one", options: RESPONSE.options, default: "B" },
+    ]);
+  });
 });
 
 describe("optionsFault", () => {
@@ -208,6 +220,26 @@ describe("optionsFault", () => {
       { fault: "retired", letter: "C" },
       { fault: "reworded", letter: "B" },
       { fault: "default", letter: "A" },
+    ]);
+  });
+
+  test("names a default given that no option after the edit has, or a retired one, and none where a default given takes the place of the one left out", () => {
+    expect([
+      optionsFault(RESPONSE, [DROP, OTHER], "C"),
+      optionsFault(RESPONSE, undefined, "B"),
+      optionsFault(RESPONSE, [DROP, OTHER], "A"),
+      optionsFault(RESPONSE, undefined, "C"),
+      optionsFault(RESPONSE, undefined, 3),
+      optionsFault({ ...RESPONSE, retired: ["C"] }, undefined, "C"),
+      optionsFault(undefined, undefined, "A"),
+    ]).toEqual([
+      undefined,
+      undefined,
+      { fault: "unoffered", letter: "A" },
+      { fault: "unoffered", letter: "C" },
+      { fault: "unoffered" },
+      { fault: "retired", letter: "C" },
+      { fault: "none" },
     ]);
   });
 

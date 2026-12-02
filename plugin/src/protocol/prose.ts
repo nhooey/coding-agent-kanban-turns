@@ -19,7 +19,20 @@ import {
   optionGlyphs,
 } from "./kinds.ts";
 import type { Kinds } from "./kinds.ts";
-import { ROLE, allowedBy, classOf, closesItem, creates, effectObjects, mustChange, ruleOf, verbsFor } from "./item-model.ts";
+import {
+  OPTIONS,
+  ROLE,
+  allowedBy,
+  classOf,
+  closesItem,
+  creates,
+  effectObjects,
+  hasEffect,
+  mustChange,
+  ruleOf,
+  verbsFor,
+} from "./item-model.ts";
+import { ARG } from "./primitives.ts";
 import { cellWidth } from "../text/cells.ts";
 import { capitalized, inWords } from "../text/words.ts";
 import type { ItemShape } from "../../types/index.d.ts";
@@ -356,9 +369,10 @@ const characterValues = (spec: ProseSpec): Entries =>
  * the verbs the item tool's actor may fire; those of them that create
  * an item; those it closes an item it raised with, as its raiser or as
  * any actor, whatever the item's kind, and with no evidence or default
- * given; those that edit an item in place, which must change it; and the
- * arguments a created item names the items it supersedes by, each a
- * `link-to` of a relation that closes its target.
+ * given; those that edit an item in place, which must change it, and
+ * their arguments of the type `letter`, which give a question's default
+ * in its options' edit; and the arguments a created item names the items
+ * it supersedes by, each a `link-to` of a relation that closes its target.
  */
 const itemValues = (spec: ProseSpec): Entries => {
   const actor = spec["item-tool"].actor;
@@ -412,6 +426,21 @@ const itemValues = (spec: ProseSpec): Entries => {
     ],
     ["item-tool.raiser-closes", inWords(raiserCloses.map(coded), "or")],
     ["item-tool.edits", inWords(rules.flatMap(([verb, rule]) => (mustChange(rule) ? [coded(verb)] : [])), "or")],
+    [
+      "item-tool.default",
+      inWords(
+        [
+          ...new Set(
+            rules.flatMap(([, rule]) =>
+              mustChange(rule) && hasEffect(rule, OPTIONS)
+                ? Object.entries(rule.args ?? {}).flatMap(([arg, type]) => (type === ARG.letter ? [coded(arg)] : []))
+                : [],
+            ),
+          ),
+        ],
+        "or",
+      ),
+    ],
     ["item-tool.supersedes", inWords(supersedes.map(coded), "or")],
   ];
 };

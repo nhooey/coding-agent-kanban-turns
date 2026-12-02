@@ -9,9 +9,10 @@ import type { EventRule, ItemShape } from "../../types/index.d.ts";
 
 /**
  * The argument types: what an outcome, a payload, an actor, some items, a
- * link, words, an item field's text, a response's options and evidence
- * are given as, and a link target that's no item and its status, which an
- * observation reports.
+ * link, words, an item field's text, a response's options, the letter of
+ * one of them, which the `options` effect makes the response's default,
+ * and evidence are given as, and a link target that's no item and its
+ * status, which an observation reports.
  */
 export const ARG = {
   outcome: "outcome",
@@ -22,6 +23,7 @@ export const ARG = {
   words: "words",
   text: "text",
   options: "options",
+  letter: "letter",
   evidence: "evidence",
   target: TARGET_ARG,
   status: STATUS_ARG,

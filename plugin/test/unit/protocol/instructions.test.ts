@@ -131,6 +131,7 @@ describe("the instructions on the item tool", () => {
       "Correct an item's words with an `edit` event on its id",
       "The item keeps its id, state, owner and links, so the reply and the person go on naming it by that id.",
       "A letter names one option for the item's whole life: to change an option's words, give them a letter the item never had and leave the old one out, which retires it, and a pick of a retired letter is refused.",
+      "Changing the default option's words takes the new letter and `default` naming it, as the default's letter is never left out without one in its place.",
       "Raise an item again, with a `raise` event giving `supersedes`, only for another question or task, never for the same one in other words.",
     ].forEach((phrase) => expect(INSTRUCTIONS).toContain(phrase));
   });

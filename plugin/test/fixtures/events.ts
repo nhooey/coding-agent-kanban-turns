@@ -97,6 +97,9 @@ export const optionsArb: fc.Arbitrary<Json> = fc.oneof(
   },
 );
 
+/** The default an edit gives: a letter of the options a raise or an edit gives, or one none of them has. */
+export const letterArb: fc.Arbitrary<Json> = fc.constantFrom("A", "B", "C", "D");
+
 /** A value of an argument of `type`, as an event gives it. */
 const argOf = (model: ItemShape, type: string): fc.Arbitrary<Json> =>
   type === "outcome"
@@ -118,13 +121,15 @@ const argOf = (model: ItemShape, type: string): fc.Arbitrary<Json> =>
               ? fc.constant("a word on it")
               : type === "text"
                 ? fc.constantFrom("A thing to settle", "A thing to settle, reworded")
-              : type === "options"
-                ? optionsArb
-              : type === "target"
-                ? fc.constantFrom(...sampleTargets(model, true))
-                : type === "status"
-                  ? fc.constantFrom(...statusesOf(model), "unheard-of")
-                  : fc.constant("record-1");
+                : type === "options"
+                  ? optionsArb
+                  : type === "letter"
+                    ? letterArb
+                    : type === "target"
+                      ? fc.constantFrom(...sampleTargets(model, true))
+                      : type === "status"
+                        ? fc.constantFrom(...statusesOf(model), "unheard-of")
+                        : fc.constant("record-1");
 
 /** A response with two options, that picks one or any of them, with or without a default. */
 const responseArb: fc.Arbitrary<Json> = fc.record(

@@ -256,7 +256,7 @@ definitions:
         type: object
         propertyNames: { $ref: "#/definitions/item-name" }
         additionalProperties:
-          enum: [outcome, payload, actor, items, link, words, text, options, evidence, target, status]
+          enum: [outcome, payload, actor, items, link, words, text, options, letter, evidence, target, status]
       effects:
         type: array
         items: { $ref: "#/definitions/effect" }

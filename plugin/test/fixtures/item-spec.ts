@@ -163,7 +163,7 @@ export const RENAMED_ITEM = {
     amend: {
       from: ["todo", "doing", "waiting"],
       by: [{ role: "raiser", when: { actor: ["bot"] } }],
-      args: { summary: "text", body: "text", choices: "options" },
+      args: { summary: "text", body: "text", choices: "options", fallback: "letter" },
       effects: [{ set: "summary", optional: true }, { set: "body", optional: true }, "options", "keep"],
     },
     rethink: {

@@ -472,12 +472,14 @@ describe("the fold's invariants", () => {
         );
       });
 
-      test("5. an item's response after any log is its response at its raise, its own or its preset's default, with the options its last accepted event giving options gave, and every letter it has had and doesn't hold retired", () => {
+      test("5. an item's response after any log is its response at its raise, its own or its preset's default, with the options its last accepted event giving options gave, the default its last accepted event giving a default gave, and every letter it has had and doesn't hold retired", () => {
         const presetField = fieldOfType(model, FIELD_TYPE.preset) ?? FIELD_TYPE.preset;
         const responseField = fieldOfType(model, FIELD_TYPE.response) ?? FIELD_TYPE.response;
+        /** What an event gives by its rule's argument of `type`; none where it gives none. */
+        const argOf = (event: EventOf<ItemShape>, type: string): unknown =>
+          event.args?.[Object.entries(model.events[event.verb]?.args ?? {}).find(([, each]) => each === type)?.[0] ?? ""];
         /** The options an event gives, by its rule's argument of the type options; none where it gives none. */
-        const optionsOf = (event: EventOf<ItemShape>): unknown =>
-          event.args?.[Object.entries(model.events[event.verb]?.args ?? {}).find(([, type]) => type === ARG.options)?.[0] ?? ""];
+        const optionsOf = (event: EventOf<ItemShape>): unknown => argOf(event, ARG.options);
         const lettersIn = (options: unknown): readonly string[] =>
           Array.isArray(options) ? options.map((option) => (option as Readonly<{ letter: string }>).letter) : [];
 
@@ -491,11 +493,10 @@ describe("the fold's invariants", () => {
               const raised = (args[responseField] ??
                 (typeof preset === "string" ? model.presets[preset]?.defaults?.[responseField] : undefined)) as Response | undefined;
               const item = boardItems(board).find((each) => each.id === accepted.item);
-              const given = boardAccepted(board)
-                .filter((each) => each.item === accepted.item && each !== accepted)
-                .map((each) => optionsOf(each.event))
-                .filter((options) => options !== undefined);
+              const later = boardAccepted(board).filter((each) => each.item === accepted.item && each !== accepted);
+              const given = later.map((each) => optionsOf(each.event)).filter((options) => options !== undefined);
               const options = given.at(-1) ?? raised?.options;
+              const chosen = later.map((each) => argOf(each.event, ARG.letter)).filter((letter) => letter !== undefined).at(-1);
               const retired = [...new Set([raised?.options, ...given].flatMap(lettersIn))].filter((letter) => !lettersIn(options).includes(letter));
               const response = item?.response as Response | undefined;
 
@@ -504,7 +505,10 @@ describe("the fold's invariants", () => {
                 item === undefined ||
                 (raised === undefined
                   ? response === undefined
-                  : isDeepStrictEqual({ ...response, retired: [...(response?.retired ?? [])].toSorted() }, { ...raised, options, retired: retired.toSorted() }))
+                  : isDeepStrictEqual(
+                      { ...response, retired: [...(response?.retired ?? [])].toSorted() },
+                      { ...raised, options, ...(chosen === undefined ? {} : { default: chosen }), retired: retired.toSorted() },
+                    ))
               );
             });
           }),

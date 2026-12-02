@@ -175,7 +175,9 @@ lists:
 #       `has-default`, the item's response has a default;
 #     args: the arguments it takes, each with its type: `outcome`,
 #       `payload`, `actor`, `items`, `link`, `words`, `text`, an item
-#       field's text, `options`, a response's options, or `evidence`, such
+#       field's text, `options`, a response's options, `letter`, the letter
+#       of one of them, which only the `options` effect reads, as the
+#       response's default, or `evidence`, such
 #       as a command's output record or the actor's own check of the state;
 #       `target`, a link target of a type `targets` defines, and `status`,
 #       one of its type's statuses. An event that gives a target and no
@@ -196,12 +198,17 @@ lists:
 #       `rel` link to the item; `close` with an outcome, or `close-with`
 #       the outcome an argument holds; `note`, keep its words on the item;
 #       `options`, give the item's response the options its argument of
-#       type `options` holds, where it gives them, in their order: a letter
-#       names one option, its letter and words, for the item's whole life,
-#       so the event is refused where it gives a letter the response holds
-#       to other words or one it has retired, or leaves out the default's,
-#       and each other letter the response holds that it leaves out is
-#       retired, beside the options, in `retired`;
+#       type `options` holds, where it gives them, in their order, and the
+#       default its argument of type `letter` names, where it gives one: a
+#       letter names one option, its letter and words, for the item's whole
+#       life, so the event is refused where it gives a letter the response
+#       holds to other words or one it has retired, where its default is no
+#       letter of the options the response holds after it, or where its
+#       options leave out the default's letter and it gives no default in
+#       its place; each other letter the response holds that it leaves out
+#       is retired, beside the options, in `retired`. A default may be
+#       given to a response that has none, as a raise may give one, and is
+#       never taken away;
 #       `keep` the item through a reassess; `watch` the target its
 #       argument of type `target` names, reporting its status: the
 #       status's watch rule, in `targets`, may then resolve the item.
@@ -452,7 +459,7 @@ item:
     edit:
       from: [open, active]
       by: [{ role: raiser, when: { actor: [agent] } }]
-      args: { summary: text, body: text, options: options }
+      args: { summary: text, body: text, options: options, default: letter }
       effects:
         - { set: summary, optional: true }
         - { set: body, optional: true }

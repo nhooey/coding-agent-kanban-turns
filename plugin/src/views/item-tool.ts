@@ -195,33 +195,45 @@ const argumentFaults = (model: ItemShape, rule: EventRule, event: EventOf): read
   ];
 };
 
-/** Why options can't be an item's, in words, by the argument `name` they're given in, on the item `on`. */
-const optionsFaultWords = (fault: OptionsFault, name: string, on: string): string =>
+/**
+ * Why options and a default can't be an item's, in words, by the
+ * arguments they're given in, `options` and `letter`, where the rule
+ * takes them, on the item `on`.
+ */
+const optionsFaultWords = (fault: OptionsFault, names: Readonly<{ options: string; letter?: string }>, on: string): string =>
   fault.fault === "none"
     ? `${on} has no options`
     : fault.fault === "shape"
-      ? `\`${name}\` must be options, one or more, each with a letter and a name, each letter once`
+      ? `\`${names.options}\` must be options, one or more, each with a letter and a name, each letter once`
       : fault.fault === "retired"
         ? `${fault.letter ?? ""} is retired on ${on}, where it named another option`
         : fault.fault === "reworded"
           ? `${fault.letter ?? ""} names another option on ${on}, so other words take a letter ${on} never had`
-          : `${fault.letter ?? ""} is ${on}'s default, which its options keep`;
+          : fault.fault === "unoffered"
+            ? `\`${names.letter ?? ""}\` must be the letter of one of the options ${on} holds after the edit${fault.letter === undefined ? "" : `, and ${fault.letter} is none of them`}`
+            : names.letter === undefined
+              ? `${fault.letter ?? ""} is ${on}'s default, which its options keep`
+              : `${fault.letter ?? ""} is ${on}'s default, so options that leave it out give \`${names.letter}\` too, the letter of the default in its place`;
 
 /**
  * What's wrong with an event that must change its item, as `mustChange`
- * says: it gives none of the arguments that would; the
- * options it gives can't be the item's, as `optionsFault` says; or each
+ * says: it gives none of the arguments that would; the options or the
+ * default it gives can't be the item's, as `optionsFault` says; or each
  * argument it gives leaves the item as it was. None for any other event.
  */
 const changeFaults = (model: ItemShape, rule: EventRule, event: EventOf, item: ItemOf<ItemShape> | undefined): readonly string[] => {
   const args = event.args ?? {};
   const changing = Object.keys(rule.args ?? {}).filter((name) => !requiredArgs(rule).includes(name));
   const given = changing.filter((name) => args[name] !== undefined);
-  const options = argOfType(rule, ARG.options);
-  const fault = options === undefined || args[options] === undefined ? undefined : optionsFault(item?.response, args[options]);
+  const options = argOfType(rule, ARG.options) ?? "";
+  const letter = argOfType(rule, ARG.letter);
+  const borne = [options, letter ?? ""].filter((name) => name !== "" && args[name] !== undefined);
+  const fault = borne.length === 0 ? undefined : optionsFault(item?.response, args[options], args[letter ?? ""]);
   const on = `${model["id-mark"]}${item?.id ?? event.item ?? ""}`;
   const unchanged = given.every((name) =>
-    name === options ? isSameResponse(editedResponse(item?.response, args[name]), item?.response) : sameJson(args[name], field(item, name)),
+    borne.includes(name)
+      ? isSameResponse(editedResponse(item?.response, args[options], args[letter ?? ""]), item?.response)
+      : sameJson(args[name], field(item, name)),
   );
 
   return !mustChange(rule) || item === undefined
@@ -229,7 +241,7 @@ const changeFaults = (model: ItemShape, rule: EventRule, event: EventOf, item: I
     : given.length === 0
       ? [`${event.verb} needs one of ${inWords(changing.map((name) => `\`${name}\``), "or")}`]
       : fault !== undefined
-        ? [optionsFaultWords(fault, options ?? "", on)]
+        ? [optionsFaultWords(fault, { options, ...(letter === undefined ? {} : { letter }) }, on)]
         : unchanged
           ? [`it leaves ${on} as it was`]
           : [];

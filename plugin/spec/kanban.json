@@ -541,7 +541,8 @@
         "args": {
           "summary": "text",
           "body": "text",
-          "options": "options"
+          "options": "options",
+          "default": "letter"
         },
         "effects": [
           {

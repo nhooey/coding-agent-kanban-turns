@@ -59,47 +59,65 @@ export const isSameResponse = (one: Response | undefined, other: Response | unde
       isSameOptions(one, other);
 
 /**
- * Why options `given` can't be a response's, with the letter at fault,
- * as a letter names one option, its letter and words, for the item's
- * whole life: `none`, there's no response; `shape`, they're of another
- * shape, none or a letter twice; `retired`, a letter the response
- * retired; `reworded`, a letter it holds given other words; `default`,
- * its default's letter left out. None where they can be.
+ * Why an edit's options `given` and default `chosen`, each where it gives
+ * it, can't be a response's, with the letter at fault, as a letter names
+ * one option, its letter and words, for the item's whole life: `none`,
+ * there's no response; `shape`, the options are of another shape, none
+ * or a letter twice; `retired`, a letter the response retired, among the
+ * options or as the default; `reworded`, a letter it holds given other
+ * words; `unoffered`, a default that's no letter of the options the
+ * response holds after the edit, the letter where it's text; `default`,
+ * the default's letter left out of the options with no default given in
+ * its place. None where they can be.
  */
-export type OptionsFault = Readonly<{ fault: "none" | "shape" | "retired" | "reworded" | "default"; letter?: string }>;
+export type OptionsFault = Readonly<{
+  fault: "none" | "shape" | "retired" | "reworded" | "unoffered" | "default";
+  letter?: string;
+}>;
 
-export const optionsFault = (response: Response | undefined, given: unknown): OptionsFault | undefined => {
-  const options = isOptions(given) ? given : [];
+export const optionsFault = (response: Response | undefined, given: unknown, chosen?: unknown): OptionsFault | undefined => {
+  const options = given === undefined ? (response?.options ?? []) : isOptions(given) ? given : [];
+  const letters = options.map((option) => option.letter);
   const held = new Map((response?.options ?? []).map((option) => [option.letter, optionKey(option)] as const));
-  const retired = options.find((option) => (response?.retired ?? []).includes(option.letter))?.letter;
+  const retired = [...letters, ...(isString(chosen) ? [chosen] : [])].find((letter) => (response?.retired ?? []).includes(letter));
   const reworded = options.find((option) => (held.get(option.letter) ?? optionKey(option)) !== optionKey(option))?.letter;
-  const dropped = response?.default !== undefined && !options.some((option) => option.letter === response.default) ? response.default : undefined;
+  const unoffered = chosen !== undefined && !(isString(chosen) && letters.includes(chosen));
+  const dropped = chosen === undefined && response?.default !== undefined && !letters.includes(response.default) ? response.default : undefined;
 
   return response === undefined
     ? { fault: "none" }
-    : !isOptions(given)
+    : given !== undefined && !isOptions(given)
       ? { fault: "shape" }
       : retired !== undefined
         ? { fault: "retired", letter: retired }
         : reworded !== undefined
           ? { fault: "reworded", letter: reworded }
-          : dropped !== undefined
-            ? { fault: "default", letter: dropped }
-            : undefined;
+          : unoffered
+            ? { fault: "unoffered", ...(isString(chosen) ? { letter: chosen } : {}) }
+            : dropped !== undefined
+              ? { fault: "default", letter: dropped }
+              : undefined;
 };
 
 /**
- * A response with the options `given`, in their order, and each letter it
- * held that they leave out retired, after those retired before; none
+ * A response with the options `given`, in their order, or those it holds
+ * where none are given, each letter it held that they leave out retired,
+ * after those retired before, and the default `chosen` where given; none
  * where they can't be its options, as `optionsFault` says.
  */
-export const editedResponse = (response: Response | undefined, given: unknown): Response | undefined => {
-  const kept = isOptions(given) ? given.map((option) => option.letter) : [];
-  const retired = [...(response?.retired ?? []), ...(response?.options ?? []).map((option) => option.letter).filter((letter) => !kept.includes(letter))];
+export const editedResponse = (response: Response | undefined, given: unknown, chosen?: unknown): Response | undefined => {
+  const options = isOptions(given) ? given : (response?.options ?? []);
+  const kept = options.map((option) => option.letter);
+  const retired = [...(response?.retired ?? []), ...lettersOf(response).filter((letter) => !kept.includes(letter))];
 
-  return response === undefined || !isOptions(given) || optionsFault(response, given) !== undefined
+  return response === undefined || optionsFault(response, given, chosen) !== undefined
     ? undefined
-    : { ...response, options: given, ...(retired.length === 0 ? {} : { retired }) };
+    : {
+        ...response,
+        options,
+        ...(isString(chosen) ? { default: chosen } : {}),
+        ...(retired.length === 0 ? {} : { retired }),
+      };
 };
 
 /**
@@ -212,7 +230,8 @@ export const namedIds = (type: string, value: unknown): readonly number[] =>
  * Whether a value is an argument of `type`, its outcome apart, which the
  * model's outcomes hold or not, and its payload, whose shape its outcome
  * says: a target is one of the model's target types, of its form;
- * options, a response's; a status, text, which the fold reads by its
+ * options, a response's; a letter, text, which the `options` effect
+ * reads against the options; a status, text, which the fold reads by its
  * target's type.
  */
 export const isArg = (model: ItemShape, type: string, value: unknown): boolean =>

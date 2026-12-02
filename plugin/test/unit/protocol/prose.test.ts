@@ -167,6 +167,12 @@ describe("placeholderValues", () => {
     expect([renamed["item-tool.edits"], renamed["item-tool.supersedes"]]).toEqual(["`amend`", "`replaces`"]);
   });
 
+  test("names the argument an edit gives a question's default by, its letter, from the model with other names too", () => {
+    const renamed = placeholderValues({ ...SPEC, item: RENAMED_ITEM, "item-tool": { ...SPEC["item-tool"], actor: RENAMED_ACTOR } }, own);
+
+    expect([values["item-tool.default"], renamed["item-tool.default"]]).toEqual(["`default`", "`fallback`"]);
+  });
+
   test("reads the item tool's verbs, and those that create an item, from the model and the actor the spec gives", () => {
     const renamed = placeholderValues({ ...SPEC, item: RENAMED_ITEM, "item-tool": { ...SPEC["item-tool"], actor: RENAMED_ACTOR } }, own);
 

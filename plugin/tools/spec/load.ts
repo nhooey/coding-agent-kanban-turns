@@ -451,10 +451,11 @@ export const referenceProblems = (spec: SpecShape): readonly string[] => [
 /** The argument types a control on a question's answer gives the answer itself by, fixed. */
 const ANSWER_ARGS = ["payload", "words"] as const;
 
-/** The argument type a `close-with` closes with, the one a `link-to` or a `link-from` links each of, and the one the `options` effect gives the options of. */
+/** The argument type a `close-with` closes with, the one a `link-to` or a `link-from` links each of, and the ones the `options` effect gives the options and the default of. */
 const OUTCOME_ARG = "outcome";
 const ITEMS_ARG = "items";
 const OPTIONS_ARG = "options";
+const LETTER_ARG = "letter";
 
 /**
  * The fields the primitives read by name, with the type each must have:
@@ -1082,31 +1083,41 @@ const sessionEffectProblems = (name: string, event: EventRule): readonly string[
 /**
  * What's wrong with an event's `options` effect: no argument of the type
  * `options` to give the options by, or an event that creates its item,
- * whose raise gives its response whole.
+ * whose raise gives its response whole; and with an argument of the type
+ * `letter`, which only the `options` effect reads, as the response's
+ * default: one on an event without that effect, which nothing would read,
+ * and more than one, of which the effect reads the first given.
  */
-const optionsEffectProblems = (name: string, event: EventRule): readonly string[] =>
-  hasEffect(event, OPTIONS)
-    ? [
-        ...(Object.values(event.args ?? {}).includes(OPTIONS_ARG)
-          ? []
-          : [`the event ${name} has the options effect, yet takes no argument of the type options`]),
-        ...(creates(event) ? [`the event ${name} creates the item, yet has the options effect: a raise gives its response whole`] : []),
-      ]
-    : [];
+const optionsEffectProblems = (name: string, event: EventRule): readonly string[] => {
+  const letters = Object.entries(event.args ?? {}).flatMap(([arg, type]) => (type === LETTER_ARG ? [arg] : []));
+
+  return [
+    ...(hasEffect(event, OPTIONS)
+      ? [
+          ...(Object.values(event.args ?? {}).includes(OPTIONS_ARG)
+            ? []
+            : [`the event ${name} has the options effect, yet takes no argument of the type options`]),
+          ...(creates(event) ? [`the event ${name} creates the item, yet has the options effect: a raise gives its response whole`] : []),
+        ]
+      : letters.map((arg) => `the event ${name} takes ${arg}, a letter, yet has no options effect, which alone reads a letter, as the default`)),
+    ...(letters.length > 1 ? [`the event ${name} takes more than one letter, ${inWords(letters)}, where the options effect reads one default`] : []),
+  ];
+};
 
 /**
  * What's wrong with an event that must change its item, as `mustChange`
  * reads it: each argument it takes that none of the effects changing the
  * item where it's given reads, an optional `set` by the argument of its
- * field's name and `options` by its argument of the type `options`. Given
- * alone, such an argument would change nothing, though the tool's schema,
- * asking for one argument at least, would take it as a change.
+ * field's name and `options` by its arguments of the types `options` and
+ * `letter`. Given alone, such an argument would change nothing, though
+ * the tool's schema, asking for one argument at least, would take it as
+ * a change.
  */
 const mustChangeProblems = (name: string, event: EventRule): readonly string[] => {
   const read = [
     ...setFields(event, true),
     ...(hasEffect(event, OPTIONS)
-      ? Object.entries(event.args ?? {}).flatMap(([arg, type]) => (type === OPTIONS_ARG ? [arg] : []))
+      ? Object.entries(event.args ?? {}).flatMap(([arg, type]) => (type === OPTIONS_ARG || type === LETTER_ARG ? [arg] : []))
       : []),
   ];
 

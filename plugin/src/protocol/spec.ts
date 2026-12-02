@@ -542,7 +542,8 @@ export const SPEC = {
         "args": {
           "summary": "text",
           "body": "text",
-          "options": "options"
+          "options": "options",
+          "default": "letter"
         },
         "effects": [
           {

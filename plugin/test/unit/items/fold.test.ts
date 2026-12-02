@@ -1096,6 +1096,54 @@ describe("an edit of a question's options", () => {
   });
 });
 
+describe("an edit of a question's default", () => {
+  const FAST = { letter: "A", name: "Keep the fast loader" };
+  const SAFE = { letter: "B", name: "Keep the safe loader" };
+  const FASTER = { letter: "C", name: "Keep the fast loader, warmed" };
+  const editOf = (args: Readonly<Record<string, Json>>): Entry => event("edit", AGENT, { item: 1, in: SECOND, args });
+  const assumed = event("assume", AGENT, { item: 1, in: THIRD });
+
+  test("gives the default's words a new letter where the edit names it the default, the old letter retired, the rest of the item kept", () => {
+    const before = boardItems(folded([decision({}, true)]))[0];
+    const board = folded([decision({}, true), editOf({ options: [FASTER, SAFE], default: "C" })]);
+
+    expect(boardItems(board)[0]).toEqual({
+      ...before,
+      response: { picks: "one", options: [FASTER, SAFE], default: "C", retired: ["A"] },
+    });
+    expect(boardRefused(board)).toEqual([]);
+  });
+
+  test("moves the default among the options held where the edit gives it alone, and gives one to a response that had none", () => {
+    expect([
+      boardItems(folded([decision({}, true), editOf({ default: "B" })]))[0]?.response,
+      boardItems(folded([decision(), editOf({ default: "B" })]))[0]?.response,
+    ]).toEqual([
+      { picks: "one", options: [FAST, SAFE], default: "B" },
+      { picks: "one", options: [FAST, SAFE], default: "B" },
+    ]);
+  });
+
+  test("an assume after the edit answers with the default the edit gave", () => {
+    expect([
+      itemOf([decision({ owner: "user" }, true), editOf({ options: [FASTER, SAFE], default: "C" }), assumed], 1)?.resolution?.payload,
+      itemOf([decision({ owner: "user" }, true), editOf({ default: "B" }), assumed], 1)?.resolution?.payload,
+    ]).toEqual([{ letters: ["C"] }, { letters: ["B"] }]);
+  });
+
+  test("is refused, each as payload: the default's letter left out with no default given, a default no option after the edit has, a retired one, one on a task, and the default it already is", () => {
+    expect([
+      ...reasons([decision({}, true), editOf({ options: [FASTER, SAFE] })]),
+      ...reasons([decision({}, true), editOf({ options: [FASTER, SAFE], default: "A" })]),
+      ...reasons([decision({}, true), editOf({ default: "C" })]),
+      ...reasons([decision({}, true), editOf({ options: [FAST, FASTER] }), editOf({ default: "B" })]),
+      ...reasons([task(), editOf({ default: "A" })]),
+      ...reasons([decision({}, true), editOf({ default: "A" })]),
+      ...reasons([decision({}, true), editOf({ default: "" })]),
+    ]).toEqual(["payload", "payload", "payload", "payload", "payload", "payload", "payload"]);
+  });
+});
+
 describe("an event that must change its item, by its effects", () => {
   const ON_ITEM = { from: ["open", "active"], by: [{ role: "raiser", when: { actor: ["agent"] } }] };
   const model: ItemShape = {

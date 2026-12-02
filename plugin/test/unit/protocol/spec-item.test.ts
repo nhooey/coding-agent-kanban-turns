@@ -521,14 +521,25 @@ describe("the build step's item section", () => {
     ]);
   });
 
-  test("lets the raiser edit an item's words in place: an optional set of each, the options effect and the keep effect, as the fixture with other names does", () => {
+  test("lets the raiser edit an item's words in place: an optional set of each, the options effect with the options and a default's letter, and the keep effect, as the fixture with other names does", () => {
     expect(item.events.edit).toEqual({
       from: ["open", "active"],
       by: [{ role: "raiser", when: { actor: ["agent"] } }],
-      args: { summary: "text", body: "text", options: "options" },
+      args: { summary: "text", body: "text", options: "options", default: "letter" },
       effects: [{ set: "summary", optional: true }, { set: "body", optional: true }, "options", "keep"],
     });
     expect(problemsWith(RENAMED_ITEM, RENAMED_ACTOR)).toEqual([]);
+  });
+
+  test("refuses an argument of the type letter on an event without the options effect, which alone reads it, and more than one on an event", () => {
+    const { edit, note } = item.events;
+
+    expect(problemsWith({ ...item, events: { ...item.events, note: { ...note, args: { ...note.args, pick: "letter" } } } })).toEqual([
+      inSpec("the event note takes pick, a letter, yet has no options effect, which alone reads a letter, as the default"),
+    ]);
+    expect(problemsWith({ ...item, events: { ...item.events, edit: { ...edit, args: { ...edit.args, fallback: "letter" } } } })).toEqual([
+      inSpec("the event edit takes more than one letter, default and fallback, where the options effect reads one default"),
+    ]);
   });
 
   test("refuses the options effect on an event that takes no argument of the type options, and on one that creates the item", () => {

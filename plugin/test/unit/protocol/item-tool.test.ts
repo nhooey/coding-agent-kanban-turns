@@ -259,14 +259,16 @@ describe("itemToolSchema", () => {
       ["verb", "item", "args"],
     ]);
     expect(shapes.map((shape) => Object.keys(at(shape, "properties", "args", "properties") as object))).toEqual([
-      ["summary", "body", "options"],
-      ["summary", "body", "choices"],
+      ["summary", "body", "options", "default"],
+      ["summary", "body", "choices", "fallback"],
     ]);
     expect(shapes.map((shape) => [at(shape, "properties", "args", "minProperties"), at(shape, "properties", "args", "required")])).toEqual([
       [1, undefined],
       [1, undefined],
     ]);
     expect(at(shapes[1], "properties", "args", "properties", "choices")).toEqual(at(shapes[0], "properties", "args", "properties", "options"));
+    expect(at(shapes[1], "properties", "args", "properties", "fallback")).toEqual(at(shapes[0], "properties", "args", "properties", "default"));
+    expect(at(shapes[0], "properties", "args", "properties", "default", "type")).toBe("string");
   });
 
   test("types each argument a set sets by its field's schema, as a raise gives the field and the fold reads it", () => {
@@ -303,8 +305,10 @@ describe("itemToolSchema", () => {
         { verb: "edit", item: 1, args: { options: [{ letter: "", name: "Keep both" }] } },
         { verb: "edit", item: 1, args: { owner: "user" } },
         { verb: "edit", item: 1, args: { options: [{ letter: "C", name: "Keep both", note: "for now" }] } },
+        { verb: "edit", item: 1, args: { default: "B" } },
+        { verb: "edit", item: 1, args: { default: "" } },
       ].map((entry) => validate(entry)),
-    ).toEqual([true, true, false, false, false, false, false, false, false]);
+    ).toEqual([true, true, false, false, false, false, false, false, false, true, false]);
   });
 
   test("refuses an argument a verb doesn't take, and a key an option doesn't, as the fold does", () => {

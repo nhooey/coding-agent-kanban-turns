@@ -183,12 +183,34 @@ describe("itemToolAnswer", () => {
     );
 
     expect(answer.text.split("\n").filter((line) => line.startsWith("refused"))).toEqual([
-      "refused 1: edit #1 (not in the right shape: edit needs one of `summary`, `body` or `options`)",
+      "refused 1: edit #1 (not in the right shape: edit needs one of `summary`, `body`, `options` or `default`)",
       "refused 2: edit #1 (not in the right shape: it leaves #1 as it was)",
       "refused 3: edit #1 (not in the right shape: B names another option on #1, so other words take a letter #1 never had)",
       "refused 5: edit #1 (not in the right shape: B is retired on #1, where it named another option)",
-      "refused 6: edit #1 (not in the right shape: A is #1's default, which its options keep)",
+      "refused 6: edit #1 (not in the right shape: A is #1's default, so options that leave it out give `default` too, the letter of the default in its place)",
       "refused 7: edit #2 (not in the right shape: #2 has no options)",
+    ]);
+  });
+
+  test("says what was wrong with a default an edit gives: a letter none of the options has, or a retired one, and accepts one taking the default's place", () => {
+    const fast = { letter: "A", name: "Keep the fast loader" };
+    const both = { letter: "C", name: "Keep both loaders" };
+    const answer = itemToolAnswer(
+      viewOf(running([decision({}, true)])),
+      {
+        events: [
+          { verb: "edit", item: 1, args: { options: [fast, both] } },
+          { verb: "edit", item: 1, args: { default: "D" } },
+          { verb: "edit", item: 1, args: { default: "B" } },
+          { verb: "edit", item: 1, args: { options: [both], default: "C" } },
+        ],
+      },
+      { id: "toolu_1" },
+    );
+
+    expect(answer.text.split("\n").filter((line) => line.startsWith("refused"))).toEqual([
+      "refused 2: edit #1 (not in the right shape: `default` must be the letter of one of the options #1 holds after the edit, and D is none of them)",
+      "refused 3: edit #1 (not in the right shape: B is retired on #1, where it named another option)",
     ]);
   });
 

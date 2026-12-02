@@ -314,15 +314,23 @@ const linkedFrom = (worked: Worked, ids: readonly number[], rel: string, to: num
 
 /**
  * The `options` effect applied: the response given the options the
- * event's argument holds, each letter they leave out retired, where it
- * gives them; refused as `payload` where they can't be its options, as
- * `editedResponse` says, so no letter names two options.
+ * event's argument of the type `options` holds, each letter they leave
+ * out retired, and the default its argument of the type `letter` names,
+ * each where it gives it; refused as `payload` where they can't be its
+ * options and default, as `editedResponse` says, so no letter names two
+ * options and the default is always one of them.
  */
 const appliedOptions = (rule: EventRule, event: LEvent, worked: Worked): Worked | Reason => {
   const given = argOfType(rule, event, ARG.options);
-  const response = given === undefined ? undefined : editedResponse(worked.draft.response, given);
+  const chosen = argOfType(rule, event, ARG.letter);
+  const response =
+    given === undefined && chosen === undefined ? undefined : editedResponse(worked.draft.response, given, chosen);
 
-  return given === undefined ? worked : response === undefined ? "payload" : { ...worked, draft: { ...worked.draft, response } };
+  return given === undefined && chosen === undefined
+    ? worked
+    : response === undefined
+      ? "payload"
+      : { ...worked, draft: { ...worked.draft, response } };
 };
 
 /**

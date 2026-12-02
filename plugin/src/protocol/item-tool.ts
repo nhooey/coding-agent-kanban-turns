@@ -121,6 +121,13 @@ export const RESPONSE_SCHEMA: Schema = {
   additionalProperties: false,
 };
 
+/** An option's letter, which the `options` effect makes the response's default. */
+const LETTER_SCHEMA: Schema = {
+  ...TEXT_SCHEMA,
+  description:
+    "The letter of an option the item holds after the event, its default from then on; given where the options leave out the default's letter.",
+};
+
 /** Items, by their ids. */
 const ITEMS_SCHEMA: Schema = { type: "array", items: { type: "integer", minimum: 1 } };
 
@@ -150,7 +157,9 @@ const argSchema = (model: ItemShape, rule: EventRule, type: string): Schema =>
             ? linkSchema(model, true)
             : type === ARG.options
               ? OPTIONS_SCHEMA
-              : TEXT_SCHEMA;
+              : type === ARG.letter
+                ? LETTER_SCHEMA
+                : TEXT_SCHEMA;
 
 /** An item's field, by its type: a kind, a preset or a value of a list among the model's, an actor, a response, links, or text. */
 const fieldSchema = (model: ItemShape, type: string | readonly string[]): Schema =>
