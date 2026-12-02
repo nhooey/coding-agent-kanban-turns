@@ -1,0 +1,79 @@
+title: >-
+  An edit changes a question's words under its id: it gives a summary, and
+  options that take B away and add C, which retires B; the person's pick
+  of B, queued while the edit landed and sent after it, is refused as
+  edited, and the question stays open until the pick is made again, of C
+example: false
+turns:
+  - id: e1000001
+    prompt: Which loader?
+    events:
+      - verb: raise
+        by: agent:main
+        args:
+          preset: decision
+          summary: Which loader to keep
+          response:
+            picks: one
+            options: [{ letter: A, name: Fast }, { letter: B, name: Safe }]
+        evidence: call-1
+    replies:
+      - text: "\
+          The loader is yours to pick.\n"
+        lint: []
+        turn-end-lints: false
+  - id: e1000002
+    prompt: The safe one should keep a fallback.
+    events:
+      - verb: edit
+        by: agent:main
+        item: 1
+        args:
+          summary: Which loader to keep, the safe one with a fallback
+          options: [{ letter: A, name: Fast }, { letter: C, name: "Safe, with a fallback" }]
+        evidence: call-2
+    replies:
+      - text: "\
+          The safe loader keeps a fallback now, under C.\n"
+        lint: []
+        turn-end-lints: false
+  - id: e1000003
+    prompt: 1.B
+    replies:
+      - text: "\
+          B was edited since; the safe loader is C.\n"
+        lint: []
+        turn-end-lints: false
+  - id: e1000004
+    prompt: 1.C
+    replies:
+      - text: "\
+          The safe loader, with its fallback, it is.\n"
+        lint: []
+        turn-end-lints: false
+expect:
+  open: []
+  outstanding: []
+  counts: ""
+  items:
+    - id: 1
+      kind: question
+      preset: decision
+      summary: Which loader to keep, the safe one with a fallback
+      raised-by: agent:main
+      raised-in: e1000001
+      owner: user
+      state: closed
+      response:
+        picks: one
+        options: [{ letter: A, name: Fast }, { letter: C, name: "Safe, with a fallback" }]
+        retired: [B]
+      resolution:
+        outcome: answered
+        payload: { letters: [C] }
+        by: user
+        in: e1000004
+        evidence: e1000004
+      links: []
+  refused:
+    - { in: e1000003, verb: resolve, item: 1, reason: edited }

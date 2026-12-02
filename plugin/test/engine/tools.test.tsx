@@ -919,6 +919,44 @@ test("the item tool refuses an event the item model doesn't allow, says why, and
   expect(resultOf(answer).split("\n")).toEqual(["1 item, 1 refused", "○ ☐ #1 Rotate the key · agent", "refused 1: start #5 (no such item)"]);
 });
 
+test("the item tool edits an item's words, and gives its line with the same id", async ($, on) => {
+  engine(on);
+  await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i1", events: [RAISE] } as never);
+  const edited = resultOf(
+    await $.tool.call({
+      tool: ITEM_TOOL,
+      tool_use_id: "toolu_i2",
+      events: [{ verb: "edit", item: 1, args: { summary: "Rotate the signing key" } }],
+    } as never),
+  );
+
+  expect(edited).toBe("1 item\n○ ☐ #1 Rotate the signing key · agent");
+});
+
+test("the item tool refuses an edit that gives a letter the question has had to other words, and says which", async ($, on) => {
+  engine(on);
+  const loader = {
+    verb: "raise",
+    args: {
+      preset: "decision",
+      summary: "Which loader to keep",
+      response: { picks: "one", options: [{ letter: "A", name: "Fast" }, { letter: "B", name: "Safe" }] },
+    },
+  };
+  await $.tool.call({ tool: ITEM_TOOL, tool_use_id: "toolu_i1", events: [loader] } as never);
+  const answer = await $.tool.call({
+    tool: ITEM_TOOL,
+    tool_use_id: "toolu_i2",
+    events: [{ verb: "edit", item: 1, args: { options: [{ letter: "A", name: "Fast" }, { letter: "B", name: "Safe, with a fallback" }] } }],
+  } as never);
+
+  expect((answer as { deny?: unknown }).deny).toBeUndefined();
+  expect(resultOf(answer).split("\n")).toEqual([
+    "1 refused",
+    "refused 1: edit #1 (not in the right shape: B names another option on #1, so other words take a letter #1 never had)",
+  ]);
+});
+
 test("the item tool's calls answered at once each see the others', so no two raise one id", async ($, on) => {
   engine(on);
   const answers = await Promise.all(
