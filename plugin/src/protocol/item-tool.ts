@@ -16,7 +16,7 @@
 import { field, isObject } from "../json/fields.ts";
 import { escaped } from "../text/patterns.ts";
 import { inWords } from "../text/words.ts";
-import { ACTOR_SEPARATOR, FIELD, ITEM_TARGET, PICKS, creates, isSession, verbsFor } from "./item-model.ts";
+import { ACTOR_SEPARATOR, FIELD, ITEM_TARGET, PICKS, creates, isSession, mustChange, setFields, verbsFor } from "./item-model.ts";
 import { ARG, FIELD_TYPE, FOLD_SET, RAISED, fieldOfType, requiredArgs } from "./primitives.ts";
 import { SPEC } from "./spec.ts";
 import { isReport } from "./targets.ts";
@@ -79,32 +79,37 @@ const linkSchema = (model: ItemShape, removable: boolean): Schema => ({
   },
 });
 
+/** Text, a character at least. */
+const TEXT_SCHEMA: Schema = { type: "string", minLength: 1 };
+
+/** A response's options: one or more, each a letter and a name, and what the option says of itself. */
+const OPTIONS_SCHEMA: Schema = {
+  type: "array",
+  minItems: 1,
+  items: {
+    type: "object",
+    required: ["letter", "name"],
+    properties: {
+      letter: TEXT_SCHEMA,
+      name: TEXT_SCHEMA,
+      consequence: { type: "string" },
+      pros: { type: "array", items: { type: "string" } },
+      cons: { type: "array", items: { type: "string" } },
+    },
+  },
+  description: "The options in their order. A letter names one option for the item's whole life: other words take a letter the item never had.",
+};
+
 /** A question's response: how many options an answer picks, the options, and the one the raiser may assume. */
 export const RESPONSE_SCHEMA: Schema = {
   type: "object",
   required: ["picks", "options"],
   properties: {
     picks: { enum: Object.values(PICKS) },
-    options: {
-      type: "array",
-      items: {
-        type: "object",
-        required: ["letter", "name"],
-        properties: {
-          letter: { type: "string" },
-          name: { type: "string" },
-          consequence: { type: "string" },
-          pros: { type: "array", items: { type: "string" } },
-          cons: { type: "array", items: { type: "string" } },
-        },
-      },
-    },
+    options: OPTIONS_SCHEMA,
     default: { type: "string", description: "The letter of the option the raiser may assume." },
   },
 };
-
-/** Text. */
-const TEXT_SCHEMA: Schema = { type: "string" };
 
 /** Items, by their ids. */
 const ITEMS_SCHEMA: Schema = { type: "array", items: { type: "integer", minimum: 1 } };
@@ -133,7 +138,9 @@ const argSchema = (model: ItemShape, rule: EventRule, type: string): Schema =>
           ? ITEMS_SCHEMA
           : type === ARG.link
             ? linkSchema(model, true)
-            : TEXT_SCHEMA;
+            : type === ARG.options
+              ? OPTIONS_SCHEMA
+              : TEXT_SCHEMA;
 
 /** An item's field, by its type: a kind, a preset or a value of a list among the model's, an actor, a response, links, or text. */
 const fieldSchema = (model: ItemShape, type: string | readonly string[]): Schema =>
@@ -183,15 +190,32 @@ const givenSchema = (model: ItemShape, name: string, type: string | readonly str
   return needed === undefined ? fieldSchema(model, type) : { ...fieldSchema(model, type), description: needed };
 };
 
-/** A rule's arguments by name, those its effects need required, and, for one that creates an item, the item's fields beside them. */
-const argsSchema = (model: ItemShape, rule: EventRule): Schema => ({
-  type: "object",
-  ...(requiredArgs(rule).length === 0 ? {} : { required: requiredArgs(rule) }),
-  properties: {
-    ...(creates(rule) ? Object.fromEntries(givenFields(model).map(([name, type]) => [name, givenSchema(model, name, type)])) : {}),
-    ...Object.fromEntries(Object.entries(rule.args ?? {}).map(([name, type]) => [name, argSchema(model, rule, type)])),
-  },
-});
+/**
+ * A rule's arguments by name, those its effects need required, one at
+ * least where it must change its item, as one with an optional `set`
+ * must; each a `set` sets typed by its field's schema, as a raise gives
+ * the field, and each other by its type; and, for one that creates an
+ * item, the item's fields beside them.
+ */
+const argsSchema = (model: ItemShape, rule: EventRule): Schema => {
+  const sets = [...setFields(rule, false), ...setFields(rule, true)];
+
+  return {
+    type: "object",
+    ...(requiredArgs(rule).length === 0 ? {} : { required: requiredArgs(rule) }),
+    ...(mustChange(rule) ? { minProperties: 1 } : {}),
+    properties: {
+      ...(creates(rule) ? Object.fromEntries(givenFields(model).map(([name, type]) => [name, givenSchema(model, name, type)])) : {}),
+      ...Object.fromEntries(
+        Object.entries(rule.args ?? {}).map(([name, type]) => {
+          const set = sets.includes(name) ? model.fields[name] : undefined;
+
+          return [name, set === undefined ? argSchema(model, rule, type) : fieldSchema(model, set)];
+        }),
+      ),
+    },
+  };
+};
 
 /** Whether an event of the rule names the item it's about: one on an item that creates none and reports on no target. */
 const namesItem = (rule: EventRule): boolean => !creates(rule) && !isSession(rule) && !isReport(rule);
@@ -208,7 +232,7 @@ const verbSchema = (model: ItemShape, verb: string, rule: EventRule): Schema => 
   required: [
     EVENT_KEY.verb,
     ...(namesItem(rule) ? [EVENT_KEY.item] : []),
-    ...(requiredArgs(rule).length === 0 ? [] : [EVENT_KEY.args]),
+    ...(requiredArgs(rule).length === 0 && !mustChange(rule) ? [] : [EVENT_KEY.args]),
   ],
   properties: {
     [EVENT_KEY.verb]: { const: verb, description: verbDescription(verb, rule) },

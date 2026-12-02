@@ -42,23 +42,45 @@ export const isSameOptions = (one: Response | undefined, other: Response | undef
   JSON.stringify((one?.options ?? []).map(optionKey)) === JSON.stringify((other?.options ?? []).map(optionKey));
 
 /**
+ * Why options `given` can't be a response's, with the letter at fault,
+ * as a letter names one option, its letter and words, for the item's
+ * whole life: `none`, there's no response; `shape`, they're of another
+ * shape, none or a letter twice; `retired`, a letter the response
+ * retired; `reworded`, a letter it holds given other words; `default`,
+ * its default's letter left out. None where they can be.
+ */
+export type OptionsFault = Readonly<{ fault: "none" | "shape" | "retired" | "reworded" | "default"; letter?: string }>;
+
+export const optionsFault = (response: Response | undefined, given: unknown): OptionsFault | undefined => {
+  const options = isOptions(given) ? given : [];
+  const held = new Map((response?.options ?? []).map((option) => [option.letter, optionKey(option)] as const));
+  const retired = options.find((option) => (response?.retired ?? []).includes(option.letter))?.letter;
+  const reworded = options.find((option) => (held.get(option.letter) ?? optionKey(option)) !== optionKey(option))?.letter;
+  const dropped = response?.default !== undefined && !options.some((option) => option.letter === response.default) ? response.default : undefined;
+
+  return response === undefined
+    ? { fault: "none" }
+    : !isOptions(given)
+      ? { fault: "shape" }
+      : retired !== undefined
+        ? { fault: "retired", letter: retired }
+        : reworded !== undefined
+          ? { fault: "reworded", letter: reworded }
+          : dropped !== undefined
+            ? { fault: "default", letter: dropped }
+            : undefined;
+};
+
+/**
  * A response with the options `given`, in their order, and each letter it
  * held that they leave out retired, after those retired before; none
- * where they can't be its options, as a letter names one option, its
- * letter and words, for the item's whole life: for no response; for
- * options of another shape, none or a letter twice; for a letter it holds
- * given other words, or one it retired; and for its default's letter left
- * out.
+ * where they can't be its options, as `optionsFault` says.
  */
 export const editedResponse = (response: Response | undefined, given: unknown): Response | undefined => {
-  const held = new Map((response?.options ?? []).map((option) => [option.letter, optionKey(option)] as const));
   const kept = isOptions(given) ? given.map((option) => option.letter) : [];
-  const retired = [...(response?.retired ?? []), ...[...held.keys()].filter((letter) => !kept.includes(letter))];
+  const retired = [...(response?.retired ?? []), ...(response?.options ?? []).map((option) => option.letter).filter((letter) => !kept.includes(letter))];
 
-  return response === undefined ||
-    !isOptions(given) ||
-    given.some((option) => (response.retired ?? []).includes(option.letter) || (held.get(option.letter) ?? optionKey(option)) !== optionKey(option)) ||
-    (response.default !== undefined && !kept.includes(response.default))
+  return response === undefined || !isOptions(given) || optionsFault(response, given) !== undefined
     ? undefined
     : { ...response, options: given, ...(retired.length === 0 ? {} : { retired }) };
 };

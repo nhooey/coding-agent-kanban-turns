@@ -160,6 +160,13 @@ describe("placeholderValues", () => {
     expect(values["item-tool.raiser-closes"]).toBe("`withdraw`");
   });
 
+  test("names the verbs that edit an item's words in place, and the argument a created item supersedes another by, from the model with other names too", () => {
+    const renamed = placeholderValues({ ...SPEC, item: RENAMED_ITEM, "item-tool": { ...SPEC["item-tool"], actor: RENAMED_ACTOR } }, own);
+
+    expect([values["item-tool.edits"], values["item-tool.supersedes"]]).toEqual(["`edit`", "`supersedes`"]);
+    expect([renamed["item-tool.edits"], renamed["item-tool.supersedes"]]).toEqual(["`amend`", "`replaces`"]);
+  });
+
   test("reads the item tool's verbs, and those that create an item, from the model and the actor the spec gives", () => {
     const renamed = placeholderValues({ ...SPEC, item: RENAMED_ITEM, "item-tool": { ...SPEC["item-tool"], actor: RENAMED_ACTOR } }, own);
 

@@ -35,11 +35,13 @@
 // same board in its context, after a line saying why. Pure.
 
 import { AFTER_COMPACTION } from "../protocol/instructions.ts";
-import { CLOSED, OPEN, classOf, creates, roleOf, ruleOf, whenOf } from "../protocol/item-model.ts";
-import { requiredArgs } from "../protocol/primitives.ts";
+import { CLOSED, OPEN, argOfType, classOf, creates, mustChange, roleOf, ruleOf, whenOf } from "../protocol/item-model.ts";
+import { ARG, requiredArgs } from "../protocol/primitives.ts";
 import { EVENTS, EVENT_KEYS, ITEM_ACTOR, declaredBy, steppedOf } from "../protocol/item-tool.ts";
 import type { Declared, Stamp } from "../protocol/item-tool.ts";
-import { field, isObject, parsedJson } from "../json/fields.ts";
+import { field, isObject, parsedJson, sameJson } from "../json/fields.ts";
+import { editedResponse, optionsFault } from "../items/shapes.ts";
+import type { OptionsFault } from "../items/shapes.ts";
 import { inWords } from "../text/words.ts";
 import { acceptedCount, boardAccepted, boardItems, boardRefused, itemAt, refusedCount } from "../items/board.ts";
 import type { Accepted, Board, Context, Entry, Refusal } from "../items/board.ts";
@@ -193,13 +195,57 @@ const argumentFaults = (model: ItemShape, rule: EventRule, event: EventOf): read
   ];
 };
 
+/** Why options can't be an item's, in words, by the argument `name` they're given in, on the item `on`. */
+const optionsFaultWords = (fault: OptionsFault, name: string, on: string): string =>
+  fault.fault === "none"
+    ? `${on} has no options`
+    : fault.fault === "shape"
+      ? `\`${name}\` must be options, one or more, each with a letter and a name, each letter once`
+      : fault.fault === "retired"
+        ? `${fault.letter ?? ""} is retired on ${on}, where it named another option`
+        : fault.fault === "reworded"
+          ? `${fault.letter ?? ""} names another option on ${on}, so other words take a letter ${on} never had`
+          : `${fault.letter ?? ""} is ${on}'s default, which its options keep`;
+
+/**
+ * What's wrong with an event that must change its item, as one with an
+ * optional `set` must: it gives none of the arguments that would; the
+ * options it gives can't be the item's, as `optionsFault` says; or each
+ * argument it gives leaves the item as it was. None for any other event.
+ */
+const changeFaults = (model: ItemShape, rule: EventRule, event: EventOf, item: ItemOf<ItemShape> | undefined): readonly string[] => {
+  const args = event.args ?? {};
+  const changing = Object.keys(rule.args ?? {}).filter((name) => !requiredArgs(rule).includes(name));
+  const given = changing.filter((name) => args[name] !== undefined);
+  const options = argOfType(rule, ARG.options);
+  const fault = options === undefined || args[options] === undefined ? undefined : optionsFault(item?.response, args[options]);
+  const on = `${model["id-mark"]}${item?.id ?? event.item ?? ""}`;
+  const unchanged = given.every((name) =>
+    name === options ? sameJson(editedResponse(item?.response, args[name]), item?.response) : sameJson(args[name], field(item, name)),
+  );
+
+  return !mustChange(rule) || item === undefined
+    ? []
+    : given.length === 0
+      ? [`${event.verb} needs one of ${inWords(changing.map((name) => `\`${name}\``), "or")}`]
+      : fault !== undefined
+        ? [optionsFaultWords(fault, options ?? "", on)]
+        : unchanged
+          ? [`it leaves ${on} as it was`]
+          : [];
+};
+
+/** What's wrong with an event's arguments: their names, as `argumentFaults` says, or else the change it must make, as `changeFaults` says. */
+const payloadFaults = (model: ItemShape, rule: EventRule, event: EventOf, item: ItemOf<ItemShape> | undefined): readonly string[] =>
+  ((named) => (named.length > 0 ? named : changeFaults(model, rule, event, item)))(argumentFaults(model, rule, event));
+
 /**
  * What was wrong with an event the fold refused, as the spec says it, on
  * the board before it: for `state`, the item's state and the states the
  * verb fires from; for `condition`, the conditions it fires on; for
- * `payload`, the arguments; and the items the refusal names, a superseded
- * question's head or the item a link may not be added to. None where
- * there's nothing to say.
+ * `payload`, the arguments and the change an event must make; and the
+ * items the refusal names, a superseded question's head or the item a
+ * link may not be added to. None where there's nothing to say.
  */
 const refusalDetail = (model: ItemShape, board: Board<ItemShape>, event: EventOf, refusal: Refusal<ItemShape>): string | undefined => {
   const rule = ruleOf(model, event.verb);
@@ -214,7 +260,7 @@ const refusalDetail = (model: ItemShape, board: Board<ItemShape>, event: EventOf
         : refusal.reason === "condition"
           ? conditionsOf(rule)
           : refusal.reason === "payload"
-            ? argumentFaults(model, rule, event)
+            ? payloadFaults(model, rule, event, item)
             : []),
     ...(named.length === 0 ? [] : [inWords(named)]),
   ];

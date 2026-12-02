@@ -247,8 +247,62 @@ describe("itemToolSchema", () => {
     expect(at(args, "kind", "enum")).toEqual(["chore", "query", "alarm"]);
     expect(at(args, "template", "enum")).toEqual(["choice", "permit", "check"]);
     expect(Object.keys(args as object)).toEqual(expect.arrayContaining(["replaces", "unblocks"]));
-    expect(at(verbs["settle"], "properties", "args", "properties", "proof")).toEqual({ type: "string" });
+    expect(at(verbs["settle"], "properties", "args", "properties", "proof")).toEqual({ type: "string", minLength: 1 });
     expect(at(verbs["settle"], "properties", "item", "description")).toBe("The item's id, №12 as 12.");
+  });
+
+  test("holds an edit and its arguments, from the spec and from the model with other names, each optional and one at least given", () => {
+    const shapes = [byVerb(itemToolSchema(MODEL, "agent:main"))["edit"], byVerb(itemToolSchema(RENAMED, RENAMED_ACTOR))["amend"]];
+
+    expect(shapes.map((shape) => at(shape, "required"))).toEqual([
+      ["verb", "item", "args"],
+      ["verb", "item", "args"],
+    ]);
+    expect(shapes.map((shape) => Object.keys(at(shape, "properties", "args", "properties") as object))).toEqual([
+      ["summary", "body", "options"],
+      ["summary", "body", "choices"],
+    ]);
+    expect(shapes.map((shape) => [at(shape, "properties", "args", "minProperties"), at(shape, "properties", "args", "required")])).toEqual([
+      [1, undefined],
+      [1, undefined],
+    ]);
+    expect(at(shapes[1], "properties", "args", "properties", "choices")).toEqual(at(shapes[0], "properties", "args", "properties", "options"));
+  });
+
+  test("types each argument a set sets by its field's schema, as a raise gives the field, so an edit's are no looser than the fold", () => {
+    const verbs = byVerb(itemToolSchema(MODEL, "agent:main"));
+    const field = (name: string) => at(verbs["raise"], "properties", "args", "properties", name);
+    const listed = byVerb(
+      itemToolSchema(
+        {
+          ...MODEL,
+          events: {
+            ...MODEL.events,
+            edit: { from: ["open"], by: ["raiser"], args: { urgency: "text" }, effects: [{ set: "urgency", optional: true }, "keep"] },
+          },
+        },
+        "agent:main",
+      ),
+    );
+    const validate = strict().compile(verbs["edit"] as object);
+
+    expect([
+      at(verbs["edit"], "properties", "args", "properties", "summary"),
+      at(verbs["edit"], "properties", "args", "properties", "body"),
+      at(verbs["assign"], "properties", "args", "properties", "owner", "pattern"),
+    ]).toEqual([field("summary"), field("body"), at(field("owner"), "pattern")]);
+    expect(at(listed["edit"], "properties", "args", "properties", "urgency")).toEqual({ enum: ["now", "turn-end"] });
+    expect(
+      [
+        { verb: "edit", item: 1, args: { summary: "Run it on staging" } },
+        { verb: "edit", item: 1, args: { options: [{ letter: "C", name: "Keep both" }] } },
+        { verb: "edit", item: 1 },
+        { verb: "edit", item: 1, args: {} },
+        { verb: "edit", item: 1, args: { summary: "" } },
+        { verb: "edit", item: 1, args: { options: [] } },
+        { verb: "edit", item: 1, args: { options: [{ letter: "", name: "Keep both" }] } },
+      ].map((entry) => validate(entry)),
+    ).toEqual([true, true, false, false, false, false, false]);
   });
 
   test("compiles under a strict validator, each verb's shape with it", () => {
@@ -296,10 +350,13 @@ describe("the response and payload shapes", () => {
       { picks: "some", options: [{ letter: "A", name: "Disk" }] },
       { picks: "one" },
       { picks: "one", options: [{ letter: "A" }] },
+      { picks: "one", options: [] },
+      { picks: "one", options: [{ letter: "", name: "Disk" }] },
+      { picks: "one", options: [{ letter: "A", name: "" }] },
     ];
 
-    expect(responses.map((response) => validate(response))).toEqual([true, true, false, false, false]);
-    expect(responses.map(isResponse)).toEqual([true, true, false, false, false]);
+    expect(responses.map((response) => validate(response))).toEqual([true, true, false, false, false, false, false, false]);
+    expect(responses.map(isResponse)).toEqual([true, true, false, false, false, false, false, false]);
   });
 
   test("a payload takes an answer's letters and words, text, and an item's id, and refuses another value", () => {

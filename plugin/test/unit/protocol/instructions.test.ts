@@ -111,7 +111,7 @@ describe("the instructions on the item tool", () => {
     expect(instructionsFor("t", "o", "l", "the_item")).not.toContain(ITEM_TOOL_CALLED);
   });
 
-  test("teach a raise once and changes by id, the result's count line, the events the tool's actor may fire, a refusal, the watched link, the board, and a subagent's call and one while no turn runs", () => {
+  test("teach a raise once and changes by id, an edit against a raise again, the result's count line, the events the tool's actor may fire, a refusal, the watched link, the board, and a subagent's call and one while no turn runs", () => {
     [
       "Raise an item once, with a `raise` event",
       "The result opens on a line counting what the call did",
@@ -128,6 +128,10 @@ describe("the instructions on the item tool", () => {
       "a subagent's call is denied",
       "a call while no turn runs, as in a headless session, is denied too, and declares nothing",
       "a task list of the harness's holds none of the session's items",
+      "Correct an item's words with an `edit` event on its id",
+      "The item keeps its id, state, owner and links, so the reply and the person go on naming it by that id.",
+      "A letter names one option for the item's whole life: to change an option's words, give them a letter the item never had and leave the old one out, which retires it, and a pick of a retired letter is refused.",
+      "Raise an item again, with a `raise` event giving `supersedes`, only for another question or task, never for the same one in other words.",
     ].forEach((phrase) => expect(INSTRUCTIONS).toContain(phrase));
   });
 });

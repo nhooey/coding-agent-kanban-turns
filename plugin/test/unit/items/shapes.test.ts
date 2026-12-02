@@ -16,6 +16,7 @@ import {
   lettersOf,
   linkedItems,
   namedIds,
+  optionsFault,
 } from "../../../src/items/shapes.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import type { Response } from "../../../types/index.d.ts";
@@ -155,6 +156,41 @@ describe("editedResponse", () => {
       editedResponse({ ...RESPONSE, retired: ["C"] }, [KEEP, OTHER]),
       editedResponse(RESPONSE, [DROP]),
     ]).toEqual([undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
+  });
+});
+
+describe("optionsFault", () => {
+  const [KEEP, DROP] = RESPONSE.options;
+  const OTHER = { letter: "C", name: "Keep both" };
+
+  test("names why options can't be a response's, with the letter at fault, first that it has none, then their shape, a retired letter, a letter given other words and the default's left out", () => {
+    expect([
+      optionsFault(undefined, [KEEP]),
+      optionsFault(RESPONSE, [KEEP, KEEP]),
+      optionsFault({ ...RESPONSE, retired: ["C"] }, [KEEP, OTHER, { ...DROP, name: "Drop it all" }]),
+      optionsFault(RESPONSE, [KEEP, { ...DROP, name: "Drop it all" }]),
+      optionsFault(RESPONSE, [DROP, OTHER]),
+    ]).toEqual([
+      { fault: "none" },
+      { fault: "shape" },
+      { fault: "retired", letter: "C" },
+      { fault: "reworded", letter: "B" },
+      { fault: "default", letter: "A" },
+    ]);
+  });
+
+  test("names none for options editedResponse takes, and only for those", () => {
+    const cases: readonly (readonly [Response | undefined, unknown])[] = [
+      [RESPONSE, [DROP, KEEP]],
+      [RESPONSE, [KEEP, OTHER]],
+      [undefined, [KEEP]],
+      [RESPONSE, []],
+      [{ ...RESPONSE, retired: ["C"] }, [KEEP, OTHER]],
+    ];
+
+    expect(cases.map(([response, given]) => optionsFault(response, given) === undefined)).toEqual(
+      cases.map(([response, given]) => editedResponse(response, given) !== undefined),
+    );
   });
 });
 

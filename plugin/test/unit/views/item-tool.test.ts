@@ -33,7 +33,7 @@ import {
 import type { ItemToolView } from "../../../src/views/item-tool.ts";
 import type { DeclaredCall, EventOf, ItemShape, StatusRead, Turn } from "../../../types/index.d.ts";
 import { SETTINGS } from "../../fixtures/settings.ts";
-import { AGENT, TURNS, entryArb, event, eventArb, logArb, task, wildEventArb } from "../../fixtures/events.ts";
+import { AGENT, TURNS, decision, entryArb, event, eventArb, logArb, task, wildEventArb } from "../../fixtures/events.ts";
 import { turnOf } from "../../fixtures/turns.ts";
 import { assistant, human, stoppedFor, toolAnswer, toolCall } from "../../fixtures/records.ts";
 
@@ -150,6 +150,45 @@ describe("itemToolAnswer", () => {
       "2 refused",
       "refused 1: note #1 (not in the right shape: `text` isn't an argument of note; note needs `words`)",
       "refused 2: assume #1 (a condition is unmet: kind question, has-default; raiser: actor agent)",
+    ]);
+  });
+
+  test("an edit gives the item's line with its words as edited, under the same id", () => {
+    const answer = itemToolAnswer(
+      viewOf(running([task(AGENT)])),
+      { events: [{ verb: "edit", item: 1, args: { summary: "Run the migration on staging" } }] },
+      { id: "toolu_1" },
+    );
+
+    expect(answer.text.split("\n")).toEqual(["1 item", "○ ☐ #1 Run the migration on staging · agent"]);
+  });
+
+  test("says what was wrong with a refused edit: no words given, none changed, and options a letter can't name as given", () => {
+    const fast = { letter: "A", name: "Keep the fast loader" };
+    const both = { letter: "C", name: "Keep both loaders" };
+    const answer = itemToolAnswer(
+      viewOf(running([decision({}, true), task(AGENT)])),
+      {
+        events: [
+          { verb: "edit", item: 1, args: {} },
+          { verb: "edit", item: 1, args: { summary: "Which loader to keep" } },
+          { verb: "edit", item: 1, args: { options: [fast, { letter: "B", name: "Keep the small loader" }] } },
+          { verb: "edit", item: 1, args: { options: [fast, both] } },
+          { verb: "edit", item: 1, args: { options: [fast, both, { letter: "B", name: "Keep the safe loader" }] } },
+          { verb: "edit", item: 1, args: { options: [both] } },
+          { verb: "edit", item: 2, args: { options: [fast] } },
+        ],
+      },
+      { id: "toolu_1" },
+    );
+
+    expect(answer.text.split("\n").filter((line) => line.startsWith("refused"))).toEqual([
+      "refused 1: edit #1 (not in the right shape: edit needs one of `summary`, `body` or `options`)",
+      "refused 2: edit #1 (not in the right shape: it leaves #1 as it was)",
+      "refused 3: edit #1 (not in the right shape: B names another option on #1, so other words take a letter #1 never had)",
+      "refused 5: edit #1 (not in the right shape: B is retired on #1, where it named another option)",
+      "refused 6: edit #1 (not in the right shape: A is #1's default, which its options keep)",
+      "refused 7: edit #2 (not in the right shape: #2 has no options)",
     ]);
   });
 
