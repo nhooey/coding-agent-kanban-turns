@@ -160,6 +160,12 @@ export const RENAMED_ITEM = {
       args: { words: "words" },
       effects: ["keep", "note"],
     },
+    amend: {
+      from: ["todo", "doing", "waiting"],
+      by: [{ role: "raiser", when: { actor: ["bot"] } }],
+      args: { summary: "text", body: "text" },
+      effects: [{ set: "summary", optional: true }, { set: "body", optional: true }, "keep"],
+    },
     rethink: {
       scope: "session",
       to: "finished",

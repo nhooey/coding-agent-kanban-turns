@@ -502,6 +502,43 @@ describe("the build step's item section", () => {
     ).toEqual([inSpec("the event assign sets summary from an argument it doesn't take")]);
   });
 
+  test("refuses a set from an argument of another type than the field's, and an optional set on an event that creates the item", () => {
+    const { edit } = item.events;
+
+    expect(problemsWith({ ...item, events: { ...item.events, edit: { ...edit, args: { ...edit.args, body: "words" } } } })).toEqual([
+      inSpec("the event edit sets body from an argument of the type words, not the field's, text"),
+    ]);
+    expect(
+      problemsWith({
+        ...item,
+        events: {
+          ...item.events,
+          raise: { ...raise, args: { ...raise.args, body: "text" }, effects: [...raise.effects, { set: "body", optional: true }] },
+        },
+      }),
+    ).toEqual([
+      inSpec("the event raise creates the item, yet sets body optionally: the fields of an item it creates are its arguments already"),
+    ]);
+  });
+
+  test("lets the raiser edit an item's words in place: an optional set of each, beside the keep effect, as the fixture with other names does", () => {
+    expect(item.events.edit).toEqual({
+      from: ["open", "active"],
+      by: [{ role: "raiser", when: { actor: ["agent"] } }],
+      args: { summary: "text", body: "text" },
+      effects: [{ set: "summary", optional: true }, { set: "body", optional: true }, "keep"],
+    });
+    expect(problemsWith(RENAMED_ITEM, RENAMED_ACTOR)).toEqual([]);
+  });
+
+  test("the schema refuses an optional set that isn't true, and optional beside any effect but a set", () => {
+    const { edit } = item.events;
+    const withEffects = (effects: readonly unknown[]) => problemsWith({ ...item, events: { ...item.events, edit: { ...edit, effects } } });
+
+    expect(withEffects([{ set: "summary", optional: false }, "keep"])).not.toEqual([]);
+    expect(withEffects([{ unset: "summary", optional: true }, "keep"])).not.toEqual([]);
+  });
+
   test("refuses an unset of a field the item doesn't have", () => {
     expect(
       problemsWith({ ...item, events: { ...item.events, reopen: { ...item.events.reopen, effects: [{ unset: "verdict" }] } } }),

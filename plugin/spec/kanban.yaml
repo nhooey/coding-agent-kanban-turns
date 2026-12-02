@@ -174,8 +174,9 @@ lists:
 #       it cites, apart from the record the event is read from;
 #       `has-default`, the item's response has a default;
 #     args: the arguments it takes, each with its type: `outcome`,
-#       `payload`, `actor`, `items`, `link`, `words` or `evidence`, such as
-#       a command's output record or the actor's own check of the state;
+#       `payload`, `actor`, `items`, `link`, `words`, `text`, an item
+#       field's text, or `evidence`, such as a command's output record or
+#       the actor's own check of the state;
 #       `target`, a link target of a type `targets` defines, and `status`,
 #       one of its type's statuses. An event that gives a target and no
 #       item is about every item that links to the target by a relation
@@ -187,7 +188,11 @@ lists:
 #       as any closed item does, by the user's reopen;
 #     effects: what it does: `create` the item, from the item fields its
 #       arguments give by name over its preset's defaults; `set` a field from the
-#       argument of its name, or `unset` one; `link`, add or remove the
+#       argument of its name, of the field's type, which the event must
+#       give, or, `optional`, may leave out, the field kept as it was: an
+#       event with an optional `set` is refused where it leaves every
+#       field of its item as it was, so each one accepted is a change; or
+#       `unset` one; `link`, add or remove the
 #       link its argument names; `link-to`, give the item a `rel` link to
 #       each item an argument names; `link-from`, give each of them a
 #       `rel` link to the item; `close` with an outcome, or `close-with`
@@ -434,6 +439,14 @@ item:
       by: [{ role: raiser, when: { actor: [agent] } }]
       args: { words: words }
       effects: [keep, note]
+    edit:
+      from: [open, active]
+      by: [{ role: raiser, when: { actor: [agent] } }]
+      args: { summary: text, body: text }
+      effects:
+        - { set: summary, optional: true }
+        - { set: body, optional: true }
+        - keep
     reassess:
       scope: session
       to: closed

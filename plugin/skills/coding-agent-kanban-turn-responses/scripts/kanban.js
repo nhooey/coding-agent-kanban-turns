@@ -7206,6 +7206,37 @@ var SPEC = {
           "note"
         ]
       },
+      "edit": {
+        "from": [
+          "open",
+          "active"
+        ],
+        "by": [
+          {
+            "role": "raiser",
+            "when": {
+              "actor": [
+                "agent"
+              ]
+            }
+          }
+        ],
+        "args": {
+          "summary": "text",
+          "body": "text"
+        },
+        "effects": [
+          {
+            "set": "summary",
+            "optional": true
+          },
+          {
+            "set": "body",
+            "optional": true
+          },
+          "keep"
+        ]
+      },
       "reassess": {
         "scope": "session",
         "to": "closed",
@@ -8516,6 +8547,7 @@ var ARG = {
   items: "items",
   link: "link",
   words: "words",
+  text: "text",
   evidence: "evidence",
   target: TARGET_ARG,
   status: STATUS_ARG

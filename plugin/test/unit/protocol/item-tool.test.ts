@@ -68,6 +68,7 @@ describe("verbsFor", () => {
       "link",
       "note",
       "keep",
+      "edit",
     ]);
   });
 
@@ -85,6 +86,7 @@ describe("verbsFor", () => {
       "tie",
       "remark",
       "retain",
+      "amend",
     ]);
   });
 
@@ -108,6 +110,7 @@ describe("requiredArgs", () => {
       link: ["link"],
       note: ["words"],
       keep: [],
+      edit: [],
       reassess: [],
       observe: [],
       record: [],
@@ -132,10 +135,10 @@ describe("requiredArgs", () => {
 describe("itemToolDescription", () => {
   test("names the verbs the actor may fire, and those alone, the model's, in its order, and those that name no item, by the model's names", () => {
     expect(itemToolDescription(MODEL, ITEM_ACTOR)).toContain(
-      "as events in order: raise, start, pause, assign, resolve, assume, withdraw, reopen, link, note or keep, each naming the item by its id but raise, which names none.",
+      "as events in order: raise, start, pause, assign, resolve, assume, withdraw, reopen, link, note, keep or edit, each naming the item by its id but raise, which names none.",
     );
     expect(itemToolDescription(RENAMED, RENAMED_ACTOR)).toContain(
-      "as events in order: file, begin, hold, park, hand, settle, presume, retract, revive, tie, remark or retain, each naming the item by its id but file, which names none.",
+      "as events in order: file, begin, hold, park, hand, settle, presume, retract, revive, tie, remark, retain or amend, each naming the item by its id but file, which names none.",
     );
     expect(itemToolDescription(MODEL, "user")).toContain(
       "as events in order: raise, start, assign, resolve, withdraw, reopen, note or reassess, each naming the item by its id but raise and reassess, which name none.",

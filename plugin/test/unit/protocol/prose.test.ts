@@ -154,7 +154,7 @@ describe("placeholderValues", () => {
     expect(values["item.kinds.names"]).toBe("`task` or `question`");
     expect(values["item.presets.names"]).toBe("`decision` (a question), `approval` (a question) or `review` (a task)");
     expect(values["item-tool.verbs"]).toBe(
-      "`raise`, `start`, `pause`, `assign`, `resolve`, `assume`, `withdraw`, `reopen`, `link`, `note` and `keep`",
+      "`raise`, `start`, `pause`, `assign`, `resolve`, `assume`, `withdraw`, `reopen`, `link`, `note`, `keep` and `edit`",
     );
     expect(values["item-tool.creates"]).toBe("`raise`");
     expect(values["item-tool.raiser-closes"]).toBe("`withdraw`");
@@ -164,7 +164,7 @@ describe("placeholderValues", () => {
     const renamed = placeholderValues({ ...SPEC, item: RENAMED_ITEM, "item-tool": { ...SPEC["item-tool"], actor: RENAMED_ACTOR } }, own);
 
     expect(renamed["item-tool.verbs"]).toBe(
-      "`file`, `begin`, `hold`, `park`, `hand`, `settle`, `presume`, `retract`, `revive`, `tie`, `remark` and `retain`",
+      "`file`, `begin`, `hold`, `park`, `hand`, `settle`, `presume`, `retract`, `revive`, `tie`, `remark`, `retain` and `amend`",
     );
     expect(renamed["item-tool.creates"]).toBe("`file`");
     expect(renamed["item-tool.raiser-closes"]).toBe("`retract`");

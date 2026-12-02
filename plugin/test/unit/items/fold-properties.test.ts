@@ -727,7 +727,7 @@ describe("the fold's invariants", () => {
 
   for (const { name, model } of MODELS) {
     describe(`the random logs of ${name} item model reach every invariant's cases`, () => {
-      const logs = fc.sample(logArb(model), { numRuns: 500, seed: 3 });
+      const logs = fc.sample(logArb(model), { numRuns: 1000, seed: 3 });
       const boards = logs.map((log) => fold(model, log));
       const hasEffect = (verb: string, effect: string): boolean =>
         (model.events[verb]?.effects ?? []).some((each) => each === effect || Object.hasOwn(Object(each), effect));
@@ -888,7 +888,7 @@ describe("the fold's invariants", () => {
         // as a supersede, where it closed one: rarer than the other cases,
         // as the head must pick as it does from the same options, so it
         // takes a larger sample of its own.
-        const headed = fc.sample(fc.tuple(logArb(model), fc.nat()), { numRuns: 5000, seed: 3 }).flatMap(([log, n]) => {
+        const headed = fc.sample(fc.tuple(logArb(model), fc.nat()), { numRuns: 5000, seed: 4 }).flatMap(([log, n]) => {
           const closed = boardItems(fold(model, log)).filter((each) => each.response !== undefined && closingOutcomes.includes(each.resolution?.outcome ?? ""));
           const target = closed[n % Math.max(closed.length, 1)];
 

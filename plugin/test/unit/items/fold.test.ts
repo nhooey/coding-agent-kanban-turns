@@ -909,6 +909,80 @@ describe("a reassess", () => {
   test("withdraws nothing at another turn's end", () => {
     expect(boardItems(folded([...raised, ...during, { ended: THIRD, answered: true }]))[2]?.state).toBe("open");
   });
+
+  test("keeps an item edited in its turn open at the turn's end, by the edit's keep effect, and withdraws one left alone", () => {
+    const board = folded([
+      task(),
+      task(),
+      event("reassess", "user", { in: SECOND, evidence: "prompt:a0000002" }),
+      event("edit", AGENT, { item: 1, in: SECOND, args: { summary: "Run the migration on staging" } }),
+      { ended: SECOND, answered: true },
+    ]);
+
+    expect(boardItems(board).map((item) => [item.id, item.state, item.resolution?.outcome])).toEqual([
+      [1, "open", undefined],
+      [2, "closed", "withdrawn"],
+    ]);
+  });
+});
+
+describe("an edit", () => {
+  const OTHER = "agent:other";
+  const raisedWith = [
+    task(AGENT, { body: "Before the release.", links: [{ rel: "about", to: "github:o/r#1" }] }),
+    event("start", AGENT, { item: 1 }),
+  ];
+  const edited = (args: Readonly<Record<string, Json>>, by: string = AGENT) =>
+    folded([...raisedWith, event("edit", by, { item: 1, in: SECOND, args })]);
+
+  test("changes the summary, the body, or both, the item's id, state, owner, raiser and links kept", () => {
+    const before = boardItems(folded(raisedWith))[0];
+    const changes: readonly Readonly<Record<string, Json>>[] = [
+      { summary: "Run the migration on staging" },
+      { body: "After the release." },
+      { summary: "Run the migration on staging", body: "After the release." },
+    ];
+
+    expect(changes.map((args) => boardItems(edited(args))[0])).toEqual(changes.map((args) => ({ ...before, ...args })));
+    expect(changes.map((args) => boardRefused(edited(args)))).toEqual([[], [], []]);
+  });
+
+  test("names its item, and keeps no words as a note", () => {
+    const board = edited({ summary: "Run the migration on staging" });
+
+    expect(boardAccepted(board).at(-1)).toMatchObject({ item: 1, names: [1] });
+    expect(notesOf(MODEL, board, 1)).toEqual([]);
+  });
+
+  test("is refused, each by its rule: by an agent that didn't raise the item, by the person, on a closed item, giving nothing, and changing nothing", () => {
+    const closed = folded([...raisedWith, event("resolve", AGENT, { item: 1, args: { outcome: "done" } })]);
+    const refusedOn = (board: ReturnType<typeof folded>, edit: Entry): readonly string[] =>
+      boardRefused(step(MODEL, board, edit)).map((refusal) => refusal.reason);
+
+    expect([
+      ...refusedOn(folded(raisedWith), event("edit", OTHER, { item: 1, args: { summary: "Theirs" } })),
+      ...refusedOn(folded(raisedWith), event("edit", "user", { item: 1, args: { summary: "Mine" } })),
+      ...refusedOn(closed, event("edit", AGENT, { item: 1, args: { summary: "Too late" } })),
+      ...refusedOn(folded(raisedWith), event("edit", AGENT, { item: 1 })),
+      ...refusedOn(folded(raisedWith), event("edit", AGENT, { item: 1, args: {} })),
+      ...refusedOn(folded(raisedWith), event("edit", AGENT, { item: 1, args: { summary: "Run the migration", body: "Before the release." } })),
+      ...refusedOn(folded(raisedWith), event("edit", AGENT, { item: 1, args: { summary: "" } })),
+      ...refusedOn(folded(raisedWith), event("edit", AGENT, { item: 1, args: { owner: "user" } })),
+    ]).toEqual(["role", "role", "state", "payload", "payload", "payload", "payload", "payload"]);
+  });
+
+  test("is fired by an item's raiser alone, an agent, in the model with other names too", () => {
+    const filed = { verb: "file", by: "bot:main", in: FIRST, args: { kind: "chore", owner: "bot:main", summary: "Sweep" } };
+    const board = fold(RENAMED_ITEM, [
+      filed,
+      { verb: "amend", item: 1, by: "bot:main", in: FIRST, args: { body: "The whole floor." } },
+      { verb: "amend", item: 1, by: "bot:other", in: FIRST, args: { body: "Half of it." } },
+      { verb: "amend", item: 1, by: "bot:main", in: FIRST, args: { body: "The whole floor." } },
+    ] as readonly Entry<typeof RENAMED_ITEM>[]);
+
+    expect(boardItems(board)[0]).toMatchObject({ summary: "Sweep", body: "The whole floor.", state: "todo" });
+    expect(boardRefused(board).map((refusal) => refusal.reason)).toEqual(["role", "payload"]);
+  });
 });
 
 describe("project", () => {

@@ -524,6 +524,37 @@ export const SPEC = {
           "note"
         ]
       },
+      "edit": {
+        "from": [
+          "open",
+          "active"
+        ],
+        "by": [
+          {
+            "role": "raiser",
+            "when": {
+              "actor": [
+                "agent"
+              ]
+            }
+          }
+        ],
+        "args": {
+          "summary": "text",
+          "body": "text"
+        },
+        "effects": [
+          {
+            "set": "summary",
+            "optional": true
+          },
+          {
+            "set": "body",
+            "optional": true
+          },
+          "keep"
+        ]
+      },
       "reassess": {
         "scope": "session",
         "to": "closed",

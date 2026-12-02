@@ -395,11 +395,12 @@ export type Condition = Readonly<{
 /** Who may fire an event: a role, or a role and a condition. */
 export type RoleEntry = string | Readonly<{ role: string; when: Condition }>;
 
-/** What an event does: a primitive alone, or one with what it acts on. */
+/** What an event does: a primitive alone, or one with what it acts on; a `set` the event may leave its argument out of where `optional`. */
 export type Effect =
   | string
   | Readonly<{
       set?: string;
+      optional?: true;
       unset?: string;
       close?: string;
       "close-with"?: string;

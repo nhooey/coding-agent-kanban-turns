@@ -30,6 +30,7 @@ import {
   hasEffect,
   isSession,
   mayLink,
+  mustChange,
   ruleOf,
   someRole,
 } from "../protocol/item-model.ts";
@@ -370,9 +371,10 @@ const appliedClose = (
 
 /**
  * An effect that acts on something named applied: `set` a field from the
- * argument of its name, `unset` one, `link-to` the items an argument names,
- * `link-from` them, and `close` or `close-with` the item; or why it can't
- * be.
+ * argument of its name, or, `optional`, leave it as it is where the
+ * argument isn't given, `unset` one, `link-to` the items an argument
+ * names, `link-from` them, and `close` or `close-with` the item; or why it
+ * can't be.
  */
 const appliedNamed = (
   model: L,
@@ -388,9 +390,11 @@ const appliedNamed = (
   const ids = namedIds(ARG.items, args[effect["link-to"] ?? effect["link-from"] ?? ""]);
 
   return set !== undefined
-    ? value === undefined || !isFieldValue(model, model.fields[set] ?? "", value)
-      ? "payload"
-      : { ...worked, draft: { ...worked.draft, [set]: value } }
+    ? value === undefined && effect.optional === true
+      ? worked
+      : value === undefined || !isFieldValue(model, model.fields[set] ?? "", value)
+        ? "payload"
+        : { ...worked, draft: { ...worked.draft, [set]: value } }
     : effect.unset !== undefined
       ? { ...worked, draft: without(worked.draft, effect.unset) }
       : effect["link-to"] !== undefined && effect.rel !== undefined
@@ -607,7 +611,9 @@ const idsOf = (...lists: readonly (readonly number[])[]): readonly number[] =>
 
 /**
  * An event's effects worked on its draft, its state moved and held to its
- * category, the links it added checked and the items they close closed,
+ * category, the item it leaves changed where the event must change it, as
+ * one with an optional `set` must, else refused as `payload`, the links it
+ * added checked and the items they close closed,
  * the open items it could leave short of their preset's `requires` still
  * meeting it, no cycle through the links it added, to its item or to
  * others, and its item, as the event leaves it, breaking none of the
@@ -645,7 +651,9 @@ const concluded = (
     ? refusal(done)
     : item === undefined || closed === undefined
       ? refusal("state")
-      : isRefused(closed)
+      : !isNew && mustChange(rule) && sameJson(item, draft)
+        ? refusal("payload")
+        : isRefused(closed)
         ? closed
         : !keepsPresets(model, board, closed, item)
           ? refusal("payload")

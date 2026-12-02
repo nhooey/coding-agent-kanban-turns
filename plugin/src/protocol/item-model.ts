@@ -165,12 +165,25 @@ export const effectObjects = (event: EventRule): readonly Exclude<Effect, string
   (event.effects ?? []).flatMap((effect) => (typeof effect === "string" ? [] : [effect]));
 
 /** What an event's effects give `key`, in order. */
-export const effectValues = (event: EventRule, key: keyof Exclude<Effect, string>): readonly string[] =>
+export const effectValues = (event: EventRule, key: Exclude<keyof Exclude<Effect, string>, "optional">): readonly string[] =>
   effectObjects(event).flatMap((effect) => {
     const value = effect[key];
 
     return value === undefined ? [] : [value];
   });
+
+/** The fields an event's `set`s set, in order: those it must give the argument of, or, with `optional`, those it may leave out. */
+export const setFields = (event: EventRule, optional: boolean): readonly string[] =>
+  effectObjects(event).flatMap((effect) =>
+    effect.set === undefined || (effect.optional === true) !== optional ? [] : [effect.set],
+  );
+
+/**
+ * Whether an event must change its item: it has an optional `set`, so one
+ * that gives no argument, or gives each field the value it holds, would
+ * change nothing, and is refused.
+ */
+export const mustChange = (event: EventRule): boolean => setFields(event, true).length > 0;
 
 /** Whether an event has the effect `primitive`, one that acts on nothing named. */
 export const hasEffect = (event: EventRule, primitive: string): boolean =>

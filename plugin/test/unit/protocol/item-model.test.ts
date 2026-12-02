@@ -100,8 +100,8 @@ describe("eventOfWords", () => {
 });
 
 describe("movesState", () => {
-  test("holds for each event that moves the item to a state, and not for a note, a link or a kept item", () => {
-    expect(Object.entries(MODEL.events).flatMap(([verb, rule]) => (movesState(rule) ? [] : [verb]))).toEqual(["link", "note", "keep", "observe"]);
+  test("holds for each event that moves the item to a state, and not for a note, a link, a kept item or an edit", () => {
+    expect(Object.entries(MODEL.events).flatMap(([verb, rule]) => (movesState(rule) ? [] : [verb]))).toEqual(["link", "note", "keep", "edit", "observe"]);
   });
 });
 

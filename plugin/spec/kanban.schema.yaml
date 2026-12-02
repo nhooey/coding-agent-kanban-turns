@@ -173,6 +173,8 @@ definitions:
         required: [set]
         properties:
           set: { $ref: "#/definitions/item-name" }
+          # The event may leave the argument out, the field kept.
+          optional: { const: true }
       - type: object
         additionalProperties: false
         required: [unset]
@@ -254,7 +256,7 @@ definitions:
         type: object
         propertyNames: { $ref: "#/definitions/item-name" }
         additionalProperties:
-          enum: [outcome, payload, actor, items, link, words, evidence, target, status]
+          enum: [outcome, payload, actor, items, link, words, text, evidence, target, status]
       effects:
         type: array
         items: { $ref: "#/definitions/effect" }

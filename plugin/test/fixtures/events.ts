@@ -92,6 +92,8 @@ const argOf = (model: ItemShape, type: string): fc.Arbitrary<Json> =>
             ? linkArb(model)
             : type === "words"
               ? fc.constant("a word on it")
+              : type === "text"
+                ? fc.constantFrom("A thing to settle", "A thing to settle, reworded")
               : type === "target"
                 ? fc.constantFrom(...sampleTargets(model, true))
                 : type === "status"

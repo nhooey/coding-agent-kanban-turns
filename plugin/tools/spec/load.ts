@@ -953,8 +953,10 @@ const linkProblems = (
 
 /**
  * What's wrong with an event's effects: a field it sets or unsets that the
- * item doesn't have, or sets from an argument it doesn't take, or the
- * response or the links, which no `set` edits; a field the fold keeps
+ * item doesn't have, or sets from an argument it doesn't take, or of
+ * another type than the field's, where the field's type is one, or the
+ * response or the links, which no `set` edits; an optional `set` on an
+ * event that creates the item, whose arguments are its fields; a field the fold keeps
  * itself that it sets, but the owner, or unsets, but the resolution, since
  * the fold trusts each to hold what its own primitives gave it; an outcome
  * it closes with that the section doesn't define, or an argument it closes
@@ -973,6 +975,18 @@ const effectProblems = (item: ItemShape, name: string, event: EventRule): readon
             : []),
           ...(args[effect.set] === undefined
             ? [`the event ${name} sets ${effect.set} from an argument it doesn't take`]
+            : []),
+          ...(args[effect.set] === undefined ||
+          typeof item.fields[effect.set] !== "string" ||
+          item.fields[effect.set] === args[effect.set]
+            ? []
+            : [
+                `the event ${name} sets ${effect.set} from an argument of the type ${args[effect.set] ?? ""}, not the field's, ${String(item.fields[effect.set])}`,
+              ]),
+          ...(effect.optional === true && creates(event)
+            ? [
+                `the event ${name} creates the item, yet sets ${effect.set} optionally: the fields of an item it creates are its arguments already`,
+              ]
             : []),
           ...(item.fields[effect.set] === RESPONSE_TYPE
             ? [`the event ${name} sets ${effect.set}, a response, which no event edits: a changed question is a new item`]

@@ -3,14 +3,14 @@
 // outcome's payload are given as. The spec names everything else; these
 // names are the ones the code reads the spec's sections by.
 
-import { LINK, NOTE, effectValues } from "./item-model.ts";
+import { LINK, NOTE, effectValues, setFields } from "./item-model.ts";
 import { STATUS_ARG, TARGET_ARG } from "./targets.ts";
 import type { EventRule, ItemShape } from "../../types/index.d.ts";
 
 /**
  * The argument types: what an outcome, a payload, an actor, some items, a
- * link, words and evidence are given as, and a link target that's no item
- * and its status, which an observation reports.
+ * link, words, an item field's text and evidence are given as, and a link
+ * target that's no item and its status, which an observation reports.
  */
 export const ARG = {
   outcome: "outcome",
@@ -19,6 +19,7 @@ export const ARG = {
   items: "items",
   link: "link",
   words: "words",
+  text: "text",
   evidence: "evidence",
   target: TARGET_ARG,
   status: STATUS_ARG,
@@ -52,16 +53,16 @@ export const ARG_BORNE: Readonly<Record<string, string>> = { [NOTE]: ARG.words, 
 
 /**
  * The arguments an event of the rule must give, by name, read from its
- * effects: the one a `set` sets, the one a `close-with` closes the item
- * with, and, where every effect acts only through an argument, as a
- * `note` or a `link` alone does, each argument they act through; the fold
- * refuses an event without them as `payload`.
+ * effects: the one a `set` sets, but an optional one, the one a
+ * `close-with` closes the item with, and, where every effect acts only
+ * through an argument, as a `note` or a `link` alone does, each argument
+ * they act through; the fold refuses an event without them as `payload`.
  */
 export const requiredArgs = (rule: EventRule): readonly string[] => {
   const effects = rule.effects ?? [];
   const borne = effects.every((effect) => typeof effect === "string" && ARG_BORNE[effect] !== undefined);
   const named = [
-    ...effectValues(rule, "set"),
+    ...setFields(rule, false),
     ...effectValues(rule, "close-with"),
     ...(effects.length > 0 && borne
       ? Object.entries(rule.args ?? {}).flatMap(([name, type]) =>
