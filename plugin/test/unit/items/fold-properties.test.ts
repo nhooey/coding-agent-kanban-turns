@@ -180,6 +180,52 @@ const REPORTED_ON_TWO: readonly Readonly<{ name: string; model: ItemShape; log: 
   },
 ];
 
+/** An item linked to a target by the relation it unblocks through, closed, then a report on the target that names no item: none watches it. */
+const CLOSED_THEN_REPORTED: readonly Readonly<{ name: string; model: ItemShape; log: readonly EventOf<ItemShape>[] }>[] = [
+  {
+    name: "the spec's",
+    model: SPEC.item,
+    log: [
+      SPEC_BLOCKED,
+      { verb: "withdraw", by: "agent:main", in: "a0000001", item: 1 },
+      { verb: "observe", by: "external:claude-code", in: "a0000001", args: { target: "shell:b3f1", status: "completed" }, evidence: "record-1" },
+    ] as unknown as readonly EventOf<ItemShape>[],
+  },
+  {
+    name: "the fixture's, with other names",
+    model: RENAMED_ITEM,
+    log: [
+      RENAMED_BLOCKED,
+      { verb: "retract", by: "bot:main", in: "a0000001", item: 1 },
+      { verb: "spot", by: "outsider:shell", in: "a0000001", args: { aim: "job:b3f1", reading: "finished" }, evidence: "record-1" },
+    ] as unknown as readonly EventOf<ItemShape>[],
+  },
+];
+
+/** An item a watch rule resolved, opened again by the person, then noted: the note adds no link and reports on no target. */
+const RESOLVED_REOPENED_NOTED: readonly Readonly<{ name: string; model: ItemShape; log: readonly EventOf<ItemShape>[] }>[] = [
+  {
+    name: "the spec's",
+    model: SPEC.item,
+    log: [
+      REPORTED_THEN_LINKED[0]?.log[1],
+      { verb: "observe", by: "external:gh", in: "a0000001", args: { target: "github:o/r#1", status: "merged" } },
+      { verb: "reopen", by: "user", in: "a0000001", item: 1 },
+      { verb: "note", by: "user", in: "a0000001", item: 1, args: { words: "Still to read" } },
+    ] as unknown as readonly EventOf<ItemShape>[],
+  },
+  {
+    name: "the fixture's, with other names",
+    model: RENAMED_ITEM,
+    log: [
+      REPORTED_THEN_LINKED[1]?.log[1],
+      { verb: "spot", by: "outsider:other", in: "a0000001", args: { aim: "ticket:o/r#1", reading: "landed" } },
+      { verb: "revive", by: "human", in: "a0000001", item: 1 },
+      { verb: "remark", by: "human", in: "a0000001", item: 1, args: { words: "Still to read" } },
+    ] as unknown as readonly EventOf<ItemShape>[],
+  },
+];
+
 describe("the fold on input of any shape", () => {
   for (const { name, model } of MODELS) {
     test(`never throws, over ${name} item model, whatever a log's events name, and judges each as the fold's verdicts must`, () => {
@@ -203,6 +249,23 @@ describe("the fold on input of any shape", () => {
     test(`judges a report that names no item once on each item watching its target, over ${name} item model`, () => {
       expect(boardAccepted(fold(model, log)).slice(2).map((accepted) => accepted.item)).toEqual([1, 2]);
       expect(verdictFaults(model, log)).toEqual([]);
+    });
+  }
+
+  for (const { name, model, log } of CLOSED_THEN_REPORTED) {
+    test(`judges a report that names no item once, naming none, where the item linked to its target is closed, over ${name} item model`, () => {
+      expect(verdictFaults(model, log)).toEqual([]);
+      expect(boardAccepted(fold(model, log)).map((accepted) => accepted.item)).toStrictEqual([1, 1, undefined]);
+    });
+  }
+
+  for (const { name, model, log } of RESOLVED_REOPENED_NOTED) {
+    test(`resolves an item by its watch rule once, leaving it open once the person reopens it and notes it, over ${name} item model`, () => {
+      const board = fold(model, log);
+
+      expect(verdictFaults(model, log)).toEqual([]);
+      expect(acceptedCount(board)).toBe(log.length + 1);
+      expect(itemAt(board, 1)?.resolution).toBeUndefined();
     });
   }
 });
