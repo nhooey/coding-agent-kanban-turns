@@ -29,6 +29,7 @@ import {
   whenOf,
 } from "./item-model.ts";
 import { firstLetters } from "./kinds.ts";
+import type { Letters } from "./kinds.ts";
 
 /** The argument type an event closes an item with an outcome by, and the one it gives an answer's payload by. */
 const OUTCOME_ARG = "outcome";
@@ -415,9 +416,6 @@ export type Answered = Readonly<{
   at?: string;
   evidence?: string;
 }>;
-
-/** The range an option's letter is in, as the reference grammar's `letters` give it: its first and its last. */
-export type Letters = Readonly<{ first: string; last: string }>;
 
 /**
  * The event that records an answered question, by the model's rule: the

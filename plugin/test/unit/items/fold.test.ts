@@ -1144,6 +1144,55 @@ describe("an edit of a question's default", () => {
   });
 });
 
+describe("an option's letter, one of the reference grammar's alone", () => {
+  const FAST = { letter: "A", name: "Keep the fast loader" };
+  const SAFE = { letter: "B", name: "Keep the safe loader" };
+  const editOf = (args: Readonly<Record<string, Json>>): Entry => event("edit", AGENT, { item: 1, in: SECOND, args });
+
+  test("a raise whose options or default name another letter, a small one, two or a digit, is refused as payload, and one of the grammar's letters, the last among them, is accepted", () => {
+    const raisedWith = (options: readonly Json[], more: Readonly<Record<string, Json>> = {}) =>
+      reasons([decision({ response: { picks: "one", options: [...options], ...more } })]);
+
+    expect([
+      raisedWith([FAST, { ...SAFE, letter: "b" }]),
+      raisedWith([{ ...FAST, letter: "a" }, SAFE], { default: "a" }),
+      raisedWith([FAST, { ...SAFE, letter: "BB" }]),
+      raisedWith([FAST, { ...SAFE, letter: "2" }]),
+      raisedWith([FAST, { ...SAFE, letter: "Z" }]),
+    ]).toEqual([["payload"], ["payload"], ["payload"], ["payload"], []]);
+  });
+
+  test("an edit whose options or default name another letter is refused as payload, and the item is left as it was", () => {
+    const before = boardItems(folded([decision({}, true)]))[0];
+    const edits: readonly Readonly<Record<string, Json>>[] = [
+      { options: [FAST, SAFE, { letter: "c", name: "Keep both" }] },
+      { options: [SAFE, { letter: "b", name: "Keep it fast" }], default: "b" },
+      { default: "b" },
+    ];
+
+    expect(edits.map((args) => reasons([decision({}, true), editOf(args)]))).toEqual([["payload"], ["payload"], ["payload"]]);
+    expect(edits.map((args) => boardItems(folded([decision({}, true), editOf(args)]))[0])).toEqual([before, before, before]);
+  });
+
+  test("in the model with other names, a filing and an amend whose choices name a small letter are each refused as payload", () => {
+    const yes = { letter: "A", name: "Yes" };
+    const filed = (options: readonly Json[]): Entry<typeof RENAMED_ITEM> => ({
+      verb: "file",
+      by: "bot:main",
+      in: FIRST,
+      args: { template: "choice", summary: "Ship it?", response: { picks: "one", options: [...options] } },
+    });
+    const amended: Entry<typeof RENAMED_ITEM> = { verb: "amend", item: 1, by: "bot:main", in: FIRST, args: { choices: [yes, { letter: "b", name: "Later" }] } };
+    const refusedIn = (log: readonly Entry<typeof RENAMED_ITEM>[]) => boardRefused(fold(RENAMED_ITEM, log)).map((refusal) => refusal.reason);
+
+    expect([
+      refusedIn([filed([yes, { letter: "b", name: "No" }])]),
+      refusedIn([filed([yes, { letter: "B", name: "No" }]), amended]),
+      refusedIn([filed([yes, { letter: "B", name: "No" }])]),
+    ]).toEqual([["payload"], ["payload"], []]);
+  });
+});
+
 describe("an event that must change its item, by its effects", () => {
   const ON_ITEM = { from: ["open", "active"], by: [{ role: "raiser", when: { actor: ["agent"] } }] };
   const model: ItemShape = {

@@ -31,6 +31,16 @@ export const firstLetters = (
     String.fromCharCode(first.charCodeAt(0) + n),
   );
 
+/** The range an option's letter is in, as the reference grammar's `letters` give it: its first and its last. */
+export type Letters = Readonly<{ first: string; last: string }>;
+
+/** Whether a value is one letter of `letters`, its first, its last or one between. */
+export const isLetterIn = (letters: Letters, value: unknown): value is string =>
+  typeof value === "string" && value.length === 1 && value >= letters.first && value <= letters.last;
+
+/** The letters of `letters` in words: `A to Z`. */
+export const letterRangeInWords = (letters: Letters): string => `${letters.first} to ${letters.last}`;
+
 /** The first few letters an option takes, from `first`, in words, each one `mark`ed: `A, B, C`. */
 export const lettersInWords = (
   first: string,

@@ -8622,6 +8622,10 @@ var INPUT_IN_WORDS = {
   "item-tool.item-key": EVENT_KEY.item
 };
 var TEXT_SCHEMA = { type: "string", minLength: 1 };
+var OPTION_LETTER_SCHEMA = {
+  type: "string",
+  pattern: `^[${escaped(SPEC.reference.letters.first)}-${escaped(SPEC.reference.letters.last)}]$`
+};
 var OPTIONS_SCHEMA = {
   type: "array",
   minItems: 1,
@@ -8629,7 +8633,7 @@ var OPTIONS_SCHEMA = {
     type: "object",
     required: ["letter", "name"],
     properties: {
-      letter: TEXT_SCHEMA,
+      letter: OPTION_LETTER_SCHEMA,
       name: TEXT_SCHEMA,
       consequence: { type: "string" },
       pros: { type: "array", items: { type: "string" } },
@@ -8645,12 +8649,12 @@ var RESPONSE_SCHEMA = {
   properties: {
     picks: { enum: Object.values(PICKS) },
     options: OPTIONS_SCHEMA,
-    default: { type: "string", description: "The letter of the option the raiser may assume." }
+    default: { ...OPTION_LETTER_SCHEMA, description: "The letter of the option the raiser may assume." }
   },
   additionalProperties: false
 };
 var LETTER_SCHEMA = {
-  ...TEXT_SCHEMA,
+  ...OPTION_LETTER_SCHEMA,
   description: "The letter of an option the item holds after the event, its default from then on; given where the options leave out the default's letter."
 };
 var faultOf = (entry) => {

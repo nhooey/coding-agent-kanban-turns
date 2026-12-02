@@ -35,12 +35,13 @@
 // same board in its context, after a line saying why. Pure.
 
 import { AFTER_COMPACTION } from "../protocol/instructions.ts";
-import { CLOSED, OPEN, argOfType, classOf, creates, mustChange, roleOf, ruleOf, whenOf } from "../protocol/item-model.ts";
-import { ARG, requiredArgs } from "../protocol/primitives.ts";
+import { CLOSED, OPEN, argOfType, classOf, creates, isResponse, mustChange, roleOf, ruleOf, whenOf } from "../protocol/item-model.ts";
+import { letterRangeInWords } from "../protocol/kinds.ts";
+import { ARG, FIELD_TYPE, requiredArgs } from "../protocol/primitives.ts";
 import { EVENTS, EVENT_KEYS, ITEM_ACTOR, declaredBy, steppedOf } from "../protocol/item-tool.ts";
 import type { Declared, Stamp } from "../protocol/item-tool.ts";
 import { field, isObject, parsedJson, sameJson } from "../json/fields.ts";
-import { editedResponse, isSameResponse, optionsFault } from "../items/shapes.ts";
+import { OPTION_LETTERS, editedResponse, isSameResponse, lettersOf, optionsFault, strayLetter } from "../items/shapes.ts";
 import type { OptionsFault } from "../items/shapes.ts";
 import { inWords } from "../text/words.ts";
 import { acceptedCount, boardAccepted, boardItems, boardRefused, itemAt, refusedCount } from "../items/board.ts";
@@ -195,6 +196,10 @@ const argumentFaults = (model: ItemShape, rule: EventRule, event: EventOf): read
   ];
 };
 
+/** Why a letter can't be an option's, in words: it isn't one of the reference grammar's, the letters an option takes. */
+const strayWords = (letter: string): string =>
+  `${letter} is no option's letter: an option takes one capital letter, ${letterRangeInWords(OPTION_LETTERS)}`;
+
 /**
  * Why options and a default can't be an item's, in words, by the
  * arguments they're given in, `options` and `letter`, where the rule
@@ -205,15 +210,32 @@ const optionsFaultWords = (fault: OptionsFault, names: Readonly<{ options: strin
     ? `${on} has no options`
     : fault.fault === "shape"
       ? `\`${names.options}\` must be options, one or more, each with a letter and a name, each letter once`
-      : fault.fault === "retired"
-        ? `${fault.letter ?? ""} is retired on ${on}, where it named another option`
-        : fault.fault === "reworded"
-          ? `${fault.letter ?? ""} names another option on ${on}, so other words take a letter ${on} never had`
-          : fault.fault === "unoffered"
-            ? `\`${names.letter ?? ""}\` must be the letter of one of the options ${on} holds after the edit${fault.letter === undefined ? "" : `, and ${fault.letter} is none of them`}`
-            : names.letter === undefined
-              ? `${fault.letter ?? ""} is ${on}'s default, which its options keep`
-              : `${fault.letter ?? ""} is ${on}'s default, so options that leave it out give \`${names.letter}\` too, the letter of the default in its place`;
+      : fault.fault === "stray"
+        ? strayWords(fault.letter ?? "")
+        : fault.fault === "retired"
+          ? `${fault.letter ?? ""} is retired on ${on}, where it named another option`
+          : fault.fault === "reworded"
+            ? `${fault.letter ?? ""} names another option on ${on}, so other words take a letter ${on} never had`
+            : fault.fault === "unoffered"
+              ? `\`${names.letter ?? ""}\` must be the letter of one of the options ${on} holds after the edit${fault.letter === undefined ? "" : `, and ${fault.letter} is none of them`}`
+              : names.letter === undefined
+                ? `${fault.letter ?? ""} is ${on}'s default, which its options keep`
+                : `${fault.letter ?? ""} is ${on}'s default, so options that leave it out give \`${names.letter}\` too, the letter of the default in its place`;
+
+/**
+ * What's wrong with the responses a creating event gives: each, of a
+ * field of the type `response`, whose options are a response's but name
+ * a letter that isn't one of the reference grammar's. None for any other
+ * event.
+ */
+const responseFaults = (model: ItemShape, rule: EventRule, event: EventOf): readonly string[] =>
+  creates(rule)
+    ? Object.entries(event.args ?? {}).flatMap(([name, value]) => {
+        const stray = model.fields[name] === FIELD_TYPE.response && isResponse(value) ? strayLetter(lettersOf(value)) : undefined;
+
+        return stray === undefined ? [] : [strayWords(stray)];
+      })
+    : [];
 
 /**
  * What's wrong with an event that must change its item, as `mustChange`
@@ -247,9 +269,15 @@ const changeFaults = (model: ItemShape, rule: EventRule, event: EventOf, item: I
           : [];
 };
 
-/** What's wrong with an event's arguments: their names, as `argumentFaults` says, or else the change it must make, as `changeFaults` says. */
+/**
+ * What's wrong with an event's arguments: their names, as
+ * `argumentFaults` says, or else a raise's responses, as `responseFaults`
+ * says, and the change it must make, as `changeFaults` says.
+ */
 const payloadFaults = (model: ItemShape, rule: EventRule, event: EventOf, item: ItemOf<ItemShape> | undefined): readonly string[] =>
-  ((named) => (named.length > 0 ? named : changeFaults(model, rule, event, item)))(argumentFaults(model, rule, event));
+  ((named) => (named.length > 0 ? named : [...responseFaults(model, rule, event), ...changeFaults(model, rule, event, item)]))(
+    argumentFaults(model, rule, event),
+  );
 
 /**
  * What was wrong with an event the fold refused, as the spec says it, on

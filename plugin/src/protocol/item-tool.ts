@@ -82,6 +82,12 @@ const linkSchema = (model: ItemShape, removable: boolean): Schema => ({
 /** Text, a character at least. */
 const TEXT_SCHEMA: Schema = { type: "string", minLength: 1 };
 
+/** One of the letters an option takes, the reference grammar's, `A` to `Z`, so an answer's `1.B` can name it. */
+const OPTION_LETTER_SCHEMA: Schema = {
+  type: "string",
+  pattern: `^[${escaped(SPEC.reference.letters.first)}-${escaped(SPEC.reference.letters.last)}]$`,
+};
+
 /**
  * A response's options: one or more, each a letter and a name, and what
  * the option says of itself, and nothing else. A letter given twice is
@@ -94,7 +100,7 @@ const OPTIONS_SCHEMA: Schema = {
     type: "object",
     required: ["letter", "name"],
     properties: {
-      letter: TEXT_SCHEMA,
+      letter: OPTION_LETTER_SCHEMA,
       name: TEXT_SCHEMA,
       consequence: { type: "string" },
       pros: { type: "array", items: { type: "string" } },
@@ -116,14 +122,14 @@ export const RESPONSE_SCHEMA: Schema = {
   properties: {
     picks: { enum: Object.values(PICKS) },
     options: OPTIONS_SCHEMA,
-    default: { type: "string", description: "The letter of the option the raiser may assume." },
+    default: { ...OPTION_LETTER_SCHEMA, description: "The letter of the option the raiser may assume." },
   },
   additionalProperties: false,
 };
 
 /** An option's letter, which the `options` effect makes the response's default. */
 const LETTER_SCHEMA: Schema = {
-  ...TEXT_SCHEMA,
+  ...OPTION_LETTER_SCHEMA,
   description:
     "The letter of an option the item holds after the event, its default from then on; given where the options leave out the default's letter.",
 };

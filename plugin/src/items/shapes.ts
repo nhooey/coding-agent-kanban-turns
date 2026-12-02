@@ -6,8 +6,10 @@
 import { isObject } from "../json/fields.ts";
 import { ITEM_TARGET, PICKS, isOptions, isResponse } from "../protocol/item-model.ts";
 import type { AnswerReading } from "../protocol/item-model.ts";
+import { isLetterIn } from "../protocol/kinds.ts";
 import { answerOfWords } from "../protocol/picks.ts";
 import { ARG, FIELD_TYPE, PAYLOAD } from "../protocol/primitives.ts";
+import { SPEC } from "../protocol/spec.ts";
 import { targetType } from "../protocol/targets.ts";
 import type { Answer, ItemShape, Json, Response } from "../../types/index.d.ts";
 import { isActor } from "./actors.ts";
@@ -32,6 +34,13 @@ export const isIds = (value: unknown): value is readonly number[] => Array.isArr
 /** The letters a response's options give, in order; none for no response. */
 export const lettersOf = (response: Response | undefined): readonly string[] =>
   (response?.options ?? []).map((option) => option.letter);
+
+/** The range the reference grammar gives an option's letter, so `1.B` names it: the only letters an option takes. */
+export const OPTION_LETTERS = SPEC.reference.letters;
+
+/** The first of `letters` that isn't one of the reference grammar's, which no answer could name; none where each is. */
+export const strayLetter = (letters: readonly string[]): string | undefined =>
+  letters.find((letter) => !isLetterIn(OPTION_LETTERS, letter));
 
 /**
  * An option as two responses' options compare: everything it says, in a
@@ -63,7 +72,9 @@ export const isSameResponse = (one: Response | undefined, other: Response | unde
  * it, can't be a response's, with the letter at fault, as a letter names
  * one option, its letter and words, for the item's whole life: `none`,
  * there's no response; `shape`, the options are of another shape, none
- * or a letter twice; `retired`, a letter the response retired, among the
+ * or a letter twice; `stray`, a letter, among the options or as the
+ * default, that isn't one of the reference grammar's, as `strayLetter`
+ * says; `retired`, a letter the response retired, among the
  * options or as the default; `reworded`, a letter it holds given other
  * words; `unoffered`, a default that's no letter of the options the
  * response holds after the edit, the letter where it's text; `default`,
@@ -71,15 +82,17 @@ export const isSameResponse = (one: Response | undefined, other: Response | unde
  * its place. None where they can be.
  */
 export type OptionsFault = Readonly<{
-  fault: "none" | "shape" | "retired" | "reworded" | "unoffered" | "default";
+  fault: "none" | "shape" | "stray" | "retired" | "reworded" | "unoffered" | "default";
   letter?: string;
 }>;
 
 export const optionsFault = (response: Response | undefined, given: unknown, chosen?: unknown): OptionsFault | undefined => {
   const options = given === undefined ? (response?.options ?? []) : isOptions(given) ? given : [];
   const letters = options.map((option) => option.letter);
+  const named = [...letters, ...(isString(chosen) ? [chosen] : [])];
   const held = new Map((response?.options ?? []).map((option) => [option.letter, optionKey(option)] as const));
-  const retired = [...letters, ...(isString(chosen) ? [chosen] : [])].find((letter) => (response?.retired ?? []).includes(letter));
+  const stray = strayLetter(named);
+  const retired = named.find((letter) => (response?.retired ?? []).includes(letter));
   const reworded = options.find((option) => (held.get(option.letter) ?? optionKey(option)) !== optionKey(option))?.letter;
   const unoffered = chosen !== undefined && !(isString(chosen) && letters.includes(chosen));
   const dropped = chosen === undefined && response?.default !== undefined && !letters.includes(response.default) ? response.default : undefined;
@@ -88,15 +101,17 @@ export const optionsFault = (response: Response | undefined, given: unknown, cho
     ? { fault: "none" }
     : given !== undefined && !isOptions(given)
       ? { fault: "shape" }
-      : retired !== undefined
-        ? { fault: "retired", letter: retired }
-        : reworded !== undefined
-          ? { fault: "reworded", letter: reworded }
-          : unoffered
-            ? { fault: "unoffered", ...(isString(chosen) ? { letter: chosen } : {}) }
-            : dropped !== undefined
-              ? { fault: "default", letter: dropped }
-              : undefined;
+      : stray !== undefined
+        ? { fault: "stray", letter: stray }
+        : retired !== undefined
+          ? { fault: "retired", letter: retired }
+          : reworded !== undefined
+            ? { fault: "reworded", letter: reworded }
+            : unoffered
+              ? { fault: "unoffered", ...(isString(chosen) ? { letter: chosen } : {}) }
+              : dropped !== undefined
+                ? { fault: "default", letter: dropped }
+                : undefined;
 };
 
 /**
@@ -270,9 +285,9 @@ export const isPayload = (
 
 /**
  * Whether a value is a value of a field's type that an event may give: an
- * actor, a kind or a preset the model names, text or a turn, a response,
- * links of the model, or one of a list's values. A field the fold sets
- * takes none.
+ * actor, a kind or a preset the model names, text or a turn, a response
+ * whose letters are each the reference grammar's, links of the model, or
+ * one of a list's values. A field the fold sets takes none.
  */
 export const isFieldValue = (model: ItemShape, type: string | readonly string[], value: Json): boolean =>
   typeof type !== "string"
@@ -284,7 +299,7 @@ export const isFieldValue = (model: ItemShape, type: string | readonly string[],
         : type === FIELD_TYPE.preset
           ? typeof value === "string" && Object.hasOwn(model.presets, value)
           : type === FIELD_TYPE.response
-            ? isResponse(value)
+            ? isResponse(value) && strayLetter(lettersOf(value)) === undefined
             : type === FIELD_TYPE.links
               ? Array.isArray(value) && value.every((link) => isLink(model, link) && !("remove" in (link as object)))
               : type === FIELD_TYPE.text || type === FIELD_TYPE.turn

@@ -31,6 +31,12 @@ An `edit` changes the item's words under the id it has.
   An option is its letter and its words, all it's drawn with, so an empty consequence, empty pros and empty cons are none, for the letter check and the no-change check alike.
   An `edit` may add an option under a letter the item never had, take an option away, and put the options in another order.
   An option whose words change takes a letter the item never had, and the fold refuses by the rule `payload` an `edit` that gives a letter the item has had to other words or gives a retired letter again.
+- **An option's letter is one of the reference grammar's.**
+  An option's letter and a default are each one letter of the spec's `reference.letters`, `A` to `Z`, the letters an answer's `1.B` names, read through `isLetterIn` in `kinds.ts`, never a pattern in the fold.
+  The fold refuses by the rule `payload` a raise whose response names another letter, a small one, two letters or a digit, and an `edit` whose options or `default` do, and the tool's result names the letter and the range an option takes.
+  So an item has 26 letters for its whole life, held or retired, and an item edited often can run out of them: once every letter is held or retired, an `edit` that changes an option's words has no letter left to give it, and the fold refuses it by the rule `payload` as it refuses any letter reused, retired or outside the range.
+  Such an item can still be edited in every way that takes no new letter, its summary, its body, its options' order, an option taken away and its default moved, and a question that needs other options from then on is raised again with `supersedes`.
+  The build step doesn't check a preset's default response against the letters; a raise of a preset whose response names another letter is refused as any raise is.
 - **The default is a letter of the options the item holds.**
   An `edit` names the default by its `default`, the letter of an option the item holds after it: one of the options it gives, or of those held where it gives none.
   An `edit` whose options leave out the default's letter gives `default` in its place, so the default option's words change as any option's do: a new letter, the old one left out and retired, and `default` naming the new one.
@@ -50,8 +56,8 @@ An `edit` changes the item's words under the id it has.
   A queued answer stays queued where every letter it names is one the edit left as it was.
   An answer naming a retired letter is refused whole, its other letters with it, as one naming a letter the item never had is; the person picks again from the options the card shows.
 - **The tool's result and the instructions.**
-  An accepted `edit` is in the tool's result as the item's line, as every accepted event is, and a refused one names its rule and, for `payload`, what was wrong: no argument given, the item left as it was, options given to an item with none, a letter reused or retired, a `default` no option after the edit has, or the default's letter left out with no `default` given.
-  The tool's schema types each `set` argument by its field's schema in the spec and each `options` argument as a non-empty list of letters and names, takes no argument a verb's rule doesn't and no key an option or a response doesn't, and asks an event held to the `payload` rule for at least one argument.
+  An accepted `edit` is in the tool's result as the item's line, as every accepted event is, and a refused one names its rule and, for `payload`, what was wrong: no argument given, the item left as it was, options given to an item with none, a letter outside the reference grammar's, reused or retired, a `default` no option after the edit has, or the default's letter left out with no `default` given.
+  The tool's schema types each `set` argument by its field's schema in the spec and each `options` argument as a non-empty list of letters and names, each letter and each default one of the reference grammar's by a pattern built from the spec's `reference.letters`, takes no argument a verb's rule doesn't and no key an option or a response doesn't, and asks an event held to the `payload` rule for at least one argument.
   So the schema refuses nothing the fold accepts, and the fold still refuses what the schema can't say, a letter given twice among them.
   `plugin/spec/fragments/item-tool.md` says when to edit and when to raise again: an `edit` corrects the words of the same question or task, and a `raise` that supersedes replaces it with another; changing the default option's words takes the new letter and `default` naming it.
 
@@ -62,6 +68,7 @@ Checks:
   - an edit by an agent that didn't raise the item, by the person, on a closed item, of a task's options, and one that changes nothing, each refused by its rule;
   - an option's words changed under its old letter refused, under a letter the item never had accepted, and a retired letter given again refused;
 - unit tests that an edit gives the default: the default option's words under a new letter with `default` naming it, the whole item compared, `default` alone moving it and giving one to a response with none, `assume` after it answering with the new letter, and each refusal of a `default` by its rule;
+- unit tests that a raise and an `edit` naming a letter outside the reference grammar's, `b` among them, are refused by `payload` in the spec's model and the fixture's with other names, that the tool's schema refuses them too, and that the tool's result names the letter;
 - unit tests that an answer naming a retired letter is refused by `edited`, one naming a letter the item never had by `option`, and one naming an option the edit left alone accepted;
 - a property test over random runs of `raise`, `edit` and answers that no letter of an item ever names two options, and that an answer is accepted only where its letters name options the item holds;
 - a property test that the queued marks and the projected items equal the fold of the log with the draft's events after it, over runs that hold an `edit` between a pick and Submit;

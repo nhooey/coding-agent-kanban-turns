@@ -333,6 +333,31 @@ describe("itemToolSchema", () => {
     expect(events.map((event) => refusedCount(step(MODEL, board, event)) > refusedCount(board))).toEqual([true, true, true]);
   });
 
+  test("takes an option's letter and a default only among the reference grammar's letters, as the fold does, in a raise's response and an edit's options and default", () => {
+    const verbs = byVerb(itemToolSchema(MODEL, "agent:main"));
+    const ajv = strict();
+    const validators = new Map(Object.entries(verbs).map(([verb, shape]) => [verb, ajv.compile(shape as object)]));
+    const board = fold(MODEL, [
+      raised({
+        preset: "decision",
+        summary: "Which loader",
+        response: { picks: "one", options: [{ letter: "A", name: "Fast" }, { letter: "B", name: "Safe" }] },
+      }),
+    ]);
+    const events: readonly EventOf[] = [
+      raised({ preset: "decision", summary: "Which loader", response: { picks: "one", options: [{ letter: "a", name: "Fast" }] } }),
+      { verb: "edit", item: 1, by: "agent:main", in: "t1", args: { options: [{ letter: "A", name: "Fast" }, { letter: "c", name: "Both" }] } },
+      { verb: "edit", item: 1, by: "agent:main", in: "t1", args: { default: "b" } },
+      { verb: "edit", item: 1, by: "agent:main", in: "t1", args: { options: [{ letter: "A", name: "Fast" }, { letter: "CD", name: "Both" }] } },
+      { verb: "edit", item: 1, by: "agent:main", in: "t1", args: { options: [{ letter: "A", name: "Fast" }, { letter: "Z", name: "Both" }] } },
+    ];
+    const entryOf = (event: EventOf) => ({ verb: event.verb, ...(event.item === undefined ? {} : { item: event.item }), args: event.args });
+
+    expect(events.map((event) => validators.get(event.verb)?.(entryOf(event)))).toEqual([false, false, false, false, true]);
+    expect(events.map((event) => refusedCount(step(MODEL, board, event)) > refusedCount(board))).toEqual([true, true, true, true, false]);
+    expect(strict().compile(RESPONSE_SCHEMA)({ picks: "one", options: [{ letter: "A", name: "Disk" }], default: "a" })).toBe(false);
+  });
+
   test("compiles under a strict validator, each verb's shape with it", () => {
     const ajv = strict();
 

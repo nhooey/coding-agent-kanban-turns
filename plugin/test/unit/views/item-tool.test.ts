@@ -214,6 +214,30 @@ describe("itemToolAnswer", () => {
     ]);
   });
 
+  test("says which letter a raise or an edit gives that no option takes, and which letters an option takes", () => {
+    const fast = { letter: "A", name: "Keep the fast loader" };
+    const answer = itemToolAnswer(
+      viewOf(running([decision({}, true)])),
+      {
+        events: [
+          {
+            verb: "raise",
+            args: { preset: "decision", summary: "Which cache", response: { picks: "one", options: [fast, { letter: "b", name: "Keep none" }] } },
+          },
+          { verb: "edit", item: 1, args: { options: [fast, { letter: "c", name: "Keep both loaders" }] } },
+          { verb: "edit", item: 1, args: { default: "b" } },
+        ],
+      },
+      { id: "toolu_1" },
+    );
+
+    expect(answer.text.split("\n").filter((line) => line.startsWith("refused"))).toEqual([
+      "refused 1: raise (not in the right shape: b is no option's letter: an option takes one capital letter, A to Z)",
+      "refused 2: edit #1 (not in the right shape: c is no option's letter: an option takes one capital letter, A to Z)",
+      "refused 3: edit #1 (not in the right shape: b is no option's letter: an option takes one capital letter, A to Z)",
+    ]);
+  });
+
   test("refuses an input of any other shape whole, by the key it's wrong at, with no place in the call", () => {
     const answerOf = (input: unknown) => itemToolAnswer(viewOf(running()), input, { id: "toolu_1" });
 

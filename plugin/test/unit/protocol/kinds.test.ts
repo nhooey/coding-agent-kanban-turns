@@ -1,11 +1,40 @@
 import { describe, test } from "node:test";
 import { expect } from "expect";
 
-import { firstLetters, glyphsInWords, lettersInWords, optionGlyphs } from "../../../src/protocol/kinds.ts";
+import {
+  firstLetters,
+  glyphsInWords,
+  isLetterIn,
+  letterRangeInWords,
+  lettersInWords,
+  optionGlyphs,
+} from "../../../src/protocol/kinds.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 
 const KINDS = SPEC.options.kinds;
 const { radio } = KINDS;
+
+describe("isLetterIn and letterRangeInWords", () => {
+  test("take one letter of the range, its first, its last or one between, and nothing else", () => {
+    const range = { first: "B", last: "D" };
+
+    expect(["B", "C", "D", "A", "E", "c", "BC", "", 3].map((value) => isLetterIn(range, value))).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  test("name the range by its first and last letters, the reference grammar's A to Z", () => {
+    expect([letterRangeInWords({ first: "B", last: "D" }), letterRangeInWords(SPEC.reference.letters)]).toEqual(["B to D", "A to Z"]);
+  });
+});
 
 describe("optionGlyphs", () => {
   test("holds each kind's glyph, once each", () => {

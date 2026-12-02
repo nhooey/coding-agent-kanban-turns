@@ -17,7 +17,9 @@ import {
   lettersOf,
   linkedItems,
   namedIds,
+  OPTION_LETTERS,
   optionsFault,
+  strayLetter,
 } from "../../../src/items/shapes.ts";
 import { SPEC } from "../../../src/protocol/spec.ts";
 import type { Response } from "../../../types/index.d.ts";
@@ -44,6 +46,20 @@ describe("isId and isIds", () => {
       false,
       true,
     ]);
+  });
+});
+
+describe("strayLetter", () => {
+  test("names the first letter that isn't one of the reference grammar's, A to Z, and none where each is", () => {
+    expect(OPTION_LETTERS).toEqual(SPEC.reference.letters);
+    expect([
+      strayLetter(["A", "Z"]),
+      strayLetter(["A", "b", "c"]),
+      strayLetter(["AB"]),
+      strayLetter(["1"]),
+      strayLetter([""]),
+      strayLetter([]),
+    ]).toEqual([undefined, "b", "AB", "1", "", undefined]);
   });
 });
 
@@ -243,6 +259,15 @@ describe("optionsFault", () => {
     ]);
   });
 
+  test("names a letter, among the options or as the default, that isn't one of the reference grammar's, before a retired one", () => {
+    expect([
+      optionsFault(RESPONSE, [KEEP, DROP, { ...OTHER, letter: "c" }]),
+      optionsFault({ ...RESPONSE, retired: ["C"] }, [KEEP, OTHER, { ...OTHER, letter: "CC" }]),
+      optionsFault(RESPONSE, undefined, "b"),
+      optionsFault(RESPONSE, [KEEP, DROP, { ...OTHER, letter: "Z" }]),
+    ]).toEqual([{ fault: "stray", letter: "c" }, { fault: "stray", letter: "CC" }, { fault: "stray", letter: "b" }, undefined]);
+  });
+
   test("names no letter given other words where an option only adds what's drawn of none: an empty consequence, empty pros or empty cons", () => {
     expect([
       optionsFault(RESPONSE, [{ ...KEEP, consequence: "" }, DROP]),
@@ -400,5 +425,13 @@ describe("isFieldValue", () => {
       isFieldValue(MODEL, ["low", "high"], "high"),
       isFieldValue(MODEL, "id", 1),
     ]).toEqual([true, true, false, true, true, true, false, true, true, false]);
+  });
+
+  test("takes a response only where each option's letter is one of the reference grammar's", () => {
+    expect([
+      isFieldValue(MODEL, "response", { ...RESPONSE, options: [{ letter: "A", name: "Keep it" }, { letter: "Z", name: "Drop it" }] }),
+      isFieldValue(MODEL, "response", { ...RESPONSE, options: [{ letter: "A", name: "Keep it" }, { letter: "b", name: "Drop it" }] }),
+      isFieldValue(MODEL, "response", { picks: "one", options: [{ letter: "a", name: "Keep it" }], default: "a" }),
+    ]).toEqual([true, false, false]);
   });
 });
