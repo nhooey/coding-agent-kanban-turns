@@ -35,7 +35,7 @@ So no event has to put each item into the condition or take it out, and an item 
 
   Whether the turn is running is the harness's to say, read live as a link target's status is; that a turn ended, and whether with a final response, is in the transcript.
 - **The agent decides each item's fate with events.**
-  In the reassess turn the agent reads the board and, for each covered item, fires `keep`, which changes no state and takes it out of `reassessing`; [edits it](item-edited-in-place.md), which keeps it as `keep` does; raises it again, a `raise` that supersedes it; resolves it; or leaves it.
+  In the reassess turn the agent reads the board and, for each covered item, fires `keep`, which changes no state and takes it out of `reassessing`; [edits it](../closed/item-edited-in-place.md), which keeps it as `keep` does; raises it again, a `raise` that supersedes it; resolves it; or leaves it.
   The item tool's result in that turn names the covered items not yet kept or raised again, so the agent sees what its silence withdraws.
 - **At the turn's end the fold closes the rest.**
   With a final response, every item still `reassessing` closes as `withdrawn`, its evidence the reassess prompt.

@@ -1,6 +1,7 @@
 ---
 title: The agent edits an item in place with an `edit` event, the item keeping its id and state, and a letter never naming two options
-state: approved
+state: implemented
+implemented-by: items-events-views-build
 kind: implementation
 part-of: items-events-views
 needs: [item-tool-declares-events]
@@ -16,7 +17,7 @@ An `edit` changes the item's words under the id it has.
 - **One event, for every kind.**
   The spec's `events` holds `edit`, from `open` and `active`, with no `to`: the item's state, owner, links and id stay.
   Its arguments are a `summary`, a `body` and, on a question, the `options` of its response and its `default`, each optional, at least one given.
-  The event names its item by its id, as every event of [the item tool](../closed/item-tool-declares-events.md) does.
+  The event names its item by its id, as every event of [the item tool](item-tool-declares-events.md) does.
   The spec builds it from primitives: a `set` marked `optional`, which leaves the field as it was where its argument is absent, the argument types `text`, `options` and `letter`, and the effect `options`, the one effect that changes a response's options and default, the default by its argument of the type `letter`.
   `load.ts` refuses a `set` whose argument's type differs from its field's, an `optional` set or an `options` effect on a creating event, an `options` effect with no argument of the type `options`, an argument of the type `letter` on an event without the `options` effect, and more than one on an event.
 - **Only the raiser.**
@@ -51,9 +52,9 @@ An `edit` changes the item's words under the id it has.
 - **A draft answer naming a changed option is refused.**
   An answer that picks a retired letter is refused by the rule `edited`, drawn `edited since` by the setting `labels.refusals.edited`, where a letter the item never had is `no such option`.
   The rule is the fold's and reads the item alone, so it holds for a pick queued before the edit, one typed after it and one pressed on an option drawn before it, with no memory of when a draft's line was written, and the live fold and the log's agree.
-  The card draws the reason under the item, as it does [every refusal of the draft's answer](../closed/item-renderer-densities.md), and the item's own card shows the option under its letter to pick.
+  The card draws the reason under the item, as it does [every refusal of the draft's answer](item-renderer-densities.md), and the item's own card shows the option under its letter to pick.
 - **An edit in a reassess turn keeps the item.**
-  `edit` has the `keep` effect beside its `set` effects, so an item edited in the turn of a `reassess` that covers it is out of `reassessing` and isn't withdrawn at the turn's end, as [the reassess](reassess-holds-items-until-done.md) reads that effect and no verb's name.
+  `edit` has the `keep` effect beside its `set` effects, so an item edited in the turn of a `reassess` that covers it is out of `reassessing` and isn't withdrawn at the turn's end, as [the reassess](../open/reassess-holds-items-until-done.md) reads that effect and no verb's name.
 - **What the person sees.**
   Every view draws an item from the fold, so the pane and each reply that refers to the item show its words as edited, under the same id and with the controls its state gives.
   A queued answer stays queued where every letter it names is one the edit left as it was.

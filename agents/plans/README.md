@@ -6,10 +6,9 @@
 
 None.
 
-## Ready (9)
+## Ready (8)
 
 - [The pane's header row and footer stay in sight while its items scroll](open/pane-controls-stay-visible.md) `pane-controls-stay-visible`
-- [The agent edits an item in place with an `edit` event, the item keeping its id and state, and a letter never naming two options](items-events-views/open/item-edited-in-place.md) `item-edited-in-place`, part of [Items are one type changed only by events, and every view is a pure function of them and the view state](items-events-views/open/items-events-views.md)
 - [Items are one type changed only by events, and every view is a pure function of them and the view state](items-events-views/open/items-events-views.md) `items-events-views`
 - [The view state, the facet order, the folded nodes, the draft and the focus, is part of the pane's one state, and only its step function moves it](items-events-views/open/pane-view-state.md) `pane-view-state`, part of [Items are one type changed only by events, and every view is a pure function of them and the view state](items-events-views/open/items-events-views.md)
 - [A reply refers to items by id, each reference drawn from the events as a link to its item, and its prose restates nothing the events hold](items-events-views/open/reply-refers-to-items.md) `reply-refers-to-items`, part of [Items are one type changed only by events, and every view is a pure function of them and the view state](items-events-views/open/items-events-views.md)
@@ -25,7 +24,7 @@ None.
 - [The pane is a group-by tree over facets in the order the person sets, each level one facet and each node one value, and the count line is its first level](items-events-views/open/pane-facet-tree.md) `pane-facet-tree`, part of [Items are one type changed only by events, and every view is a pure function of them and the view state](items-events-views/open/items-events-views.md), waiting on `pane-view-state`, `pane-keeps-reads-in-stamp-order`
 - [The pane keeps each target's reads in the order their stamps place them, so the live fold and the log's agree on every story](items-events-views/open/pane-keeps-reads-in-stamp-order.md) `pane-keeps-reads-in-stamp-order`, part of [Items are one type changed only by events, and every view is a pure function of them and the view state](items-events-views/open/items-events-views.md), waiting on `pane-view-state`
 - [The pane draws only the items in or near its scroll window, from cached item heights](items-events-views/open/pane-windowed-render.md) `pane-windowed-render`, part of [Items are one type changed only by events, and every view is a pure function of them and the view state](items-events-views/open/items-events-views.md), waiting on `pane-facet-tree`
-- [A submitted reassess closes the pane and holds every item it covers as being reassessed until its turn ends, when each comes back open or closes as withdrawn](items-events-views/open/reassess-holds-items-until-done.md) `reassess-holds-items-until-done`, part of [Items are one type changed only by events, and every view is a pure function of them and the view state](items-events-views/open/items-events-views.md), waiting on `pane-facet-tree`, `item-edited-in-place`
+- [A submitted reassess closes the pane and holds every item it covers as being reassessed until its turn ends, when each comes back open or closes as withdrawn](items-events-views/open/reassess-holds-items-until-done.md) `reassess-holds-items-until-done`, part of [Items are one type changed only by events, and every view is a pure function of them and the view state](items-events-views/open/items-events-views.md), waiting on `pane-facet-tree`
 - [No reader takes an item from a reply's prose, and the list readers, the settlers, the roll-up and `kanban_options` are gone](items-events-views/open/reply-prose-readers-retired.md) `reply-prose-readers-retired`, part of [Items are one type changed only by events, and every view is a pure function of them and the view state](items-events-views/open/items-events-views.md), waiting on `pane-facet-tree`, `reply-refers-to-items`, `derived-skill-follows-items`, `reassess-holds-items-until-done`, `unused-exports-checked`
 
 ## Proposed (5)
@@ -38,4 +37,4 @@ None.
 
 ## Closed
 
-62 in [closed/](closed/): 39 implemented, 1 rejected, 1 abandoned, 21 superseded.
+63 in [closed/](closed/): 40 implemented, 1 rejected, 1 abandoned, 21 superseded.
