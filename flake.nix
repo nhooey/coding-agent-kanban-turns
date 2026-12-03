@@ -21,7 +21,7 @@
         nixpkgs.follows = "nixpkgs";
         flake-parts.follows = "flake-parts";
         coding-agent-kanban-turns.follows = "";
-        devshell.follows = "agent-skill-flake/devshell";
+        devshell.follows = "agent-skills-nix/devshell";
         treefmt-nix.follows = "treefmt-nix";
       };
     };
@@ -29,8 +29,8 @@
     # bundles numtide/devshell. The skill sources are not inputs here: they
     # live only in nix/skills-devshell/'s lock, which the dev shell runs on
     # entry, so this flake stays a leaf with no skill inputs.
-    agent-skill-flake = {
-      url = "github:nhooey/agent-skill-flake";
+    agent-skills-nix = {
+      url = "github:nhooey/agent-skills-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     treefmt-nix = {
@@ -54,11 +54,11 @@
         # Bundles numtide/devshell, the skills startup that installs
         # nix/skills-devshell/'s skills into .agents/skills, and the check, fmt,
         # update-flake, reap-skills and update-skills-devshell commands.
-        inputs.agent-skill-flake.flakeModules.devshellSkills
+        inputs.agent-skills-nix.flakeModules.devshellSkills
         inputs.treefmt-nix.flakeModule
       ];
 
-      agent-skill-flake.devshellSkills = {
+      agent-skills-nix.devshellSkills = {
         name = "coding-agent-kanban-turns";
         dir = "nix/skills-devshell";
         motd = ''
