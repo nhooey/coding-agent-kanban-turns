@@ -1,6 +1,6 @@
 # coding-agent-kanban-turns
 
-The `coding-agent-kanban-turns` Claude Code plugin, in TypeScript: a pane that lists the kanban turn responses' Decide items as they're raised, and the same buttons under each reply in the transcript, that answer them. See `README.md`. Plans live in `agents/plans/`; `agents/plans/README.md` is their overview.
+The `coding-agent-kanban-turns` Claude Code plugin, in TypeScript: a pane that lists the kanban turn responses' Decide items as they're raised, and the same buttons under each reply in the transcript, that answer them. See `README.md`. Plans live in `agents/plans/`.
 
 ## Layout
 
