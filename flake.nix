@@ -37,6 +37,17 @@
       url = "github:numtide/treefmt-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Provides `packages.<system>.plans` for `checks.<system>.plans`.
+    software-design-skills = {
+      url = "github:nhooey/software-design-skills";
+      inputs = {
+        nixpkgs.follows = "nixpkgs";
+        systems.follows = "systems";
+        flake-parts.follows = "flake-parts";
+        treefmt-nix.follows = "treefmt-nix";
+        agent-skills-nix.follows = "agent-skills-nix";
+      };
+    };
   };
 
   outputs =
@@ -433,6 +444,22 @@
             layers = pluginCheck "layers" "layers";
             tests = pluginCheck "tests" "test";
             cli-js = pluginCheckWith { KANBAN_JS = "${kanbanJs}/bin/kanban.js"; } "cli-js" "test:built";
+            # Validate the declarative plan tree under agents/plans/.
+            plans =
+              pkgs.runCommand "coding-agent-kanban-turns-plans-check"
+                {
+                  src = pkgs.lib.fileset.toSource {
+                    root = ./.;
+                    fileset = ./agents/plans;
+                  };
+                  nativeBuildInputs = [
+                    inputs.software-design-skills.packages.${system}.plans
+                  ];
+                }
+                ''
+                  plans check --plans "$src/agents/plans"
+                  touch "$out"
+                '';
           };
 
           treefmt = {
