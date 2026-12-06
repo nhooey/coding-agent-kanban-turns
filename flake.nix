@@ -11,17 +11,12 @@
     };
     systems.url = "github:nix-systems/default";
     # flakeModules.claudePlugin, which builds `plugin` and adds the
-    # `plugin-build` command. agent-plugins-nixpkgs takes this repository as
-    # its coding-agent-kanban-turns input, so that input follows this flake
-    # (`""`) rather than locking another copy of it, and the two lock files
-    # don't nest each other at every update.
-    agent-plugins-nixpkgs = {
-      url = "github:nhooey/agent-plugins-nixpkgs";
+    # `plugin-build` command.
+    agent-plugins-nix = {
+      url = "github:nhooey/agent-plugins-nix";
       inputs = {
         nixpkgs.follows = "nixpkgs";
         flake-parts.follows = "flake-parts";
-        coding-agent-kanban-turns.follows = "";
-        devshell.follows = "agent-skills-nix/devshell";
         treefmt-nix.follows = "treefmt-nix";
       };
     };
@@ -50,7 +45,7 @@
       imports = [
         # Builds plugin/ as packages.plugin, and adds the `plugin-build`
         # command that links it to result-plugin.
-        inputs.agent-plugins-nixpkgs.flakeModules.claudePlugin
+        inputs.agent-plugins-nix.flakeModules.claudePlugin
         # Bundles numtide/devshell, the skills startup that installs
         # nix/skills-devshell/'s skills into .agents/skills, and the check, fmt,
         # update-flake, reap-skills and update-skills-devshell commands.
@@ -196,7 +191,7 @@
 
           # The plugin as Claude Code loads it, the skill under skills/: the
           # claudePlugin module's build, with the skill copied in after.
-          plugin = inputs.agent-plugins-nixpkgs.lib.mkClaudePlugin pkgs {
+          plugin = inputs.agent-plugins-nix.lib.mkClaudePlugin pkgs {
             inherit (config.agent-plugins.claudePlugin) src include;
             postPatch = ''
               mkdir -p skills
@@ -253,7 +248,7 @@
           # out: every other npm dependency is for development. The derived
           # skill goes in skills/, copied from its build rather than from
           # plugin/skills/, so it carries the wrapper that runs kanban.js
-          # with the Nix store's node. agent-plugins-nixpkgs installs this
+          # with the Nix store's node. agent-plugins-nix installs this
           # through its nix-darwin module, and a `--plugin-dir
           # result-plugin` session loads it after `plugin-build`.
           agent-plugins.claudePlugin = {
