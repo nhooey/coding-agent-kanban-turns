@@ -163,8 +163,8 @@ describe("each record's owner", () => {
 describe("reportNames", () => {
   test("another session's message goes by the session's name", () => {
     expect(
-      reportNames('<cross-session-message from="uds:/x" from-name="github-config">\nDone.\n</cross-session-message>'),
-    ).toEqual(["github-config"]);
+      reportNames('<cross-session-message from="uds:/x" from-name="example-repo">\nDone.\n</cross-session-message>'),
+    ).toEqual(["example-repo"]);
   });
 
   test("an agent's message goes by the agent's id", () => {
