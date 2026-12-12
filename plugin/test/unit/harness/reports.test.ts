@@ -59,8 +59,8 @@ describe("elements", () => {
 describe("reportNamesItem", () => {
   test("the item's summary holds one of the report's names, as a whole word", () => {
     expect(reportNamesItem("Watcher (`b8a83gfv0`)", ["b8a83gfv0"], "")).toBe(true);
-    expect(reportNamesItem("GitHub-Config: the fixes", ["github-config"], "")).toBe(true);
-    expect(reportNamesItem("github-config-2: the fixes", ["github-config"], "")).toBe(false);
+    expect(reportNamesItem("Example-Repo: the fixes", ["example-repo"], "")).toBe(true);
+    expect(reportNamesItem("example-repo-2: the fixes", ["example-repo"], "")).toBe(false);
     expect(reportNamesItem("Watcher", ["watch"], "")).toBe(false);
   });
 

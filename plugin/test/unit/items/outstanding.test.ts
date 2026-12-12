@@ -1330,8 +1330,8 @@ describe("a settled Waiting item", () => {
   test("a report going by the session the item names settles it", () => {
     expect(
       openLines([
-        turn(FIRST, "go", waiting("github-config: the two fixes")),
-        report(SECOND, "Done.", ["github-config"], "Prose."),
+        turn(FIRST, "go", waiting("example-repo: the two fixes")),
+        report(SECOND, "Done.", ["example-repo"], "Prose."),
       ]),
     ).toBe("");
   });
@@ -1339,7 +1339,7 @@ describe("a settled Waiting item", () => {
   test("a report naming something else settles nothing", () => {
     expect(
       counted([
-        turn(FIRST, "go", waiting("github-config: the two fixes")),
+        turn(FIRST, "go", waiting("example-repo: the two fixes")),
         report(SECOND, "FYI.", ["MyNixOS"], "Prose."),
       ]),
     ).toBe("📌 Outstanding: ⏳ 1");
